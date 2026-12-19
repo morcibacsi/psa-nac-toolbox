@@ -7,8 +7,9 @@
 # HIDE_COLUMNS=1, the default, also moves the side columns away while Android
 # Auto is in front).
 #
-# With FULLSCREEN=1 (only on the firmware it was made for: the SHA-256 of
-# libAAutoHMILib is checked first):
+# With FULLSCREEN=1 (only on the firmwares it was made for, 42.01.72.32,
+# 42.03.31.32 and 42.03.33.42: the SHA-256 of libAAutoHMILib is checked first,
+# and the library checks every word it patches):
 #   - /home/root/cfg asks AndroidAutoApp for 1080p video, of which the
 #     middle 1920x720 is shown. /home/root is on the read-only root
 #     filesystem, so a copy of it with cfg is made in /run (tmpfs) and
@@ -49,7 +50,10 @@ C=/Data/mnt-wt/custom/etc/aafs.conf
 L=/Data/mnt-wt/custom/bin/libnac-aafs.so
 FAILED=/Data/mnt-wt/custom/etc/aafs.failed
 HMILIB=/usr/lib/ovip/AAuto/libAAutoHMILib.so.1.0.0
-HMI_SHA=b7d3a29c64d4fb2ab88f6a12c273b569d6dbbd72233124801c684c9622a8a270   # 42.01.72.32
+# libAAutoHMILib's SHA-256 and the firmware it is from (aafs.c has their patches)
+HMI_SHAS="b7d3a29c64d4fb2ab88f6a12c273b569d6dbbd72233124801c684c9622a8a270:42.01.72.32
+ab2ac924ea397347cc2a9bb00defe68a547d1afc12470385301bdd5c6fd3a3cc:42.03.31.32
+3dee14d35b2acc8d4070639931c0a2b32dc18e9561a17ffb1e51a00cdb87d538:42.03.33.42"
 APP=ovip-sys-connsrv-androidauto.service
 SERVICE=oip-pi-androidauto.service
 COLUMNS=ovip-sys-hmi-uifwkappprocess.service
@@ -92,7 +96,7 @@ crop_loaded() { [ ! -f "$AANAV" ] || { p=$(service_pid); [ -n "$p" ] && grep -q 
 crop_state() {
     [ -f "$AANAV" ] || { echo "720p phones: no crop fix ($AANAV missing)"; return; }
     p=$(service_pid)
-    r=$(grep "^pid=$p crop=" "$CROP_LOG" 2>/dev/null | tail -n 1 | sed 's/.*crop=//; s/ touch=/, touch /')
+    r=$(grep "^pid=$p crop=" "$CROP_LOG" 2>/dev/null | tail -n 1 | sed 's/.*crop=//; s/ touch=/, touch /; s/ firmware=.*//')
     echo "720p crop ${r:-not reported}"
 }
 QM=$(readlink -f "$QD" 2>/dev/null); QM=${QM:-$QD}   # /proc/mounts has the real path (/media is a link)
@@ -205,11 +209,13 @@ Environment=LD_PRELOAD=$L"
 
 on=""
 off="off: FULLSCREEN=0 in $C"
+hmi_sum=$(sha256sum "$HMILIB" 2>/dev/null | cut -d' ' -f1)
+FW=$([ -n "$hmi_sum" ] && echo "$HMI_SHAS" | sed -n "s/^$hmi_sum://p")
 if [ "$FULLSCREEN" = 1 ]; then
     if [ ! -f "$L" ]; then
         off="off: $L missing"
-    elif [ "$(sha256sum "$HMILIB" 2>/dev/null | cut -d' ' -f1)" != "$HMI_SHA" ]; then
-        off="off: $HMILIB isn't the one this was made for (firmware 42.01.72.32)"
+    elif [ -z "$FW" ]; then
+        off="off: $HMILIB isn't from a firmware this was made for (42.01.72.32, 42.03.31.32, 42.03.33.42)"
     else
         sum=$(sha256sum "$L" | cut -d' ' -f1)
         if [ -f "$FAILED" ] && [ "$(cat "$FAILED")" = "$sum" ]; then
@@ -247,7 +253,7 @@ fi
 
 if [ "$(cat "$F" 2>/dev/null)" = "$DROPIN" ] && mounted && [ "$(cat "$R/home/cfg" 2>/dev/null)" = "$CFG" ] &&
    patched && crop_loaded; then
-    finish 0 "on: AndroidAutoApp pid $(app_pid) patched, 1080p cfg mounted, $(crop_state)"
+    finish 0 "on: AndroidAutoApp pid $(app_pid) patched (firmware $FW), 1080p cfg mounted, $(crop_state)"
 fi
 
 # --- switch it on ---
@@ -270,7 +276,7 @@ while [ $i -lt 15 ] && ! patched; do sleep 1; i=$((i + 1)); done
 first=$(app_pid)
 sleep "$SETTLE"
 if [ -n "$first" ] && [ "$(app_pid)" = "$first" ] && systemctl is-active "$APP" > /dev/null 2>&1 && patched; then
-    finish 0 "on: AndroidAutoApp pid $first patched, 1080p cfg mounted, $(crop_state)"
+    finish 0 "on: AndroidAutoApp pid $first patched (firmware $FW), 1080p cfg mounted, $(crop_state)"
 fi
 
 # It didn't: take it all out again, and don't try this build again

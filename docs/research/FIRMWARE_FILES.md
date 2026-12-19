@@ -92,9 +92,9 @@ itself differs, so the patch has to be worked out again.
 
 | Patch | 42.01.72.32 | 42.03.31.32, 42.03.33.42 | 44.02.13.12 | 44.02.16.52 | 44.06.44.22 | 44.07.05.22, 44.07.33.32 |
 |---|---|---|---|---|---|---|
-| Full screen: visible area | made for it | different (A) | different (B) | different (B) | different (B) | different (C) |
-| Full screen: 720p/480p fallback sizes | made for it | different (A) | different (B) | different (C) | different (C) | different (D) |
-| Full screen: 720p crop and touches | made for it | different | different | different | different | different |
+| Full screen: visible area | made for it | worked out | 42.03's words fit | 42.03's words fit | 42.03's words fit | 42.03's words fit |
+| Full screen: 720p/480p fallback sizes | made for it | worked out | different (B) | different (C) | different (C) | different (D) |
+| Full screen: 720p crop and touches | made for it | worked out | different | different | different | different |
 | Full screen: side columns (QML) | made for it | same files | same files | same files | same files | same files |
 | Turns: the hook itself | made for it | same names | same names | same names | same names | same names; ran on 44.07.05.22 |
 | Turns: lanes, "unexpected message" fix | made for it | in the table | in the table | in the table | in the table | in the table |
@@ -108,18 +108,22 @@ The letters mark the versions of a function: the same letter in a row is the sam
 (addresses aside), so it has to be worked out once. "Supported" is the library file we
 already have a patch for.
 
+Full screen on 42.03.31.32 and 42.03.33.42 (2026-12-19): the same code at the same addresses in
+both, worked out from the files, not tried on a NAC yet. 42.03's visible-area words also fit
+all five 44s (the same function at its own address).
+
 So full screen is the big job; the rest is testing. Every patch checks the original words
 first and does nothing when they differ.
 
 ## What is left to fix
 
-As of 2026-12-17 only full screen, on all but 42.01.72.32. Until then the whole app stays off
-there; nothing is patched wrongly.
+As of 2026-12-19 only full screen, on the 44s. Until then the whole app stays off there;
+nothing is patched wrongly.
 
 | What | Work |
 |---|---|
-| Visible area | 3 versions of the function (A, B, C above) |
-| 720p/480p fallback sizes | 4 versions (A-D) |
+| Visible area | nothing: 42.03's patch fits the 44s (not tried on one) |
+| 720p/480p fallback sizes | 3 versions (B-D) |
 | 720p crop and touches | the two functions have to be found first |
 
 Nothing to change, only to try on a NAC: the turns and the speed limit with the new
@@ -137,17 +141,19 @@ nothing, but have only run on 42.01.72.32.
 Source: `nac/apps/aafs/src/aafs.c`, `nac/apps/aafs/start.d/64-aafs.sh`.
 Notes: [AA_FULLSCREEN.md](AA_FULLSCREEN.md).
 
-| File | Function | Where (42.01.72.32) |
+| File | Function | Where (42.01.72.32) | Where (42.03.31.32, 42.03.33.42) |
 |---|---|---|
-| `libAAutoHMILib.so.1.0.0` | `AAutoHMIUIFwkAdaptor::getVisibleArea()` | symbol + 0xa0, 7 words |
-| `libAndroidAutoAppLogic.so` | `CAAPVideoScreenSize::getListOfAllPossibleVideoConfigurations()` | symbol + 0xec, 0xfc, 0x118 |
-| `conn_AndroidAutoProjection.out` | `CGraphic::onSetVideoParams` (no symbol) | 0x762c4 + 0xc0, 8 words |
-| `conn_AndroidAutoProjection.out` | `CInputHandler::sendTouchEvent` (no symbol) | 0x78638 + 0x98, 13 words |
-| the two QML files | | a copy with a few lines added |
+| `libAAutoHMILib.so.1.0.0` | `AAutoHMIUIFwkAdaptor::getVisibleArea()` | symbol + 0xa0, 7 words | symbol + 0x6fc, 7 words |
+| `libAndroidAutoAppLogic.so` | `CAAPVideoScreenSize::getListOfAllPossibleVideoConfigurations()` | symbol + 0xec, 0xfc, 0x118 | symbol + 0xdc to 0x14c, 6 words |
+| `conn_AndroidAutoProjection.out` | `CGraphic::onSetVideoParams` (no symbol) | 0x762c4 + 0xc0, 8 words | 0x76f98 + 0xf8, 0x9a0, 0xadc, 8 words each |
+| `conn_AndroidAutoProjection.out` | `CInputHandler::sendTouchEvent` (no symbol) | 0x78638 + 0x98, 13 words | its x and y helpers, 0x78f9c and 0x79044, replaced (7 and 8 words) |
+| the two QML files | | a copy with a few lines added | the same |
 
-- The script also checks the SHA-256 of `libAAutoHMILib` (`HMI_SHA`) and of the QML files
-  (`QL_SHA`, `QR_SHA`). The QML files are the same in all eight firmwares, so only
-  `HMI_SHA` needs new values.
+- The script also checks the SHA-256 of `libAAutoHMILib` (`HMI_SHAS`, one line per firmware) and
+  of the QML files (`QL_SHA`, `QR_SHA`). The QML files are the same in all eight firmwares, so
+  only `HMI_SHAS` needs new lines.
+- The library picks the firmware whose visible-area words fit, and reports it in its log lines
+  (`firmware=`).
 - The first two functions exist under the same names in all eight firmwares.
 - `/home/root/cfg` is an added file, not a patch: a copy of `/home/root` with it is
   mounted over the folder.

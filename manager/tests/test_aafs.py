@@ -9,6 +9,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -106,7 +107,33 @@ def test_patch_words_agree():
     c = (NAC_SRC / "apps" / "aafs" / "src" / "aafs.c").read_text(encoding="utf-8")
     assert "_ZN20AAutoHMIUIFwkAdaptor14getVisibleAreaEv" in c
     assert "CAAPVideoScreenSize39getListOfAllPossibleVideoConfigurationsEv" in c
-    assert "HMI_SHA=b7d3a29c64d4fb2ab88f6a12c273b569d6dbbd72233124801c684c9622a8a270" in rf.read(af.START).decode()
+    assert re.findall(r"(?m)^(?:HMI_SHAS=\")?([0-9a-f]{64}):([\d.]+)\"?$", rf.read(af.START).decode()) == list(HMI_SHAS.items())
+    assert re.findall(r'\{"([\d.]+)", SITE\(', c) == ["42.01.72.32", "42.03.31.32"]  # 42.03.33.42: the same code
+
+
+def test_patch_words_agree_4203():
+    """42.03.31.32's patches do what 42.01.72.32's do, in that firmware's code."""
+    tables = _patch_tables()
+    area = [w[2] for w in tables["visible_area_4203"] if w[1] != w[2]]
+    assert area == [0xe3a04d1e, 0xe3a08000, 0xe589402c, 0xe5898024, NOP, NOP, NOP]  # x 0, width 1920
+    assert (0x6e8, 0xe3540c05, 0xe3540c05) in tables["visible_area_4203"]  # the 1280 cap, only checked
+    fb = {w[0]: w[2] for w in tables["fallbacks_4203"]}
+    assert fb[0xdc] == 0xe3a030f0 and fb[0xf4] == 0xe58d3014 and fb[0x100] == 0xe3a020f0  # 720p: 240
+    assert fb[0x128] == 0xe3a020a0 and fb[0x13c] == 0xe58d2014 and fb[0x14c] == 0xe3a020a0  # 480p: 160
+    # the crop's three copies all become the same 8 words
+    crop = [w[2] for w in tables["crop720_4203"] if w[1] != w[2]]
+    one = [0xe3a00c05, 0xe3a01f96, 0xe3a02000, 0xe3a030b4, 0xe3a0cd1e, 0xe3a0efe1, 0xe28dafe9, 0xe88a500f]
+    assert crop == one * 3
+    # x and y helpers: k as in 42.01.72.32, y less 180
+    touch = [w[2] for w in tables["touch_4203"] if w[1] != w[2]]
+    head = [0xe5902084, 0xe3520c05, 0x030a3aab, 0x13a03801]
+    assert touch == head + [0xe0000391, 0xe1a00840, 0xe12fff1e] + head + [0xe24110b4, 0xe0000391, 0xe1a00840,
+                                                                         0xe12fff1e]
+
+
+HMI_SHAS = {"b7d3a29c64d4fb2ab88f6a12c273b569d6dbbd72233124801c684c9622a8a270": "42.01.72.32",
+            "ab2ac924ea397347cc2a9bb00defe68a547d1afc12470385301bdd5c6fd3a3cc": "42.03.31.32",
+            "3dee14d35b2acc8d4070639931c0a2b32dc18e9561a17ffb1e51a00cdb87d538": "42.03.33.42"}
 
 
 NOP = 0xe1a00000
@@ -120,7 +147,8 @@ def _patch_tables() -> dict[str, list[tuple[int, int, int]]]:
     for name, body in re.findall(r"static const struct word (\w+)\[\] = \{(.*?)\n\};", c, re.S):
         out[name] = [(int(a, 16), int(b, 16), NOP if d == "NOP" else int(d, 16))
                      for a, b, d in re.findall(r"\{(0x[0-9a-f]+), (0x[0-9a-f]+), (0x[0-9a-f]+|NOP)\}", body)]
-    assert set(out) == {"visible_area", "fallbacks", "crop720", "touch_y"}
+    assert set(out) == {"visible_area", "fallbacks", "crop720", "touch_y",
+                        "visible_area_4203", "fallbacks_4203", "crop720_4203", "touch_4203"}
     return out
 
 
@@ -145,6 +173,37 @@ def test_stock_words_are_the_firmwares():
                           ("touch_y", "usr/bin/conn_AndroidAutoProjection.out", 0x78638)):
         words = tables[name]
         assert _words_at(FIRMWARE / lib, fn,[w[0] for w in words]) == [w[1] for w in words], name
+
+
+FIRMWARES = NAC_SRC.parent.parents[2] / "NAC_experiment" / "NAC_firmware"  # only on the owner's PC
+HMI = "usr/lib/ovip/AAuto/libAAutoHMILib.so.1.0.0"
+LOGIC = "usr/lib/ovip/Android/libAndroidAutoAppLogic.so"
+SERVICE = "usr/bin/conn_AndroidAutoProjection.out"
+AREA = "_ZN20AAutoHMIUIFwkAdaptor14getVisibleAreaEv"
+LIST = "_ZN7connsvc11androidauto2al19CAAPVideoScreenSize39getListOfAllPossibleVideoConfigurationsEv"
+SITES = {"42.01.72.32": (("visible_area", HMI, AREA), ("fallbacks", LOGIC, LIST),
+                         ("crop720", SERVICE, 0x762c4), ("touch_y", SERVICE, 0x78638)),
+         "42.03.31.32": (("visible_area_4203", HMI, AREA), ("fallbacks_4203", LOGIC, LIST),
+                         ("crop720_4203", SERVICE, 0x76f98), ("touch_4203", SERVICE, 0x78f9c))}
+
+
+@pytest.mark.skipif(not FIRMWARES.is_dir(), reason="the unpacked firmwares aren't here")
+@pytest.mark.parametrize("version, tables", [("42.01.72.32", "42.01.72.32"), ("42.03.31.32", "42.03.31.32"),
+                                             ("42.03.33.42", "42.03.31.32")])
+def test_each_firmware_fits_its_tables_only(version, tables):
+    """The stock words are each firmware's own, and the other firmware's don't fit, so the
+    library picks the right one; HMI_SHAS has the firmware's libAAutoHMILib."""
+    sys.path.insert(0, str(NAC_SRC.parent / "tools"))
+    from firmware_tables import Library
+    root = FIRMWARES / f"{version.replace('.', '-')}_NAC-r0"
+    words = _patch_tables()
+    assert HMI_SHAS[hashlib.sha256((root / HMI).read_bytes()).hexdigest()] == version
+    for fw, sites in SITES.items():
+        for name, path, where in sites:
+            lib = Library((root / path).read_bytes())
+            fn = lib.symbols()[where] if isinstance(where, str) else where
+            fits = all(lib.word(fn + off) == stock for off, stock, _ in words[name])
+            assert fits == (fw == tables), (version, name)
 
 
 @needs_sh
@@ -183,7 +242,7 @@ grep -v " $2 " "$T/proc/mounts" > "$T/m.new"; mv "$T/m.new" "$T/proc/mounts"
 
 
 class Nac:
-    def __init__(self, tmp: Path):
+    def __init__(self, tmp: Path, firmware: str = "42.01.72.32"):
         self.t = tmp
         b = tmp / "bin"
         b.mkdir()
@@ -215,7 +274,10 @@ class Nac:
         p = lambda x: x.as_posix()  # noqa: E731
         sha = hashlib.sha256(self.hmi.read_bytes()).hexdigest()
         script = rf.read(af.START).decode()
-        script = re.sub(r"(?m)^HMI_SHA=[0-9a-f]{64}", f"HMI_SHA={sha}", script)
+        # the fake library passes as the firmware asked for
+        script, n = re.subn(rf'(?m)^(HMI_SHAS=")?[0-9a-f]{{64}}:{re.escape(firmware)}(?="?$)',
+                            lambda m: f"{m.group(1) or ''}{sha}:{firmware}", script)
+        assert n == 1, f"no HMI_SHAS line for {firmware}: update the test"
         for side in ("L", "R"):
             qsha = hashlib.sha256((self.qml / f"{side}WHDScreenUILogicZ5.qml").read_bytes()).hexdigest()
             script = re.sub(rf"(?m)^Q{side}_SHA=[0-9a-f]{{64}}", f"Q{side}_SHA={qsha}", script)
@@ -273,8 +335,9 @@ def test_64_off_by_default_touches_nothing(tmp_path):
 
 
 @needs_sh
-def test_64_on_then_off(tmp_path):
-    nac = Nac(tmp_path)
+@pytest.mark.parametrize("firmware", ["42.01.72.32", "42.03.31.32", "42.03.33.42"])
+def test_64_on_then_off(tmp_path, firmware):
+    nac = Nac(tmp_path, firmware)
     nac.conf.write_text("FULLSCREEN=1  # on\n")
     r = nac.run()
     assert r.returncode == 0, r.stdout + r.stderr
@@ -288,7 +351,7 @@ def test_64_on_then_off(tmp_path):
     cfg = (tmp_path / "run" / "home" / "cfg").read_text()
     assert "videoResolution=1080p" in cfg and "screenHeight=1080" in cfg and "heigthMargin=360" in cfg
     assert (tmp_path / "run" / "home" / ".asoundrc").read_text() == "pcm\n"  # the rest of /home/root kept
-    assert nac.state.read_text().startswith("on: AndroidAutoApp pid 101 patched")
+    assert nac.state.read_text().startswith(f"on: AndroidAutoApp pid 101 patched (firmware {firmware})")
 
     nac.run()  # nothing changed: nothing restarted
     assert nac.restarts() == [] and nac.state.read_text().startswith("on:")
@@ -335,7 +398,7 @@ def test_64_other_firmware_or_missing_library_stays_off(tmp_path):
     nac.hmi.write_bytes(b"\x7fELF hmi 44.07")
     r = nac.run()
     assert r.returncode == 0 and nac.restarts() == [] and not nac.mounted()
-    assert "isn't the one this was made for" in nac.state.read_text()
+    assert "isn't from a firmware this was made for" in nac.state.read_text()
     nac.hmi.write_bytes(b"\x7fELF hmi 42.01")
     nac.lib.unlink()
     nac.run()

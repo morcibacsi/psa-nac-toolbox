@@ -335,6 +335,43 @@ restarts only that process; after a clean reboot all of it came on by
 itself. Notifications, settings and A/C: leave Android Auto (its own exit,
 or any hard key) and the columns are back.
 
+## 42.03.31.32 and 42.03.33.42 (2026-12-19, from the files)
+
+Someone's 42.03.31.32 NAC refused the full screen ("isn't the one this was
+made for"), so the four patches were worked out again in the unpacked
+firmwares (`C:\GIT\NAC_experiment\NAC_firmware`). 42.03.33.42 has other
+files, but the same code at the same addresses: one table set covers both.
+`aafs.c` keeps one table set per firmware and uses the one whose
+visible-area words fit; `64-aafs.sh` knows both `libAAutoHMILib` hashes.
+**Not tried on a NAC yet.**
+
+- **getVisibleArea** (`libAAutoHMILib`, symbol `0x2fc5bf30` in 42.03.31.32)
+  is ~3 KB now, with logging around the old logic. The cap is **1280**
+  (`cmp r4,#0x500` at +0x6e8, as 44.07), `this` is `sb`, `r8`/`r4` carry
+  x/width on to the returned rectangle. 7 words at +0x6fc become
+  `mov r4,#0x780; mov r8,#0; str r4,[sb,#0x2c]; str r8,[sb,#0x24]; nop x3`.
+  The same words fit all five 44 firmwares.
+- **Fallbacks** (`getListOfAllPossibleVideoConfigurations`): the entry is
+  built at `sp+0xc` (height margin `[sp,#0x14]`), and each fallback's real
+  DPI is now computed by a call that takes the margin in `r2`. The 1080p
+  branch kept `[sp,#0x14]` (360) for 720p and 480p; six words make it 240
+  and 160, in the entry and in `r2`.
+- **Crop** (`CGraphic::onSetVideoParams`, `0x76f98`): the 720p branch
+  stores the rectangles in three copies (no DLT context; log level <= 2;
+  > 2, after its log line), at `[sp,#0x3a4..0x3b8]` (+0x10 against 42.01).
+  Each copy becomes the same 8 words (6 `mov`, `add sl,sp,#0x3a4`,
+  `stm`): source right/bottom 1280/600, target 0,180,1920,900.
+- **Touches**: `CInputHandler::sendTouchEvent` (`0x790d8`) now calls an x
+  helper (`0x78f9c`) and a y helper (`0x79044`), also used by three other
+  callers (`0x49558`..), which subtract half the margins and scale only
+  800x480 on 1280x720 (float, through `CorrectionFactor` `0x78ecc`). Both
+  helpers are replaced whole with 42.01.72.32's formula (frame width
+  `this+0x84` 1280: k = 2/3, else 1; y less 180), so every caller gets it.
+
+To check on such a NAC: `/tmp/nac-aafs.log` says `patched ... fallbacks=patched
+firmware=42.03.31.32`, `/tmp/nac-aafs-crop.log` `crop=patched touch=patched`;
+then the picture and taps with a wired (1080p) and a wireless (720p) phone.
+
 ## Still to do
 
 1. CarPlay with `HIDE_COLUMNS=1`: if its status line also goes `SMALL`, the

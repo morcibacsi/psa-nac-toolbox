@@ -533,7 +533,7 @@ TASKS: list[Task] = [
         category="Custom",
         description=(
             "Shows Android Auto across the whole 1920x720 screen instead of a 1200-wide window "
-            "(see docs/research/AA_FULLSCREEN.md; firmware 42.01.72.32 only). Copies libnac-aafs.so (patches "
+            "(see docs/research/AA_FULLSCREEN.md; firmware 42.01.72.32, 42.03.31.32 and 42.03.33.42). Copies libnac-aafs.so (patches "
             "AndroidAutoApp's visible area as it starts) and the start-up script 64-aafs.sh, and writes "
             "the default settings (off) if there are none. Switch it on in the settings. When on: at "
             "every boot a copy of /home/root with a 1080p video cfg is mounted over it from /run, the "

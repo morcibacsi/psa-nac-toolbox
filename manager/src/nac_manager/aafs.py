@@ -56,7 +56,7 @@ class AafsSettings:
 def render_conf(s: AafsSettings) -> bytes:
     lines = [
         "# Android Auto full screen: the phone's picture across the whole screen.",
-        "# Applied at every boot by start.d/64-aafs.sh (firmware 42.01.72.32 only). To apply a",
+        "# Applied at every boot by start.d/64-aafs.sh (firmware 42.01.72.32 and 42.03 only). To apply a",
         "# change now: sh /Data/mnt-wt/custom/start.d/64-aafs.sh",
         "# Written by nac-uart-manager (Tasks > Android Auto full screen: settings); edits by hand are fine.",
         "",

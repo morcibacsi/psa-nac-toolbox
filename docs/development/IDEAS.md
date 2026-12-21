@@ -676,6 +676,67 @@ from an older car and serves a web app into Connected Apps over WebSocket.
 5. **One tool for both:** find the bridge, show its car state/config, OTA
    (`POST /api/update`), a Task to make its loader the browser's start page.
 
+## 19. Faster firmware updates by preparing files on a PC (larger; partly research)
+
+The official SWL update is slow mostly because the NAC itself decompresses,
+SHA-256-hashes and flashes ~3.5 GB across staged reboots on a slow i.MX6 (see
+`SECURE_TIME_UPDATE_FIX.md` for the update pipeline). Idea: do the heavy lifting
+on a PC (extract/decrypt the package) and have a custom app just place the
+unpacked pieces, skipping the on-device decompress/hash/verify/phase overhead.
+
+Feasibility depends entirely on where each piece lands. From the live unit:
+
+| What | Mount / device | Storage |
+|---|---|---|
+| Root filesystem | `/` = `ubi0_51` | **read-only UBIFS** on a UBI volume (NAND, `ubi.mtd=2`) |
+| Bootloaders / kernel | mtd0 `"nba"`, eMMC `boot0/boot1` | raw NAND / eMMC boot areas |
+| Speech data (~1.4 GB) | `/opt/oip/speech` = `mmcblk1p2` | ext4, read-only |
+| Nav maps (~17 GB) | `/media/nav` = `mmcblk1p4` | ext4, read-only |
+| Our custom payload | `/Data/mnt-wt` = `ubi0_17` | UBIFS, read-write |
+
+So it splits in two:
+
+- **Data partitions (ext4) — feasible, and this is most of the bulk.** Speech
+  voices, nav maps and the UI "universes" are plain files on ext4 partitions
+  mounted read-only. `mount -o remount,rw` and copy the PC-extracted files in.
+  This is the dropbear mod approach at a larger scale, and it skips the SWL's
+  decompress + hash + reboot phases. Good for a data-only change (a voice, maps,
+  a UI tweak).
+- **System images — not a file copy.** The root is read-only UBIFS *on a UBI
+  volume*: you can't write files into the running `/`; updating it means writing
+  a whole UBI volume image (`ubiupdatevol` semantics), which is what the NAC's
+  own `ssw-imageio`/`ssw-ubv` tools do. The `.fsn`/`.nbx` are proprietary
+  Continental containers (rootfs.fsn magic `31 18 10 06`), not tarballs.
+  Bootloaders/kernel go to raw NAND/eMMC boot areas with boot-record atomicity;
+  a wrong or interrupted write **bricks the unit** (recovery needs Continental's
+  USB download mode or JTAG).
+
+Middle path for the system images: a custom app could call the NAC's **own**
+image tools (`ssw-imageio`, `ssw-ubv`, `ssw-nba`) on PC-extracted images,
+reusing the device's proven flashing while skipping only the SWL wrapper's
+decompress/hash/verify/phases.
+
+Honest limits:
+
+- **The flash write is irreducible.** Writing the same gigabytes to UBI/eMMC
+  takes the same time whoever drives it. The ceiling on savings is: skip
+  hashing, move decompression to the PC, skip some reboot phases.
+- **Transfer grows.** Decompressing on the PC means pushing the *uncompressed*
+  (bigger) data to the NAC over USB; the gzip was partly a transfer win, so you
+  trade CPU time for transfer time.
+- **No signature.** Hand-placing files abandons the authenticity check: this is
+  a mod the owner trusts, not an authenticated update.
+
+**The real win is not reproducing the whole update, but copying only what
+changed** into the rw areas (`/Data/mnt-wt`, or a remounted ext4 data partition)
+— seconds, no reflash, no reboot phases. That is already the project's strength;
+this idea just extends it to larger data drops and, with care, to driving the
+device's own flashers for system images.
+
+- First step if pursued: map which SWE IDs in a package land on which target
+  (data partition vs UBI root vs boot area), so the safely-copyable parts are
+  separated from the ones that must go through the image tools.
+
 ## Cautions for anything native
 
 - **CPU and memory:** the load is often around 4, and the browser is

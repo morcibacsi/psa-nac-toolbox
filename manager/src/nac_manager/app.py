@@ -9,6 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from nac_manager import secure_time
 from nac_manager.actions.base import Action, ActionPlan
 from nac_manager.actions.registry import get_action, get_action_class, list_actions
 from nac_manager.config import AppConfig
@@ -319,6 +320,10 @@ class NACManager:
         if self._runner.channel != SSH:
             self.setup_ssh()
         self.refresh_permanent_ssh()
+        try:  # after setup_ssh: copying the program needs SSH
+            self._device_info.secure_time = secure_time.read(self._runner)
+        except (ConnectionError, OSError, ValueError) as e:
+            self._log(f"Could not read the secure time: {e}", "warning")
         return self._device_info
 
     def list_available_actions(self) -> list[dict[str, str]]:

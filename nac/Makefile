@@ -18,7 +18,7 @@ NAC_CFLAGS := $(CFLAGS) $(ARCH_FLAGS) -static -DVERSION=\"$(VERSION)\"
 OUT := out
 PROGRAMS := $(OUT)/nac-topswipe $(OUT)/nac-hello $(OUT)/nac-vucspy $(OUT)/nac-dbusmon $(OUT)/nac-liveview $(OUT)/nac-appserver $(OUT)/nac-urlpsa \
             $(OUT)/libnac-aanav.so $(OUT)/nac-aanavmon $(OUT)/nac-aawifi $(OUT)/libnac-aawifi.so $(OUT)/nac-clustertest \
-            $(OUT)/libnac-aafs.so
+            $(OUT)/libnac-aafs.so $(OUT)/nac-securetime
 
 TOPSWIPE_SRC := apps/topswipe/src/topswipe.c apps/topswipe/src/gesture.c
 TOPSWIPE_HDR := apps/topswipe/src/gesture.h
@@ -32,6 +32,8 @@ APPSERVER_ARM_OBJ  := $(patsubst %,$(OUT)/arm/%.o,$(APPSERVER_C))
 APPSERVER_HOST_OBJ := $(patsubst %,$(OUT)/host/%.o,$(APPSERVER_C))
 URLPSA_SRC := apps/appserver/src/urlpsa/urlpsa.c apps/appserver/src/urlpsa/parse.c
 URLPSA_HDR := apps/appserver/src/urlpsa/parse.h
+SECURETIME_SRC := tools/securetime/securetime.c tools/securetime/datetime.c
+SECURETIME_HDR := tools/securetime/datetime.h
 
 .PHONY: all test clean
 
@@ -91,6 +93,16 @@ $(OUT)/stub/libpersistence_client_library.so.7: apps/appserver/src/urlpsa/pcl_st
 $(OUT)/nac-urlpsa: $(URLPSA_SRC) $(URLPSA_HDR) $(OUT)/stub/libpersistence_client_library.so.7 | $(OUT)
 	$(CC) $(CFLAGS) $(ARCH_FLAGS) -DVERSION=\"$(VERSION)\" -ffreestanding -fno-stack-protector -fno-pie -no-pie \
 	  -nostdlib -nostartfiles -o $@ $(URLPSA_SRC) -L$(OUT)/stub -l:libpersistence_client_library.so.7 -lgcc \
+	  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,--hash-style=sysv
+	$(STRIP) $@
+
+# nac-securetime: like nac-urlpsa, dynamically linked against the NAC's
+# persistence library (reuses the same stub) and carrying no libc. Reads or sets
+# the secure-time key the update verifier checks certificates against
+# (SECURE_TIME_UPDATE_FIX.md).
+$(OUT)/nac-securetime: $(SECURETIME_SRC) $(SECURETIME_HDR) $(OUT)/stub/libpersistence_client_library.so.7 | $(OUT)
+	$(CC) $(CFLAGS) $(ARCH_FLAGS) -DVERSION=\"$(VERSION)\" -ffreestanding -fno-stack-protector -fno-pie -no-pie \
+	  -nostdlib -nostartfiles -o $@ $(SECURETIME_SRC) -L$(OUT)/stub -l:libpersistence_client_library.so.7 -lgcc \
 	  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,--hash-style=sysv
 	$(STRIP) $@
 
@@ -186,8 +198,10 @@ $(OUT)/test_speedlimit: $(SPEEDLIMIT_TEST) $(APPSERVER_HDR) | $(OUT)
 
 $(OUT)/test_media: apps/appserver/src/test_media.c apps/appserver/src/media.c apps/appserver/src/hash.c common/wire.c apps/appserver/src/media.h common/wire.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -pthread -o $@ apps/appserver/src/test_media.c apps/appserver/src/media.c apps/appserver/src/hash.c common/wire.c
+$(OUT)/test_securetime: tools/securetime/test_securetime.c tools/securetime/datetime.c tools/securetime/datetime.h | $(OUT)
+	$(HOSTCC) $(CFLAGS) -o $@ tools/securetime/test_securetime.c tools/securetime/datetime.c
 
-test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib
+test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_securetime
 	$(OUT)/test_topswipe
 	python3 tools/liveview/test_liveview.py $(OUT)
 	python3 apps/appserver/src/test_appserver.py $(OUT)
@@ -199,6 +213,7 @@ test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appse
 	$(OUT)/test_media
 	$(OUT)/test_navpb
 	$(OUT)/test_nmelib
+	$(OUT)/test_securetime
 
 clean:
 	rm -rf $(OUT)

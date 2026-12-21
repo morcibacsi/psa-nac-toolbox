@@ -6,7 +6,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
 
 ## Features
 
-- **TUI Dashboard** — Serial connection status, device info, kernel/BusyBox version, IP, free space, firewall summary
+- **TUI Dashboard** — Serial connection status, device info, secure time (the clock update certificates are checked against), kernel/BusyBox version, IP, free space, firewall summary
 - **Interactive Console** — Direct UART shell with command history
 - **Commands over SSH** — once Dropbear runs, commands go through one persistent SSH shell
   (fast); the UART is the fallback whenever SSH isn't available

@@ -272,6 +272,7 @@ class DashboardScreen(WorkerErrorMixin, VerticalScroll):
             f"System:      {osr.get('NAME') or '?'}\n"
             f"Firmware:    {osr.get('VERSION_ID') or '?'}\n"
             f"Build:       {osr.get('BUILD_ID') or '?'}\n"
+            f"Secure time: {info.secure_time or '?'}\n"
             f"Hostname:    {info.hostname}\n"
             f"Kernel:      {info.kernel}\n"
             f"Arch:        {info.arch}\n"

@@ -68,6 +68,7 @@ class DeviceInfo:
     hash_commands: list[str] = field(default_factory=list)
     fw_input_policy: str = ""
     fw_output_policy: str = ""
+    secure_time: str = ""  # as shown: the time in UTC, or why it couldn't be read
 
 
 @dataclass

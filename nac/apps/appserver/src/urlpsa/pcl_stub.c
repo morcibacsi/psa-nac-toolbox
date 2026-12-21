@@ -9,3 +9,9 @@ int pclKeyReadData(unsigned int ldbid, const char *resource_id, unsigned int use
     (void)ldbid; (void)resource_id; (void)user_no; (void)seat_no; (void)buffer; (void)buffer_size;
     return -1;
 }
+int pclKeyWriteData(unsigned int ldbid, const char *resource_id, unsigned int user_no, unsigned int seat_no,
+                    const unsigned char *buffer, int buffer_size)
+{
+    (void)ldbid; (void)resource_id; (void)user_no; (void)seat_no; (void)buffer; (void)buffer_size;
+    return -1;
+}

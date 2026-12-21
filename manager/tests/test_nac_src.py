@@ -33,7 +33,7 @@ def test_committed_programs_match_the_manifest():
 
 
 # Dynamically linked on purpose: against the NAC's own libraries (see the Makefile).
-DYNAMIC = {"nac-urlpsa"}
+DYNAMIC = {"nac-urlpsa", "nac-securetime"}
 
 
 def test_nac_urlpsa_needs_only_the_nacs_persistence_library():
@@ -41,6 +41,13 @@ def test_nac_urlpsa_needs_only_the_nacs_persistence_library():
     assert b"/lib/ld-linux-armhf.so.3\x00" in data  # the NAC's loader
     assert b"libpersistence_client_library.so.7\x00" in data
     # no libc of its own: the build machine's is far newer than the NAC's 2.18
+    assert b"libc.so.6" not in data and b"GLIBC_" not in data
+
+
+def test_nac_securetime_needs_only_the_nacs_persistence_library():
+    data = (build_nac.BIN_DIR / "nac-securetime").read_bytes()
+    assert b"/lib/ld-linux-armhf.so.3\x00" in data  # the NAC's loader
+    assert b"libpersistence_client_library.so.7\x00" in data
     assert b"libc.so.6" not in data and b"GLIBC_" not in data
 
 

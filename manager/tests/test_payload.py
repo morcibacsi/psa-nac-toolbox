@@ -21,7 +21,7 @@ def test_fresh_payload_matches_manager_and_app_inputs(tmp_path):
                     assert p.relative_to(folder).as_posix() in files
 
 
-def test_assembly_refreshes_changed_files_and_detects_strays(tmp_path):
+def test_assembly_refreshes_changed_files_and_leaves_strays_alone(tmp_path):
     root = payload.assemble(tmp_path)
     page = root / payload.CUSTOM / payload.PAGE
     page.write_bytes(b"old")
@@ -29,9 +29,18 @@ def test_assembly_refreshes_changed_files_and_detects_strays(tmp_path):
     assert page.read_bytes() == (payload.NAC / "webapp/dist/nac-page.js").read_bytes()
     stray = root / "unexpected"
     stray.write_bytes(b"preserve")
-    with pytest.raises(ValueError, match="Unexpected file"):
-        payload.assemble(root)
+    page.write_bytes(b"old")
+    payload.assemble(root)
+    assert page.read_bytes() == (payload.NAC / "webapp/dist/nac-page.js").read_bytes()
     assert stray.read_bytes() == b"preserve"
+
+
+def test_assembly_skips_a_tool_that_is_not_built_yet(tmp_path, monkeypatch):
+    monkeypatch.setattr(payload, "TOOLS", (*payload.TOOLS, "nac-new"))
+    monkeypatch.setattr(payload, "PROGRAMS", [*payload.PROGRAMS, "nac-new"])
+    root = payload.assemble(tmp_path)
+    assert (root / payload.CUSTOM / payload.PAGE).is_file()
+    assert not (root / payload.CUSTOM / "bin/nac-new").exists()
 
 
 @pytest.mark.parametrize("rel", ["bin/../x", "/etc/config", "bin//x", "etc/../../outside", "other/x"])

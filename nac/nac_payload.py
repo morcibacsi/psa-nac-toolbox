@@ -82,13 +82,12 @@ def sources() -> dict[str, Path]:
 
 
 def assemble(dest: Path = PAYLOAD) -> Path:
-    """Refresh changed files atomically, including on concurrent editable starts."""
-    inputs = sources()
-    extra = [p for p in dest.rglob("*") if p.is_file() and p.suffix != ".tmp"
-             and p.relative_to(dest).as_posix() not in inputs]
-    if extra:
-        raise ValueError(f"Unexpected file in generated payload: {extra[0]}. Move it out and retry.")
-    for rel, src in inputs.items():
+    """Refresh changed files atomically, including on concurrent editable starts.
+
+    Other files in *dest* are left alone: packages and installs name each file they take."""
+    for rel, src in sources().items():
+        if src.name in TOOLS and not src.is_file():
+            continue  # a new tool, not built yet: the manager must still start
         target = dest / rel
         data = src.read_bytes()
         if target.is_file() and target.read_bytes() == data:

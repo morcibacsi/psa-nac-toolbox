@@ -18,7 +18,7 @@ NAC_CFLAGS := $(CFLAGS) $(ARCH_FLAGS) -static -DVERSION=\"$(VERSION)\"
 OUT := out
 PROGRAMS := $(OUT)/nac-topswipe $(OUT)/nac-hello $(OUT)/nac-vucspy $(OUT)/nac-dbusmon $(OUT)/nac-liveview $(OUT)/nac-appserver $(OUT)/nac-urlpsa \
             $(OUT)/libnac-aanav.so $(OUT)/nac-aanavmon $(OUT)/nac-aawifi $(OUT)/libnac-aawifi.so $(OUT)/nac-clustertest \
-            $(OUT)/libnac-aafs.so $(OUT)/nac-securetime
+            $(OUT)/libnac-aafs.so $(OUT)/nac-securetime $(OUT)/nac-pclblob
 
 TOPSWIPE_SRC := apps/topswipe/src/topswipe.c apps/topswipe/src/gesture.c
 TOPSWIPE_HDR := apps/topswipe/src/gesture.h
@@ -34,6 +34,7 @@ URLPSA_SRC := apps/appserver/src/urlpsa/urlpsa.c apps/appserver/src/urlpsa/parse
 URLPSA_HDR := apps/appserver/src/urlpsa/parse.h
 SECURETIME_SRC := tools/securetime/securetime.c tools/securetime/datetime.c
 SECURETIME_HDR := tools/securetime/datetime.h
+PCLBLOB_SRC := tools/pclblob/pclblob.c
 
 .PHONY: all test clean
 
@@ -103,6 +104,15 @@ $(OUT)/nac-urlpsa: $(URLPSA_SRC) $(URLPSA_HDR) $(OUT)/stub/libpersistence_client
 $(OUT)/nac-securetime: $(SECURETIME_SRC) $(SECURETIME_HDR) $(OUT)/stub/libpersistence_client_library.so.7 | $(OUT)
 	$(CC) $(CFLAGS) $(ARCH_FLAGS) -DVERSION=\"$(VERSION)\" -ffreestanding -fno-stack-protector -fno-pie -no-pie \
 	  -nostdlib -nostartfiles -o $@ $(SECURETIME_SRC) -L$(OUT)/stub -l:libpersistence_client_library.so.7 -lgcc \
+	  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,--hash-style=sysv
+	$(STRIP) $@
+
+# nac-pclblob: generic PCL blob read/write (same dynamic/no-libc build as
+# nac-securetime). Used to read and lower swl-manager's installed-version
+# record for the SWL downgrade gate (SECURE_TIME_UPDATE_FIX.md).
+$(OUT)/nac-pclblob: $(PCLBLOB_SRC) $(OUT)/stub/libpersistence_client_library.so.7 | $(OUT)
+	$(CC) $(CFLAGS) $(ARCH_FLAGS) -DVERSION=\"$(VERSION)\" -ffreestanding -fno-stack-protector -fno-pie -no-pie \
+	  -nostdlib -nostartfiles -o $@ $(PCLBLOB_SRC) -L$(OUT)/stub -l:libpersistence_client_library.so.7 -lgcc \
 	  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,--hash-style=sysv
 	$(STRIP) $@
 

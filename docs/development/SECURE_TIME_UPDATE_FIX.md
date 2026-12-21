@@ -163,10 +163,15 @@ no PC is needed at update time.
 The hook's subcommands (`--status`, `--scan`, `--arm DIR`, `--restore`,
 `--selftest`) are also driven, for testing with a PC connected, by the manager
 tasks (in the Apps & updates group): **Unlock firmware updates** (status / arm
-/ restore), and the lower-level **Set the secure clock** (show / set by date or
-Unix time, via `nac-securetime`) and **Set the firmware version** (show / set /
+/ restore), and the lower-level **Read or set the secure clock** (show / set by date or
+Unix time, via `nac-securetime`) and **Read or set the firmware version** (show / set /
 restore the install-version record, via the hook's `--status` / `--setver` /
 `--restore`).
+
+When connected, opening either task reads the current value. Choose **Show**
+and press **Read current** to refresh it without changing the NAC or losing
+your edits. The clock shows UTC and Unix seconds. The version is the stored
+install version, which can differ from the running firmware.
 
 ## Build
 

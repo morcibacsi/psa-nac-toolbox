@@ -314,6 +314,58 @@ async def test_release_picker_reviews_changes_and_shows_progress(tmp_path, monke
         assert "topswipe: installed 5" in output
 
 
+async def test_update_tasks_read_current_values_without_writing(tmp_path):
+    from nac_manager.models import CommandResult
+    from nac_manager.tui.app import NACManagerApp
+    from textual.widgets import Button, Input, Select, Static
+
+    commands = []
+
+    class UpdateNac(_FakeNac):
+        def run(self, command, timeout=10.0):
+            if command.endswith(" -g"):
+                output = "SECURETIME_NOW=1668413520\nSECURETIME_NOW_ISO=2022-11-14 08:12:00Z\n"
+            elif command.endswith(" --status"):
+                output = self.conf
+            else:
+                return super().run(command, timeout)
+            commands.append(command)
+            return CommandResult(command=command, exit_code=0, stdout=output)
+
+    cfg = AppConfig()
+    cfg.journal.path = str(tmp_path / "j.db")
+    app = NACManagerApp(cfg)
+    async with app.run_test(size=(160, 50)) as pilot:
+        tasks = app.query_one("TasksScreen")
+        record = "01" + "00" * 8 + "2a014820" + "00" * 218
+        nac = UpdateNac(f"updateunlock: version record (462/462 hex): {record}\n")
+        app.manager._runner = nac
+        source = app.query_one("#task-values-source", Static)
+        run = app.query_one("#btn-task-run", Button)
+        await tasks._show_task(get_task("secure_clock"))
+        await settle(pilot, lambda: "UTC" in str(source.render()))
+        assert "2022-11-14 08:12:00 UTC (Unix 1668413520)" in str(source.render())
+        await tasks._show_task(get_task("firmware_version"))
+        await settle(pilot, lambda: "42.01.72.32" in str(source.render()))
+        assert "42.01.72.32" in str(source.render())
+        mode = app.query_one(f"#tp-{tasks._form_gen}-mode", Select)
+        version = app.query_one(f"#tp-{tasks._form_gen}-version", Input)
+        assert mode.value == "Show"
+        mode.value = "Set to a version"
+        version.value = "42.03.33.42"
+        await settle(pilot, lambda: str(run.label) == "Apply")
+        assert str(run.label) == "Apply"
+        mode.value = "Show"
+        await settle(pilot, lambda: str(run.label) == "Read current")
+        nac.conf = f"version record (0/462 hex): \nbackup: {record}\n"
+        run.press()
+        await settle(pilot, lambda: "Cannot read" in str(source.render()))
+        assert "Cannot read" in str(source.render())
+        assert version.value == "42.03.33.42"
+        assert len(commands) == 3
+        assert all("systemctl" not in cmd and "--setver" not in cmd for cmd in commands)
+
+
 async def test_settings_form_is_filled_from_the_nac(tmp_path):
     from nac_manager.tui.app import NACManagerApp
     from textual.widgets import Input, Static

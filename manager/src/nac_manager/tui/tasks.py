@@ -204,7 +204,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._refresh_prompts()
         self._request_inventory()
         task = self._current
-        if task and task.load_values and not self._loaded.get(task.id):
+        if task and (task.load_values or task.read_current) and not self._loaded.get(task.id):
             self._start_loading(task)  # e.g. just connected: try again
         self._update_context()
         self._update_plan()
@@ -365,6 +365,10 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             if p.type == "bool":
                 value = saved.get(p.name, p.default)
                 field = Checkbox("", value=bool(value), id=wid)
+            elif p.choices:
+                value = p.default if task.read_current else saved.get(p.name, p.default)
+                field = Select([(v, v) for v in p.choices], value=value, allow_blank=False,
+                               compact=True, id=wid)
             else:
                 value = saved.get(p.name) or ctx.get(p.name) or ("" if p.default is None else str(p.default))
                 field = Input(value=str(value), placeholder=p.description, id=wid)
@@ -397,7 +401,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         if rows:
             await form.mount_all(rows)
         self.query_one("#task-values-source", Static).update("")
-        if task.load_values:
+        if task.load_values or task.read_current:
             self._start_loading(task)
         self._update_plan()
 
@@ -419,10 +423,15 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
     @work(thread=True, exit_on_error=False, group="task-load")
     def _load_values(self, task: Task, gen: int, runner: Any) -> None:
         try:
-            values, note = task.load_values(runner)  # type: ignore[misc]
+            if task.read_current:
+                values, note = None, task.read_current(runner)
+            else:
+                values, note = task.load_values(runner)  # type: ignore[misc]
             ok = True
         except Exception as e:  # reading must never take the UI down
-            values, note, ok = None, f"couldn't read them from the NAC ({e}): showing the defaults", False
+            values, note, ok = None, f"couldn't read the current values ({e})", False
+            if not task.read_current:
+                note += ": showing the defaults"
         self.app.call_from_thread(self._apply_loaded, task, gen, values, note, ok)
 
     def _apply_loaded(self, task: Task, gen: int, values: dict[str, Any] | None, note: str,
@@ -445,8 +454,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                     elif isinstance(widget, Input):
                         raw[name] = str(value)
                         widget.value = str(value)
-        style = "green" if values else "yellow"
-        source.update(f"[{style}]Values: {escape(note)}[/]")
+        style = "green" if values or (task.read_current and ok) else "yellow"
+        prefix = "" if task.read_current else "Values: "
+        source.update(f"[{style}]{prefix}{escape(note)}[/]")
         self._update_plan()
 
     async def on_input_changed(self, event: Input.Changed) -> None:
@@ -458,6 +468,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
 
     def on_select_changed(self, event: Select.Changed) -> None:
         name = getattr(event.select, "param_name", None)
+        if name and event.select.id == f"tp-{self._form_gen}-{name}":
+            self._field_changed(event.select, event.value)
+            return
         if not name or event.select.id != f"preset-tp-{self._form_gen}-{name}" or not isinstance(event.value, str):
             return
         for field in self.query(f"#tp-{self._form_gen}-{name}"):
@@ -499,6 +512,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         plan_widget = self.query_one("#task-plan", Static)
         preview_widget = self.query_one("#task-preview", Static)
         run_btn = self.query_one("#btn-task-run", Button)
+        if task.read_current:
+            run_btn.label = "Read current" if values.get("mode") == "Show" else self._copy(task).button
         blocked = self._unavailable(task)
         if blocked:
             message = f"[yellow]Not available: {escape(blocked)}[/]"
@@ -593,6 +608,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         values, errors = coerce_values(task, self._raw[task.id])
         if errors:
             return
+        if task.read_current and values["mode"] == "Show":
+            self._start_loading(task)
+            return
         danger = task.danger(values)
         if danger in _NEEDS_CONFIRM:
             steps = "\n".join(f"  {i}. {s.label}" for i, s in enumerate(task.active_steps(values), 1))
@@ -662,6 +680,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
 
     def _finish_run(self, task: Task, message: str) -> None:
         self._done(message)
+        if task.read_current and self._current is task:
+            self._start_loading(task)
         if task.id == UPDATE_TASK or task.id in TASK_APP:
             self._request_inventory(refresh=True)
 

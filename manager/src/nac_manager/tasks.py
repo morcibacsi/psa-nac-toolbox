@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from nac_manager import remote_files
+from nac_manager import remote_files, secure_time
 from nac_manager.actions.base import ActionParam, ActionPlan
 from nac_manager.actions.registry import get_action, get_action_class
 from nac_manager.actions.backup import GROUP_PARAM_INFO, OUT_PARAM, USB_PARAM
@@ -69,6 +69,8 @@ class Task:
     # there (runner -> ({param name: value} or None, note for the form)).
     # The Tasks tab runs it when the task is opened and fills the form.
     load_values: Callable[[CommandRunner], tuple[Params | None, str]] | None = None
+    # Display a live reading separately from the user's proposed changes.
+    read_current: Callable[[CommandRunner], str] | None = None
     # Optional read-only check on the NAC before asking the user to confirm a run.
     review: Callable[[Params, CommandRunner], str] | None = None
 
@@ -183,6 +185,29 @@ UPDATEUNLOCK_HOOK = "/Data/mnt-wt/custom/start.d/45-updateunlock.sh"
 SECURETIME_BIN = "/Data/mnt-wt/custom/bin/nac-securetime"
 SECURETIME_BUS = "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket"
 SDAT_STOP = "systemctl stop ovip-core-ssw-security-sdat.service 2>/dev/null"
+READ_CLOCK = f"{SECURETIME_BUS} {SECURETIME_BIN} -g"
+READ_VERSION = f"sh {UPDATEUNLOCK_HOOK} --status"
+
+
+def _read_clock(runner: CommandRunner) -> str:
+    output = runner.run(READ_CLOCK, timeout=15.0).stdout
+    stamp = secure_time.parse(output)
+    seconds = re.search(r"^SECURETIME_NOW=(\d+)\s*$", output, re.MULTILINE)
+    if not stamp.endswith(" UTC"):
+        raise ValueError(stamp)
+    return f"Secure clock: {stamp}" + (f" (Unix {seconds[1]})" if seconds else "")
+
+
+def _read_version(runner: CommandRunner) -> str:
+    output = runner.run(READ_VERSION, timeout=15.0).stdout
+    # --status also prints the backup. Only decode the live install record.
+    match = re.search(r"version record \(462/462 hex\): (01[0-9a-fA-F]{460})\s*$", output, re.MULTILINE)
+    if not match:
+        raise ValueError("Cannot read the stored version. Check that Update unlock is installed.")
+    record = bytes.fromhex(match[1])
+    version = ".".join(f"{part:02d}" for part in record[9:13])
+    return f"Stored firmware version: {version}"
+
 
 TASKS: list[Task] = [
     Task(
@@ -704,7 +729,8 @@ TASKS: list[Task] = [
     ),
     Task(
         id="secure_clock",
-        name="Set the secure clock",
+        name="Read or set the secure clock",
+        read_current=_read_clock,
         category="Custom",
         description=(
             "Read or set the NAC's secure time, the trusted clock the firmware's update verifier "
@@ -727,7 +753,7 @@ TASKS: list[Task] = [
         steps=[
             TaskStep("run_command", "Show the secure time",
                      when=lambda v: v["mode"] == "Show",
-                     params=lambda v: {"command": f"{SECURETIME_BUS} {SECURETIME_BIN} -g", "timeout": 15.0}),
+                     params=lambda v: {"command": READ_CLOCK, "timeout": 15.0}),
             TaskStep("run_command", "Set from the date",
                      when=lambda v: v["mode"] == "Set from a date",
                      params=lambda v: {"command": f"{SDAT_STOP}; {SECURETIME_BUS} {SECURETIME_BIN} -d {v['datetime']}",
@@ -740,7 +766,8 @@ TASKS: list[Task] = [
     ),
     Task(
         id="firmware_version",
-        name="Set the firmware version",
+        name="Read or set the firmware version",
+        read_current=_read_version,
         category="Custom",
         description=(
             "Read, set or restore swl-manager's stored install-version record, the value its "
@@ -761,7 +788,7 @@ TASKS: list[Task] = [
         steps=[
             TaskStep("run_command", "Show the version record",
                      when=lambda v: v["mode"] == "Show",
-                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --status", "timeout": 15.0}),
+                     params=lambda v: {"command": READ_VERSION, "timeout": 15.0}),
             TaskStep("run_command", "Set the version",
                      when=lambda v: v["mode"] == "Set to a version",
                      params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --setver {v['version']}", "timeout": 20.0}),

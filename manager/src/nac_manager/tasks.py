@@ -179,6 +179,8 @@ _P_NAC_IP = ActionParam("nac_ip", "NAC IP address", type="ip")
 _P_SOURCE_IP = ActionParam("source_ip", "This PC's IP address", type="ip")
 _P_IFACE = ActionParam("interface", "NAC network interface", required=False, default="unifi0")
 
+UPDATEUNLOCK_HOOK = "/Data/mnt-wt/custom/start.d/45-updateunlock.sh"
+
 TASKS: list[Task] = [
     Task(
         id="diagnostics",
@@ -660,6 +662,42 @@ TASKS: list[Task] = [
         description=("Stop the USB updater and delete it: USB sticks are ignored again. The apps it "
                      "installed stay, and so do their records."),
         steps=[TaskStep("usbupdate_remove", "Stop and delete")],
+    ),
+    Task(
+        id="update_unlock",
+        name="Update unlock: status / arm / restore",
+        category="Custom",
+        description=(
+            "Operate the 'Update unlock' app by hand (install it first with a NAC release, then "
+            "switch it on from the NAC settings page). It lets a stuck NAC install a genuine PSA "
+            "firmware update its own checks would otherwise refuse: it sets the secure time to the "
+            "update's own creation date and lowers swl-manager's stored install-version so the "
+            "package reads as a same-grade reinstall. The update stays authentic — signature, file "
+            "hashes and CRLs are still checked. 'Status' shows the stored version record; 'Arm for "
+            "the inserted stick' prepares the NAC for the genuine update already in the slot; "
+            "'Restore original' puts the version record back (from the backup, or /etc/os-release). "
+            "See docs/development/SECURE_TIME_UPDATE_FIX.md."
+        ),
+        params=[
+            ActionParam("mode", "Action",
+                        choices=["Status", "Arm for the inserted stick", "Restore original"],
+                        default="Status"),
+            ActionParam("media", "USB mount root (for Arm)", required=False, default="/media"),
+        ],
+        validate=lambda v: ({"media": "no single quotes, please"}
+                            if "'" in str(v.get("media", "")) else {}),
+        steps=[
+            TaskStep("run_command", "Show the version record",
+                     when=lambda v: v["mode"] == "Status",
+                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --status", "timeout": 20.0}),
+            TaskStep("run_command", "Arm for the inserted update",
+                     when=lambda v: v["mode"] == "Arm for the inserted stick",
+                     params=lambda v: {"command": f"MEDIA='{v['media']}' sh {UPDATEUNLOCK_HOOK} --scan",
+                                       "timeout": 40.0}),
+            TaskStep("run_command", "Restore the original version",
+                     when=lambda v: v["mode"] == "Restore original",
+                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --restore", "timeout": 20.0}),
+        ],
     ),
     Task(
         id="browser_open_url",

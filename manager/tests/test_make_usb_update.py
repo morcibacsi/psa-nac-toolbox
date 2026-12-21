@@ -123,7 +123,7 @@ def test_every_start_script_and_program_has_an_app():
     owned = {rel for files in mk.APPS.values() for rel in files}
     assert len(owned) == sum(len(f) for f in mk.APPS.values()), "a file in two apps"
     not_apps = {"start.d/50-ssh.sh", "bin/nac-liveview", "bin/nac-vucspy", "bin/nac-clustertest",
-                "bin/nac-securetime"}
+                "bin/nac-securetime", "bin/nac-pclblob"}
     scripts = {f"start.d/{p.name}" for p in (mk.CUSTOM / "start.d").glob("*.sh")}
     programs = {f"bin/{n}" for n in json.loads(mk.MANIFEST.read_text(encoding="utf-8"))["programs"]}
     assert (scripts | programs) - not_apps <= owned

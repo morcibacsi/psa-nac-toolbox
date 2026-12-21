@@ -1,0 +1,7 @@
+name = "Update unlock"
+order = 9
+files = [
+    "start.d/45-updateunlock.sh",
+    "etc/updateunlock.conf",
+    "share/updateunlock/settings",
+]

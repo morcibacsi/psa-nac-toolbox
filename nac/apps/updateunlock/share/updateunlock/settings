@@ -1,0 +1,14 @@
+# Update unlock: the settings the NAC settings page shows and may change.
+# Read by nac-appserver; format in docs/development/NAC_SETTINGS_PLAN.md
+# ("Settings described by the apps").
+# Every app's on/off switch is its first setting and off by default.
+# A change runs start.d/45-updateunlock.sh: it starts or stops the watcher that
+# prepares the NAC for a genuine firmware update inserted on USB.
+# Installed by nac-uart-manager or a USB stick from
+# nac/apps/updateunlock/share/updateunlock/settings.
+# Must keep LF line endings.
+title=Update unlock
+file=etc/updateunlock.conf
+apply=restart start.d/45-updateunlock.sh
+# KEY      TYPE  RANGE   DEFAULT  LABEL
+ENABLED    bool  -       0        "Prepare the NAC for a genuine firmware update inserted on USB"

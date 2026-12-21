@@ -147,6 +147,24 @@ moment and push the value forward.
    the media's CRLs valid at the chosen time; verify no "CRL has expired / not
    yet valid" error appears in the DLT log during the update.
 
+## On-device app and manager task
+
+Both fixes are packaged as the **"Update unlock"** NAC app
+(`nac/apps/updateunlock/`), a switched app (off by default, enabled from the NAC
+settings page like the others). When enabled, its boot hook
+`start.d/45-updateunlock.sh` watches `/media`; when a genuine PSA SWL update
+appears it backs up the install-version record, sets the secure time to the
+update's `MediaCreationDate` (stopping `sdat`), and sets the record's version to
+the update's own version so it reads as a same-grade reinstall. The original
+record is restorable from the backup (kept under `/Data/mnt-wt/custom/state/`),
+or rebuilt from `/etc/os-release` if none exists. It runs entirely on the NAC;
+no PC is needed at update time.
+
+The hook's subcommands (`--status`, `--scan`, `--arm DIR`, `--restore`,
+`--selftest`) are also driven, for testing with a PC connected, by the manager
+task **Update unlock: status / arm / restore** (`tasks.py`, in the Apps &
+updates group).
+
 ## Build
 
 `nac-securetime` is wired into `nac/Makefile`, `nac/nac_payload.py` (as a

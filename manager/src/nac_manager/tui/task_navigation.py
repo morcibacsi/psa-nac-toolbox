@@ -29,7 +29,7 @@ class Section:
 # left out still shows, under OTHER, so a new one is never hidden.
 SECTIONS = (
     Section("Connect", ("enable_ssh",)),
-    Section("Apps & updates", (UPDATE_TASK, *(f"app-{app}" for app in APP_GROUPS))),
+    Section("Apps & updates", (UPDATE_TASK, *(f"app-{app}" for app in APP_GROUPS), "update_unlock")),
     Section("Screen & diagnostics", ("live_view", "screenshot", "ping", "diagnostics", "backup", "cluster_test")),
     Section("Files & transfers", ("read_file", "list_files", "upload_file", "download_file", "make_dir", "chmod",
                                   "remove_file")),
@@ -102,6 +102,7 @@ TEXT = {
     "browser_restart": TaskText("Restart the NAC browser", "Restart Connected Apps and its browser engine.", "Restart browser"),
     "read_file": TaskText("Read a text file", "Show the contents of a file stored on the NAC.", "Read file"),
     "chmod": TaskText("Change file permissions", "Change who can read, write, or execute a file on the NAC.", "Apply permissions"),
+    "update_unlock": TaskText("Unlock firmware updates", "Let the NAC install a genuine firmware update its own checks would refuse (expired certificate or anti-rollback), by date and version. Needs the Update unlock app.", "Run"),
     "reboot": TaskText("Reboot the NAC", "Restart the NAC. SSH may take a few minutes to return.", "Reboot NAC"),
 }
 

@@ -180,6 +180,9 @@ _P_SOURCE_IP = ActionParam("source_ip", "This PC's IP address", type="ip")
 _P_IFACE = ActionParam("interface", "NAC network interface", required=False, default="unifi0")
 
 UPDATEUNLOCK_HOOK = "/Data/mnt-wt/custom/start.d/45-updateunlock.sh"
+SECURETIME_BIN = "/Data/mnt-wt/custom/bin/nac-securetime"
+SECURETIME_BUS = "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket"
+SDAT_STOP = "systemctl stop ovip-core-ssw-security-sdat.service 2>/dev/null"
 
 TASKS: list[Task] = [
     Task(
@@ -694,6 +697,74 @@ TASKS: list[Task] = [
                      when=lambda v: v["mode"] == "Arm for the inserted stick",
                      params=lambda v: {"command": f"MEDIA='{v['media']}' sh {UPDATEUNLOCK_HOOK} --scan",
                                        "timeout": 40.0}),
+            TaskStep("run_command", "Restore the original version",
+                     when=lambda v: v["mode"] == "Restore original",
+                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --restore", "timeout": 20.0}),
+        ],
+    ),
+    Task(
+        id="secure_clock",
+        name="Set the secure clock",
+        category="Custom",
+        description=(
+            "Read or set the NAC's secure time, the trusted clock the firmware's update verifier "
+            "checks certificates against (needs nac-securetime, installed with a NAC release). "
+            "'Show' reads it; 'Set from a date' takes an update's MediaCreationDate "
+            "(YYYYMMDDHHMMSS); 'Set from Unix seconds' takes a raw timestamp. Setting also stops the "
+            "time re-sync service so the value is not overwritten. See SECURE_TIME_UPDATE_FIX.md."
+        ),
+        params=[
+            ActionParam("mode", "Action",
+                        choices=["Show", "Set from a date", "Set from Unix seconds"], default="Show"),
+            ActionParam("datetime", "Date YYYYMMDDHHMMSS (for 'Set from a date')", required=False, default=""),
+            ActionParam("unixsec", "Unix seconds (for 'Set from Unix seconds')", required=False, default=""),
+        ],
+        validate=lambda v: (
+            {"datetime": "want 14 digits YYYYMMDDHHMMSS"}
+            if v["mode"] == "Set from a date" and not re.fullmatch(r"\d{14}", v.get("datetime", "")) else
+            {"unixsec": "want decimal seconds"}
+            if v["mode"] == "Set from Unix seconds" and not re.fullmatch(r"\d{1,10}", v.get("unixsec", "")) else {}),
+        steps=[
+            TaskStep("run_command", "Show the secure time",
+                     when=lambda v: v["mode"] == "Show",
+                     params=lambda v: {"command": f"{SECURETIME_BUS} {SECURETIME_BIN} -g", "timeout": 15.0}),
+            TaskStep("run_command", "Set from the date",
+                     when=lambda v: v["mode"] == "Set from a date",
+                     params=lambda v: {"command": f"{SDAT_STOP}; {SECURETIME_BUS} {SECURETIME_BIN} -d {v['datetime']}",
+                                       "timeout": 20.0}),
+            TaskStep("run_command", "Set from Unix seconds",
+                     when=lambda v: v["mode"] == "Set from Unix seconds",
+                     params=lambda v: {"command": f"{SDAT_STOP}; {SECURETIME_BUS} {SECURETIME_BIN} -s {v['unixsec']}",
+                                       "timeout": 20.0}),
+        ],
+    ),
+    Task(
+        id="firmware_version",
+        name="Set the firmware version",
+        category="Custom",
+        description=(
+            "Read, set or restore swl-manager's stored install-version record, the value its "
+            "anti-rollback check compares an update against (needs the Update unlock app installed). "
+            "'Show' prints the record; 'Set to a version' writes it (e.g. 42.01.72.32), backing up "
+            "the original first; 'Restore original' puts it back from the backup, or rebuilds it from "
+            "/etc/os-release. See SECURE_TIME_UPDATE_FIX.md."
+        ),
+        params=[
+            ActionParam("mode", "Action",
+                        choices=["Show", "Set to a version", "Restore original"], default="Show"),
+            ActionParam("version", "Version N.N.N.N (for 'Set to a version')", required=False, default=""),
+        ],
+        validate=lambda v: (
+            {"version": "want four numbers 0-255, e.g. 42.01.72.32"}
+            if v["mode"] == "Set to a version"
+            and not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", v.get("version", "")) else {}),
+        steps=[
+            TaskStep("run_command", "Show the version record",
+                     when=lambda v: v["mode"] == "Show",
+                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --status", "timeout": 15.0}),
+            TaskStep("run_command", "Set the version",
+                     when=lambda v: v["mode"] == "Set to a version",
+                     params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --setver {v['version']}", "timeout": 20.0}),
             TaskStep("run_command", "Restore the original version",
                      when=lambda v: v["mode"] == "Restore original",
                      params=lambda v: {"command": f"sh {UPDATEUNLOCK_HOOK} --restore", "timeout": 20.0}),

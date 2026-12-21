@@ -162,8 +162,11 @@ no PC is needed at update time.
 
 The hook's subcommands (`--status`, `--scan`, `--arm DIR`, `--restore`,
 `--selftest`) are also driven, for testing with a PC connected, by the manager
-task **Update unlock: status / arm / restore** (`tasks.py`, in the Apps &
-updates group).
+tasks (in the Apps & updates group): **Unlock firmware updates** (status / arm
+/ restore), and the lower-level **Set the secure clock** (show / set by date or
+Unix time, via `nac-securetime`) and **Set the firmware version** (show / set /
+restore the install-version record, via the hook's `--status` / `--setver` /
+`--restore`).
 
 ## Build
 

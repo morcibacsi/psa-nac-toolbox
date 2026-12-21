@@ -27,6 +27,7 @@
 #   45-updateunlock.sh --once       one scan, then exit
 #   45-updateunlock.sh --scan      arm for any genuine update under /media, then exit
 #   45-updateunlock.sh --arm DIR    arm for the update stick at DIR, then exit
+#   45-updateunlock.sh --setver V   set the install-version record to V (e.g. 42.01.72.32)
 #   45-updateunlock.sh --restore    restore the version record (backup or os-release)
 #   45-updateunlock.sh --status     print the current version record and backup
 #   45-updateunlock.sh --selftest   check this script can work here (exit 0 = yes)
@@ -249,6 +250,12 @@ case "${1:-}" in
     _h=$(record_read); log_msg "version record (${#_h}/462 hex): $_h"
     [ -s "$BACKUP" ] && log_msg "backup: $(cat "$BACKUP")" || log_msg "no backup file"
     exit 0 ;;
+--setver)
+    [ $# -ge 2 ] || { echo "usage: --setver V.V.V.V" >&2; exit 2; }
+    _vh=$(dotted_to_verhex "$2") || { echo "bad version (want N.N.N.N, each 0-255)" >&2; exit 2; }
+    record_backup || exit 1
+    if record_set_version "$_vh"; then log_msg "set install version to $2 ($_vh)"
+    else echo "failed to set the version record" >&2; exit 1; fi ;;
 --restore)
     record_restore ;;
 --arm)

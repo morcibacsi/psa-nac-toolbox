@@ -154,3 +154,103 @@ class PackagePicker(ModalScreen[Path | None]):
             self._message.update(str(exc))
             return
         self.dismiss(path)
+
+
+class FolderPicker(ModalScreen[Path | None]):
+    """Choose a mounted drive or any local folder (for the setup USB task)."""
+
+    BINDINGS = [Binding("escape", "cancel", show=False, description="Cancel"),
+                Binding("backspace", "up", show=False, description="Up")]
+    DEFAULT_CSS = """
+    FolderPicker { align: center middle; }
+    #folder-picker-box {
+        width: 86; max-width: 95%; height: 75%; min-height: 12;
+        border: round $primary; background: $surface; padding: 1 2;
+    }
+    #folder-picker-title { text-style: bold; color: $accent; }
+    #folder-picker-list { height: 1fr; }
+    #folder-picker-message { height: auto; color: $warning; }
+    #folder-picker-actions { height: auto; }
+    #folder-picker-actions Button { margin-right: 1; }
+    """
+
+    def __init__(self, source: str = "") -> None:
+        super().__init__()
+        self._directory: Path | None = _starting_directory(source)
+        self._entries: list[Path] = []
+        self._location = Static(id="folder-picker-location", markup=False)
+        self._listing = OptionList(id="folder-picker-list")
+        self._message = Static(id="folder-picker-message", markup=False)
+        self._up = Button("Up", id="folder-picker-up")
+        self._use_folder = Button("Use this folder", id="folder-picker-folder", variant="primary")
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="folder-picker-box"):
+            yield Static("Choose a drive or folder for nac-setup/", id="folder-picker-title")
+            yield self._location
+            yield self._listing
+            yield self._message
+            with Horizontal(id="folder-picker-actions"):
+                yield self._up
+                yield self._use_folder
+                yield Button("Cancel", id="folder-picker-cancel")
+
+    def on_mount(self) -> None:
+        self._refresh_listing()
+
+    def _refresh_listing(self) -> None:
+        directory = self._directory
+        entries: list[Path] = []
+        message = ""
+        try:
+            if directory is None:
+                entries = _windows_drives()
+            else:
+                with os.scandir(directory) as children:
+                    for child in children:
+                        try:
+                            if child.is_dir():
+                                entries.append(Path(child.path))
+                        except OSError:
+                            continue
+        except OSError as exc:
+            message = f"Could not read this location: {exc.strerror or exc}"
+        if not entries and not message:
+            message = "No subfolders here. Choose 'Use this folder' to write here."
+        self._entries = sorted(entries, key=lambda path: path.name.casefold())
+        self._location.update(str(directory) if directory else "Drives")
+        self._message.update(message)
+        self._listing.clear_options().add_options(
+            Option(Text((path.name or str(path)) + "/")) for path in self._entries
+        )
+        self._listing.highlighted = 0 if self._entries else None
+        self._up.disabled = directory is None or (
+            directory.parent == directory and os.name != "nt"
+        )
+        self._use_folder.disabled = directory is None
+        self.call_after_refresh(self._listing.focus)
+
+    def action_up(self) -> None:
+        directory = self._directory
+        if directory is None:
+            return
+        if directory.parent != directory:
+            self._directory = directory.parent
+        elif os.name == "nt":
+            self._directory = None
+        self._refresh_listing()
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+    def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
+        self._directory = self._entries[event.option_index]
+        self._refresh_listing()
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "folder-picker-up":
+            self.action_up()
+        elif event.button.id == "folder-picker-folder" and self._directory is not None:
+            self.dismiss(self._directory)
+        elif event.button.id == "folder-picker-cancel":
+            self.action_cancel()

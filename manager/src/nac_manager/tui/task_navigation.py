@@ -29,7 +29,7 @@ class Section:
 # left out still shows, under OTHER, so a new one is never hidden.
 SECTIONS = (
     Section("Connect", ("enable_ssh",)),
-    Section("Apps & updates", (UPDATE_TASK, *(f"app-{app}" for app in APP_GROUPS), "update_unlock",
+    Section("Apps & updates", (UPDATE_TASK, "setup_usb_prepare", *(f"app-{app}" for app in APP_GROUPS), "update_unlock",
                               "secure_clock", "firmware_version")),
     Section("Screen & diagnostics", ("live_view", "screenshot", "ping", "diagnostics", "backup", "cluster_test")),
     Section("Files & transfers", ("read_file", "list_files", "upload_file", "download_file", "make_dir", "chmod",
@@ -60,6 +60,7 @@ class TaskText:
 TEXT = {
     "enable_ssh": TaskText("Set up SSH access", "Enable SSH through the UART. Choose whether it should survive a reboot.", "Enable SSH"),
     UPDATE_TASK: TaskText("Update NAC apps", "Choose a release to update your installed apps while keeping their settings.", "Review changes"),
+    "setup_usb_prepare": TaskText("Prepare PC-free setup USB", "Choose apps, settings and a FAT32 drive; the ESP32 then starts the install without a PC.", "Prepare setup USB"),
     "live_view": TaskText("View and control the screen", "Open the NAC screen in your browser and interact with it remotely.", "Start live view"),
     "screenshot": TaskText("Take a screenshot", "Save an image of the NAC display to this PC.", "Take screenshot"),
     "ping": TaskText("Check network reachability", "Check whether the PC and NAC can reach each other.", "Check network"),

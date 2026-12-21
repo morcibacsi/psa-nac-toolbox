@@ -122,7 +122,7 @@ drive_lock() {               # take DRIVE_LOCK; fails while another program has 
     pid=${pid#pid-}
     # left by a program that was stopped, or from before this one was restarted
     if [ -n "$pid" ] && [ "$pid" != $$ ] &&
-        grep -q -e usbupdate -e appserver "/proc/$pid/cmdline" 2>/dev/null; then
+        grep -q -e usbupdate -e appserver -e nac-handoff "/proc/$pid/cmdline" 2>/dev/null; then
         return 1
     fi
     rm -f "$DRIVE_LOCK"
@@ -568,7 +568,9 @@ $exe
 }
 
 # Start an app's start.d scripts, detached (a subshell that exits at once,
-# so they don't stay children of this loop), logged like start.sh does.
+# so they don't stay children of this loop), logged like start.sh does. Without
+# STATE and MEDIA, which the setup's loader exports: 45-updateunlock.sh has a
+# STATE of its own and would keep its backup in /tmp.
 start_services() {           # start_services FILES [release]
     local rel n
     mkdir -p "$LOGDIR"
@@ -580,8 +582,8 @@ start_services() {           # start_services FILES [release]
             case "$2/$rel" in
             release/start.d/65-aanav.sh|release/start.d/66-aawifi.sh)
                 # The wireless setup needs Android Auto's hook to be loaded first.
-                sh "$CUSTOM/$rel" > "$LOGDIR/$n.log" 2>&1 < /dev/null ;;
-            *) ( sh "$CUSTOM/$rel" > "$LOGDIR/$n.log" 2>&1 < /dev/null & ) ;;
+                ( unset STATE MEDIA; sh "$CUSTOM/$rel" > "$LOGDIR/$n.log" 2>&1 < /dev/null ) ;;
+            *) ( unset STATE MEDIA; sh "$CUSTOM/$rel" > "$LOGDIR/$n.log" 2>&1 < /dev/null & ) ;;
             esac
             echo "started $rel"
             ;;
@@ -786,7 +788,7 @@ unpack_release() {           # unpack_release ARCHIVE [manager]
 
 # --- installing --------------------------------------------------------------------
 
-install_pkg() {              # install_pkg DIR APP NAME [release]
+install_pkg() {              # install_pkg DIR APP NAME [release|setup]
     local dir app base ver rec old new d rel o dest ok
     dir=$1
     app=$2
@@ -794,7 +796,8 @@ install_pkg() {              # install_pkg DIR APP NAME [release]
     ver=$(firstline "$dir/VERSION")
     rec=$APPS/$app
     old=$(firstline "$rec/VERSION")
-    if [ "$old" = "$ver" ]; then
+    # a setup installs everything it brings: its version number may say nothing
+    if [ "$old" = "$ver" ] && [ "$4" != setup ]; then
         say "$app: $ver is already installed"
         return 1
     fi
@@ -874,7 +877,7 @@ install_pkg() {              # install_pkg DIR APP NAME [release]
     fi
     sync
 
-    if [ "$app" != "$ME" ] && [ "$4" != release ]; then
+    if [ "$app" != "$ME" ] && [ "$4" != release ] && [ "$4" != setup ]; then
         start_services "$new"
     fi
     if [ -z "$ok" ]; then
@@ -996,6 +999,64 @@ check_new_self() {          # check_new_self OLDVERSION
     return 1
 }
 
+# --- settings profiles -------------------------------------------------------
+
+# merge_profile DIR: update the configs named by profile/FILES with the
+# selected keys only. See docs/development/PC_FREE_SETUP.md and the bundled
+# merge_conf.awk. A changed config is backed up as <file>.nac-profile.bak.
+merge_profile() {
+    local dir awkfile rel patch target had out
+    dir=$1
+    awkfile=$2
+    [ -d "$dir" ] || return 0
+    if [ ! -f "$dir/FILES" ] || [ ! -f "$awkfile" ]; then
+        fail "settings profile: FILES or merge_conf.awk is missing"
+        return 1
+    fi
+    while IFS= read -r rel; do
+        rel=$(printf '%s' "$rel" | tr -d '\r')
+        case $rel in
+        ""|'#'*) continue ;;
+        esac
+        if ! echo "$rel" | grep -Eq '^etc/[A-Za-z0-9_./-]+$' || echo "$rel" | grep -q '\.\.'; then
+            fail "settings profile: invalid config path $rel"
+            return 1
+        fi
+        patch=$dir/$rel
+        [ -f "$patch" ] || { fail "settings profile: $rel has no patch file"; return 1; }
+        target=$CUSTOM/$rel
+        mkdir -p "${target%/*}" || { fail "settings profile: cannot make ${target%/*}"; return 1; }
+        had=
+        if [ -f "$target" ]; then
+            had=1
+        else
+            : > "$target" || { fail "settings profile: cannot create $rel"; return 1; }
+        fi
+        out=$target.new
+        if ! awk -f "$awkfile" -v patch="$patch" "$target" > "$out"; then
+            rm -f "$out"
+            fail "settings profile: cannot merge $rel"
+            return 1
+        fi
+        if cmp -s "$target" "$out"; then
+            rm -f "$out"
+            say "settings $rel: unchanged"
+        else
+            # only here: a second try must not touch the first one's backup
+            if [ -n "$had" ] && ! cp "$target" "$target.nac-profile.bak"; then
+                rm -f "$out"
+                fail "settings profile: cannot back up $rel"
+                return 1
+            fi
+            chmod 644 "$out" 2>/dev/null
+            mv -f "$out" "$target" || { fail "settings profile: cannot replace $rel"; return 1; }
+            sync
+            say "settings $rel: updated${had:+ (old copy kept as .nac-profile.bak)}"
+        fi
+    done < "$dir/FILES"
+    return 0
+}
+
 # --- one stick -----------------------------------------------------------------------
 
 write_result() {             # write_result SOURCE [manager]
@@ -1090,7 +1151,11 @@ handle_source() {            # handle_source DIR [manager|maps]; maps: only thos
     UI=1
     [ "$source" = manager ] && UI=     # the manager shows it on the PC
     if [ "$source" = manager ]; then
-        say "NAC manager package update, $(date '+%Y-%m-%d %H:%M:%S')"
+        if [ -n "$NAC_SETUP_APPLY" ]; then
+            say "NAC setup, $(date '+%Y-%m-%d %H:%M:%S')"
+        else
+            say "NAC manager package update, $(date '+%Y-%m-%d %H:%M:%S')"
+        fi
     else
         [ "$source" = maps ] || echo "$stick|$(stick_id "$stick")" >> "$HANDLED"
         echo "$stick|$(stick_id "$stick")" >> "$MAPS_HANDLED"
@@ -1102,6 +1167,10 @@ handle_source() {            # handle_source DIR [manager|maps]; maps: only thos
     [ "$source" = maps ] || collect_packages "$stick" "$source" || : > "$WORK/pkgs"
     mode=
     [ -f "$WORK/release.start" ] && mode=release
+    if [ -n "$NAC_SETUP_APPLY" ]; then
+        mode=setup
+        : > "$WORK/release.start"
+    fi
 
     # one package per app; the updater's own last
     self=
@@ -1118,15 +1187,22 @@ handle_source() {            # handle_source DIR [manager|maps]; maps: only thos
             fail "$base: two files for $app on the stick, neither installed"
         elif [ "$app" = "$ME" ]; then
             self="$i $base"
-        elif install_pkg "$WORK/$i" "$app" "$base" "$mode" && [ "$mode" = release ]; then
+        elif install_pkg "$WORK/$i" "$app" "$base" "$mode" &&
+            { [ "$mode" = release ] || [ "$mode" = setup ]; }; then
             cat "$APPS/$app/FILES" >> "$WORK/release.start"
             if [ "$app" = aawifi ] && [ -f "$CUSTOM/start.d/65-aanav.sh" ]; then
                 echo start.d/65-aanav.sh >> "$WORK/release.start"
             fi
         fi
     done < "$WORK/pkgs"
-    if [ "$mode" = release ]; then
-        [ -n "$UI_SHOWN" ] && ui_busy "Installing NAC release $REL" "Starting the apps"
+    # before the apps start, so they start with these settings
+    if [ -n "$NAC_SETUP_APPLY" ] && [ -d "$stick/profile" ]; then
+        merge_profile "$stick/profile" "$stick/merge_conf.awk"
+    fi
+    if [ "$mode" = release ] || [ "$mode" = setup ]; then
+        if [ "$mode" = release ] && [ -n "$UI_SHOWN" ]; then
+            ui_busy "Installing NAC release $REL" "Starting the apps"
+        fi
         sort -u "$WORK/release.start" > "$WORK/release.services"
         start_services "$WORK/release.services" release
     fi
@@ -1211,7 +1287,7 @@ round() {
 }
 
 selftest() {
-    for t in sh tar gzip readlink ln find sort head tail tr sed cut mv cp rm mkdir chmod kill sleep mount sync date df wc cmp; do
+    for t in sh awk tar gzip readlink ln find sort head tail tr sed cut mv cp rm mkdir chmod kill sleep mount sync date df wc cmp; do
         if ! which "$t" > /dev/null 2>&1; then
             echo "selftest: $t missing"
             return 1
@@ -1236,8 +1312,21 @@ MODE=
 case $1 in
 --selftest) selftest; exit $? ;;
 --once) MODE=--once ;;
+--apply-setup)
+    # The one-time setup (docs/development/PC_FREE_SETUP.md): its run.sh calls
+    # this with the extracted bundle and has already installed this updater.
+    # The loop itself never looks at a stick's nac-setup/ folder.
+    [ -d "$2" ] || { echo "apply-setup: no such folder: $2"; exit 2; }
+    NAC_SETUP_APPLY=1
+    BAD= FIRST_ERROR= CHANGED= REL= SAVED= UI_SHOWN= STEP=0 TOTAL=0 UI=
+    mkdir -p "$STATE" "$LOGDIR" "$APPS"
+    handle_source "$2" manager
+    [ -z "$BAD" ]
+    exit $?
+    ;;
 esac
 
+NAC_SETUP_APPLY=
 mkdir -p "$STATE"
 p=$(cat "$PIDFILE" 2>/dev/null)
 if [ -n "$p" ] && [ "$p" != $$ ] && grep -q 40-usbupdate "/proc/$p/cmdline" 2>/dev/null; then

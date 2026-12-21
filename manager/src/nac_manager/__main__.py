@@ -65,11 +65,18 @@ def main() -> None:
     relay = sub.add_parser("relay-test", help="Try a WebSocket relay step by step and log everything to a file")
     relay.add_argument("url", nargs="?", help="Relay address (default: url under [relay] in the config)")
 
+    setup_usb = sub.add_parser("setup-usb", help="Prepare a pen drive for a PC-free, ESP32-bootstrapped install")
+    setup_usb.add_argument("setup_args", nargs=argparse.REMAINDER,
+                           help="arguments for `prepare` (--dest, --profile, --apps, --version, --force)")
+
     args = parser.parse_args()
 
     config = load_config(args.config if args.config.exists() else None)
 
     if args.no_tui or args.command:
+        if args.command == "setup-usb":
+            from nac_manager.setup_usb import main as setup_usb_main
+            raise SystemExit(setup_usb_main(args.setup_args))
         _cli_mode(args, config)
     else:
         _tui_mode(config)

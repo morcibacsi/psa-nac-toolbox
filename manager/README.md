@@ -12,6 +12,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
   (fast); the UART is the fallback whenever SSH isn't available
 - **Shell over a WebSocket relay** — works without the serial cable, through a relay such as `ws://192.168.4.1/ws/shell`
 - **Shell straight over TCP** — also without the cable, to a shell the NAC serves itself, such as `nc -llp31337 -e/bin/sh`
+- **PC-free setup handoff** — prepare one FAT32 pen drive with an ESP32-delivered loader, a permanent USB updater, selected apps and predefined settings ([contract](../docs/development/PC_FREE_SETUP.md))
 - **Action Framework** — Extensible registry of device management actions with preview, execute, verify, and undo
 - **File Transfer** — Windows-to-NAC binary transfer via UART-managed netcat receiver with SHA-256 verification
 - **Dropbear SSH Deployment** — One-click transfer and setup of dropbearmulti with automatic symlink creation
@@ -111,6 +112,66 @@ with these differences:
   5 s) instead of seeming to work.
 - Command lines may be longer (4000 bytes instead of 1400).
 - The traffic log goes to `relay_logs/` too, named `tcp-*.log`.
+
+## PC-free setup from a pen drive
+
+The interactive way is **Tasks → Apps & updates → Prepare PC-free setup USB**.
+It runs on the PC without a NAC connection. Browse to the mounted FAT32 drive,
+then expand an app's collapsible section to choose whether to include it and
+optionally tick **Apply the chosen … settings after install** to edit the
+settings it contributes. Each heading summarizes its state, for example
+“Swipe volume — included, settings selected” or “not included”; a validation
+problem opens its section automatically. Unticked apps are left out; an app
+whose settings box is unticked uses package defaults and keeps existing NAC
+settings. The preview shows the selected apps, dependencies and settings, and
+**Prepare setup USB** writes the envelope.
+
+The same builder is available from the command line, also without connecting to
+a NAC:
+
+```powershell
+cd manager
+python -m nac_manager.setup_usb prepare --dest E:\ --profile setup-profile.example.toml
+# equivalently:
+nac-setup-usb prepare --dest E:\ --profile setup-profile.example.toml
+```
+
+`--dest` is the root of a mounted FAT32 drive. The command writes
+`E:\nac-setup\` with `FORMAT`, `SHA256` and `setup.tar.gz`; an existing envelope
+is only replaced with `--force`. Without `--profile` the apps use their normal
+defaults. `--apps topswipe,aawifi` selects apps (dependencies are added);
+without it every app is included. `--version` sets the package version, and
+defaults to the manager's own release number (0 when run from a checkout). The updater is always bundled separately.
+
+The profile is a TOML file with `[settings.<app>]` tables. See
+[`setup-profile.example.toml`](setup-profile.example.toml) for all supported
+settings. Values are checked with the manager's existing app settings code.
+Only the keys you list are patched on the NAC: other lines and comments in an
+existing config stay, missing keys are appended, and a changed config is kept
+as `<file>.nac-profile.bak`. Apps installed for the first time start with the
+package defaults and then get the selected values.
+
+To install without a PC in the car:
+
+1. Flash the `nac-shell-bridge` firmware to the ESP32-S3. Plug it into the NAC;
+   it opens the shell, writes the embedded loader to
+   `/Data/mnt-wt/custom/.nac-handoff/`, verifies it and waits for the loader's
+   confirmation. **Solid cyan** on the ESP32 LED means safe to unplug. If the
+   NAC restarts before the next step, plug the ESP32 in again.
+2. Remove the ESP32 and insert the prepared drive. The loader checks the
+   SHA-256 and gzip integrity on `/Data`, runs the bundle, and retires itself
+   only after the permanent USB updater is installed, running and set to
+   start at boot. The result is written to `nac-update-result.txt` on the
+   drive and `CUSTOM/update.log`; detailed first-run logs are in
+   `/tmp/nac-custom/`.
+3. The setup runs only this once. From then on the USB updater installs the
+   normal release and update packages, and ignores `nac-setup/`; the ESP32 is
+   not needed again.
+
+The outer format is deliberately small and stable; app choices, settings,
+packages and the updater can change on the drive without flashing the ESP32
+again. The full v1 contract, paths, recovery rules and trust boundary are in
+[`docs/development/PC_FREE_SETUP.md`](../docs/development/PC_FREE_SETUP.md).
 
 ## Permanent SSH (starts at every boot)
 

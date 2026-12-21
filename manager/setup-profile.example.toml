@@ -1,0 +1,32 @@
+# Example NAC setup profile for: python -m nac_manager.setup_usb prepare
+# Copy this file, keep only the settings you want, and change their values.
+# Only the keys listed here are changed on the NAC; other settings stay as
+# installed/configured there. Booleans may be true/false or 1/0.
+
+[settings.appserver]
+PHONE = 0                    # serve the NAC settings page to phones on the bridge Wi-Fi
+
+[settings.topswipe]
+ENABLED = 1
+AXIS = "y"
+STEP_PX = 80
+
+[settings.aanav]
+ENABLED = 1                  # Android Auto turns on the instrument cluster
+START = 0
+
+[settings.aawifi]
+WIRELESS = 0                 # experimental wireless Android Auto: keep off in a normal setup
+SSID = "NAC-AndroidAuto"
+IDLE = 120
+
+[settings.aafs]
+FULLSCREEN = 0               # firmware 42.01.72.32 / 42.03 only; restarts Android Auto when changed
+HIDE_COLUMNS = 1
+
+[settings.speedlimit]
+ENABLED = 0                  # requires a speed-limit map on the NAC
+LOG = 0
+
+[settings.updateunlock]
+ENABLED = 0                  # only for a deliberate genuine-firmware update recovery procedure

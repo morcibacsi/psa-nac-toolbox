@@ -45,7 +45,7 @@ async def test_task_form_labels_are_shown_in_full(tmp_path):
     from nac_manager.tasks import TASKS
     from nac_manager.tui.app import NACManagerApp
     from nac_manager.tui.tasks import LABEL_MAX
-    from textual.widgets import Label, TabbedContent
+    from textual.widgets import Collapsible, Label, TabbedContent
 
     cfg = AppConfig()
     cfg.journal.path = str(tmp_path / "j.db")
@@ -59,7 +59,12 @@ async def test_task_form_labels_are_shown_in_full(tmp_path):
                 continue
             await tasks._show_task(task)
             await pilot.pause(0.1)
-            labels = list(app.query_one("#task-form").query(Label))
+            form = app.query_one("#task-form")
+            for group in form.query(Collapsible):
+                group.collapsed = False
+            if task.group_title:
+                await pilot.pause(0.1)  # grouped forms need one layout pass when opened
+            labels = list(form.query(Label))
             assert len(labels) == len(task.params), task.id
             for p, label in zip(task.params, labels):
                 text = str(label.render())

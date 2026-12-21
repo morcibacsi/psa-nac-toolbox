@@ -26,6 +26,7 @@ nac-manager = "nac_manager.__main__:main"
 nac-screenshot = "nac_manager.screenshot:main"
 nac-backup = "nac_manager.backup:main"
 nac-liveview = "nac_manager.liveview:main"
+nac-setup-usb = "nac_manager.setup_usb:main"
 
 [tool.hatch.build]
 dev-mode-dirs = ["src", "../nac"]

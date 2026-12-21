@@ -17,11 +17,12 @@ from textual.widgets.option_list import Option
 
 from nac_manager import usbupdate as uu
 from nac_manager.actions.registry import get_action_class
+from nac_manager.actions.setup_usb import SETUP_TASK, describe_setup_values
 from nac_manager.actions.usbupdate import describe_package_release
 from nac_manager.app import NACManager
 from nac_manager.models import ActionStatus, DangerLevel
 from nac_manager.tasks import TASKS, Task, coerce_values, context_defaults, get_task
-from nac_manager.tui.package_picker import PackagePicker
+from nac_manager.tui.package_picker import FolderPicker, PackagePicker
 from nac_manager.tui.task_navigation import APP_GROUPS, TASK_APP, TEXT, UPDATE_TASK, TaskText, search_text, sections
 from nac_manager.tui.worker_errors import WorkerErrorMixin
 
@@ -94,6 +95,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
     #btn-task-stop { display: none; }
     #task-run-status { padding: 1 2; width: 1fr; }
     #task-output { display: none; height: 1fr; min-height: 6; border: solid $primary-darken-2; }
+    .task-group { height: auto; margin-bottom: 1; }
     """
 
     def __init__(self, manager: NACManager) -> None:
@@ -108,6 +110,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._inventory_generation = 0
         self._inventory_loading = False
         self._raw: dict[str, dict[str, Any]] = {}  # task id -> form values
+        self._group_widgets: dict[str, Collapsible] = {}
         self._busy = False
         self._cancel = threading.Event()
         self._form_gen = 0
@@ -270,6 +273,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 upgrade = True
             else:
                 message = "Updater ready for releases"
+        elif self._current and self._current.id == SETUP_TASK:
+            message = "Runs on this PC. Choose a mounted FAT32 drive; no NAC connection is needed."
         elif self._current and self._current.id == "enable_ssh":
             message = (f"Connected over {self.manager.channel.upper()}" if self.manager.connected
                        else "Connect the UART from the Dashboard to set up SSH.")
@@ -316,6 +321,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self.query_one("#task-technical", Collapsible).display = False
         form = self.query_one("#task-form", Vertical)
         await form.remove_children()
+        self._group_widgets = {}
         if app:
             actions = []
             for task_id in APP_GROUPS[app]:
@@ -354,13 +360,18 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
 
         saved = self._raw.setdefault(task.id, {})
         ctx = context_defaults(self.manager.device_info)
-        rows = []
+        blocks: list[tuple[str | None, list[Any]]] = []
+        current_group: str | None = None
         texts = {p.name: p.description + (" *" if p.required and p.type != "bool" else "") for p in task.params}
         # One label column per form, as wide as its longest label (within limits);
         # a longer label wraps instead of being cut off.
         width = min(max((len(t) for t in texts.values()), default=0) + 2, LABEL_MAX)
         width = max(width, LABEL_MIN)
         for p in task.params:
+            if not blocks or p.group != current_group:
+                current_group = p.group
+                blocks.append((p.group, []))
+            rows = blocks[-1][1]
             wid = f"tp-{self._form_gen}-{p.name}"
             if p.type == "bool":
                 value = saved.get(p.name, p.default)
@@ -376,8 +387,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             label = Label(escape(texts[p.name]), classes="form-label")
             label.styles.width = width
             field.param_name = p.name  # type: ignore[attr-defined]
+            field.param_type = p.type  # type: ignore[attr-defined]
             saved[p.name] = value
-            if p.type == "package_path":
+            if p.type in ("package_path", "folder"):
                 browse = Button("Browse…", id=f"browse-{wid}", classes="package-browse")
                 rows.append(Horizontal(label, classes="form-row package-source-label"))
                 rows.append(Horizontal(field, browse, classes="form-row"))
@@ -398,8 +410,19 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 rows.append(Horizontal(spacer, presets, classes="form-row"))
         form = self.query_one("#task-form", Vertical)
         await form.remove_children()
-        if rows:
-            await form.mount_all(rows)
+        self._group_widgets = {}
+        for index, (group, rows) in enumerate(blocks):
+            if group is None:
+                if rows:
+                    await form.mount_all(rows)
+                continue
+            title = task.group_title(group, saved) if task.group_title else group
+            collapsible = Collapsible(
+                *rows, title=title, collapsed=True, id=f"task-group-{self._form_gen}-{index}",
+                classes="task-group",
+            )
+            await form.mount(collapsible)
+            self._group_widgets[group] = collapsible
         self.query_one("#task-values-source", Static).update("")
         if task.load_values or task.read_current:
             self._start_loading(task)
@@ -493,7 +516,19 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         if self._current.load_values:
             self._edited[self._current.id] = True
         raw[name] = value
+        self._update_group_titles()
         self._update_plan()
+
+    def _update_group_titles(self) -> None:
+        task = self._current
+        if not task or not task.group_title or not self._group_widgets:
+            return
+        values = self._raw.get(task.id, {})
+        for group, widget in self._group_widgets.items():
+            try:
+                widget.title = task.group_title(group, values)
+            except Exception:
+                pass  # a title is cosmetic; never let it break the form
 
     # --- Live plan ---------------------------------------------------------------
 
@@ -506,8 +541,11 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             for err in self.query(f"#te-tp-{self._form_gen}-{p.name}"):
                 error = errors.get(p.name, "")
                 err.update(escape(error))
-                if p.type == "package_path":
+                if p.type in ("package_path", "folder"):
                     err.display = bool(error) and error != "required"
+        for group, widget in self._group_widgets.items():
+            if any(p.group == group and p.name in errors for p in task.params):
+                widget.collapsed = False
 
         plan_widget = self.query_one("#task-plan", Static)
         preview_widget = self.query_one("#task-preview", Static)
@@ -561,6 +599,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             else:
                 lines.append("[bold]Selected packages[/]")
                 lines.extend(escape(p.name) for p in packages)
+        elif task.id == SETUP_TASK:
+            lines.extend(escape(line) for line in describe_setup_values(values).splitlines())
         elif len(plans) > 1:
             lines.extend(f"{i}. {escape(step.label)}" for i, (step, _) in enumerate(plans, 1))
         lines.extend(f"[yellow]{escape(warning)}[/]" for _, plan in plans for warning in plan.warnings)
@@ -584,7 +624,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             return
         if button_id.startswith("browse-tp-"):
             field = self.query_one(f"#{button_id.removeprefix('browse-')}", Input)
-            self.app.push_screen(PackagePicker(field.value), lambda path: self._set_package_path(field, path))
+            picker = FolderPicker if getattr(field, "param_type", None) == "folder" else PackagePicker
+            self.app.push_screen(picker(field.value), lambda path: self._set_package_path(field, path))
             return
         if event.button.id == "btn-task-stop":
             self._cancel.set()

@@ -10,3 +10,4 @@ nac/system/ssh/tmp/ssh/dropbearmulti binary
 # The settings page ID depends on the exact bytes emitted by webpack.
 nac/webapp/dist/** -text
 docs/manual-ssh/start.sh text eol=lf
+manager/src/nac_manager/setup_assets/** text eol=lf

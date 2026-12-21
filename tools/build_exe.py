@@ -111,6 +111,7 @@ def build_program(out: Path, release: str) -> None:
                "--paths", str(MANAGER / "src"),  # this source, not an installed copy
                "--paths", str(generated), "--hidden-import", "_nac_release",
                "--collect-submodules", "nac_manager",
+               "--add-data", f"{MANAGER / 'src' / 'nac_manager' / 'setup_assets'}{os.pathsep}nac_manager/setup_assets",
                "--collect-all", "textual", "--collect-submodules", "rich",  # both load parts by name
                "--exclude-module", "nac_payload", "--exclude-module", "tkinter",
                str(MANAGER / "exe_main.py")]

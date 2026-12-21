@@ -32,6 +32,13 @@ from nac_manager.actions.appserver import ELM327_PARAMS, load_elm327_values
 from nac_manager.browser import URL_PRESETS, check_url
 from nac_manager.actions.screenshot import DEFAULT_SCREENSHOT_DIR
 from nac_manager.actions.usbupdate import PACKAGE_PARAMS, package_source_errors, review_package_release
+from nac_manager.actions.setup_usb import (
+    PARAMS as SETUP_USB_PARAMS,
+    SETUP_TASK,
+    setup_group_title,
+    setup_success_hint,
+    validate_setup_values,
+)
 from nac_manager.models import DangerLevel, DeviceInfo
 from nac_manager.shell.command_runner import CommandRunner
 
@@ -74,6 +81,9 @@ class Task:
     read_current: Callable[[CommandRunner], str] | None = None
     # Optional read-only check on the NAC before asking the user to confirm a run.
     review: Callable[[Params, CommandRunner], str] | None = None
+    # Heading for a collapsible group of ActionParams (group key, current form
+    # values). None: the group key itself is shown.
+    group_title: Callable[[str, Params], str] | None = None
 
     def active_steps(self, values: Params) -> list[TaskStep]:
         return [s for s in self.steps if s.when(values)]
@@ -127,6 +137,8 @@ def coerce_values(task: Task, raw: dict[str, Any]) -> tuple[Params, dict[str, st
             errors[p.name] = f"one of {', '.join(p.choices)}"
         if p.type == "path" and not Path(text).is_file():
             errors[p.name] = "file not found"
+        if p.type == "folder" and not Path(text).expanduser().is_dir():
+            errors[p.name] = "folder not found"
         if p.type == "ip":
             try:
                 ipaddress.IPv4Address(text)
@@ -693,6 +705,25 @@ TASKS: list[Task] = [
         params=list(APPSERVER_REMOVE_PARAMS),
         steps=[TaskStep("appserver_remove", "Stop and delete",
                         params=lambda v: {"keep_copy": v.get("keep_copy", False)})],
+    ),
+    Task(
+        id=SETUP_TASK,
+        name="Prepare PC-free setup USB",
+        category="Custom",
+        description=(
+            "Build a setup envelope on a mounted FAT32 drive without connecting to the NAC: the permanent "
+            "USB updater, the apps you tick, and optional predefined settings. Each app has its own "
+            "collapsible section; expand it to choose inclusion and settings. Tick an app's settings box "
+            "to include its displayed values; unticked apps/settings use package defaults and existing NAC "
+            "settings stay. Write to the drive, eject it, plug in the ESP32 until its LED is solid cyan, "
+            "remove it, then insert the drive. The loader verifies the bundle and retires after the "
+            "permanent updater takes over. The drive is trusted root input; no signature is checked."
+        ),
+        params=SETUP_USB_PARAMS,
+        validate=validate_setup_values,
+        success_hint=setup_success_hint,
+        group_title=setup_group_title,
+        steps=[TaskStep(SETUP_TASK, "Write the setup envelope to the drive", params=lambda v: dict(v))],
     ),
     Task(
         id="usbupdate_install",

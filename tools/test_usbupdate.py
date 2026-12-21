@@ -18,6 +18,7 @@ See USB_UPDATE_PLAN.md.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import subprocess
 import sys
@@ -40,8 +41,8 @@ BB=$(which busybox 2>/dev/null)
 case_init() {
     C=$WS/run/$1
     rm -rf "$C"
-    mkdir -p "$C/media" "$C/custom/start.d" "$C/state" "$C/log" "$C/pkgs"
-    export MEDIA=$C/media CUSTOM=$C/custom STATE=$C/state LOGDIR=$C/log SETTLE=0 INTERVAL=1
+    mkdir -p "$C/media" "$C/custom/start.d" "$C/state" "$C/log" "$C/pkgs" "$C/rootfs"
+    export MEDIA=$C/media CUSTOM=$C/custom STATE=$C/state LOGDIR=$C/log SETTLE=0 INTERVAL=1 ROOTFS=$C/rootfs
     export MOUNTINFO=$C/mountinfo SYSBLOCK=$C/sys
     : > "$MOUNTINFO"
     # the browser: a stand-in for dbus-send that notes the calls and answers them
@@ -185,6 +186,8 @@ TREES: dict[str, dict[str, str]] = {
     "a1": alpha(1),
     "a2": alpha(2, extra=True),
     "a3": alpha(3),
+    "alpha3_setup": {"etc/alpha.conf": "default 3\n", "bin/tool": "alpha 3\n",
+                     "start.d/80-alpha.sh": "#!/bin/sh\necho alpha started\n"},
     "beta": {"APP": "beta\n", "VERSION": "1\n", "bin/tool": "beta\n"},
     "s1": {"APP": "sigma\n", "VERSION": "1\n", "bin/sig": "sig 1\n", "share/sigma/settings": "title=Sigma 1\n"},
     "s2": {"APP": "sigma\n", "VERSION": "2\n", "bin/sig": "sig 2\n", "share/sigma/settings": "title=Sigma 2\n"},
@@ -885,6 +888,39 @@ def synthetic_release(archive_bytes, *, broken=False, noself=False, odd=False):
     return archive_bytes(entries, 0)
 
 
+def synthetic_setup(mk) -> bytes:
+    """A manager setup envelope with harmless synthetic alpha 3, a profile
+    and the real handoff entry point/boot assets; never touches /Data or the
+    real root."""
+    package = TREES["alpha3_setup"]
+    entries = [
+        ("APP", b"alpha\n", 0o644),
+        ("VERSION", b"3\n", 0o644),
+    ]
+    for rel, text in package.items():
+        if rel in ("APP", "VERSION"):
+            continue
+        mode = 0o755 if rel.startswith(("bin/", "start.d/")) else 0o644
+        entries.append((rel, text.encode(), mode))
+    app_pkg = mk.archive_bytes(entries, 0)
+    assets = ROOT / "manager" / "src" / "nac_manager" / "setup_assets"
+    boot = ROOT / "nac" / "system" / "startup"
+    setup_entries = [
+        ("FORMAT", b"NAC-SETUP 1\n", 0o644),
+        ("VERSION", b"3\n", 0o644),
+        ("run.sh", (assets / "run.sh").read_bytes(), 0o755),
+        ("updater.sh", updater_text().encode(), 0o755),
+        ("merge_conf.awk", (assets / "merge_conf.awk").read_bytes(), 0o644),
+        ("boot/start.sh", (boot / "Data" / "mnt-wt" / "custom" / "start.sh").read_bytes(), 0o755),
+        ("boot/nac-custom.service",
+         (boot / "etc" / "systemd" / "system" / "nac-custom.service").read_bytes(), 0o644),
+        ("nac-update-alpha-3.tar.gz", app_pkg, 0o644),
+        ("profile/FILES", b"etc/alpha.conf\n", 0o644),
+        ("profile/etc/alpha.conf", b"ENABLED=1\nNEW=yes\n", 0o644),
+    ]
+    return mk.archive_bytes(setup_entries, 0)
+
+
 # --- the real packages (tools/make_usb_update.py) ------------------------------------
 # Build machine only: their start.d scripts use the real /Data/mnt-wt/custom
 # paths, which don't exist there (on the NAC they could start the real service).
@@ -914,6 +950,44 @@ def test_real_release(r: Result) -> None:
 
 # --- running ------------------------------------------------------------------------------
 
+@case('''
+plug
+mkdir -p "$S/nac-setup"
+cp "$WS/setups/nac-setup/"* "$S/nac-setup/"
+run_once
+''')
+def test_setup_envelope_is_left_to_the_loader(r: Result) -> None:
+    assert r.file("custom/apps/alpha/VERSION") is None
+    assert r.file("custom/etc/alpha.conf") is None
+    assert r.file("custom/update.log") is None
+
+
+@case('''
+mkdir -p "$C/extracted" "$C/drive"
+gzip -dc "$WS/setups/nac-setup/setup.tar.gz" | tar -xf - -C "$C/extracted"
+NAC_SETUP_DRIVE="$C/drive" CUSTOM=$CUSTOM STATE=$STATE \
+    LOGDIR=$LOGDIR ROOTFS=$ROOTFS MEDIA=$MEDIA SETTLE=0 INTERVAL=1 \
+    sh "$C/extracted/run.sh" >> "$C/out.txt" 2>&1
+echo "HANDOFF_RC=$?" >> "$C/out.txt"
+p=$(cat "$STATE/nac-usbupdate.pid" 2>/dev/null)
+echo "HANDOFF_PID=${p:-none}" >> "$C/out.txt"
+[ -n "$p" ] && kill "$p" 2>/dev/null
+[ -f "$C/extracted/retire" ] && echo HANDOFF_RETIRE=yes >> "$C/out.txt"
+[ -f "$ROOTFS/etc/systemd/system/nac-custom.service" ] && echo HANDOFF_UNIT=yes >> "$C/out.txt"
+[ -f "$ROOTFS/etc/systemd/system/lazy.target.wants/nac-custom.service" ] && echo HANDOFF_WANTS=yes >> "$C/out.txt"
+[ -f "$C/drive/nac-update-result.txt" ] && echo HANDOFF_RESULT_ON_DRIVE=yes >> "$C/out.txt"
+cat "$CUSTOM/update.log" >> "$C/out.txt" 2>/dev/null
+''')
+def test_handoff_run_sh_installs_updater_and_retires_on_busybox(r: Result) -> None:
+    has(r.out, "HANDOFF_RC=0", "HANDOFF_RETIRE=yes", "HANDOFF_UNIT=yes", "HANDOFF_WANTS=yes",
+        "HANDOFF_RESULT_ON_DRIVE=yes")
+    assert "HANDOFF_PID=none" not in r.out, "the permanent updater didn't start detached"
+    assert r.file("custom/apps/usbupdate/VERSION") == "3"
+    assert r.file("custom/apps/alpha/VERSION") == "3"
+    assert r.file("custom/etc/alpha.conf") == "default 3\nENABLED=1\nNEW=yes"
+    has(r.file("custom/update.log"), "NAC setup", "alpha: installed 3", "settings etc/alpha.conf: updated")
+
+
 def workspace_tar() -> bytes:
     buf = io.BytesIO()
 
@@ -939,6 +1013,10 @@ def workspace_tar() -> bytes:
         add("releases/bad/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, broken=True))
         add("releases/noself/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, noself=True))
         add("releases/odd/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, odd=True))
+        setup_data = synthetic_setup(mk)
+        add("setups/nac-setup/setup.tar.gz", setup_data)
+        add("setups/nac-setup/FORMAT", b"1\n")
+        add("setups/nac-setup/SHA256", (hashlib.sha256(setup_data).hexdigest() + "\n").encode())
         import tempfile
         with tempfile.TemporaryDirectory() as d:
             for app, version in REAL.items():

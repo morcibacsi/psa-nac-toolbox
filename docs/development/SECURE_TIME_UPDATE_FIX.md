@@ -156,6 +156,72 @@ tree (it regenerates `nac/prebuilt/` and `nac/manifest.json`). Until then the
 `manager/tests/test_nac_src.py` checks that compare the manifest to the sources
 fail by design. See `nac/BUILD.md`.
 
+## Downgrading to an older firmware
+
+The certificate/secure-time gate above is only one of two independent checks an
+update must pass. The second is `swl-manager`'s **anti-rollback** gate, and it is
+separate: a downgrade needs *both* the secure time rolled into the old
+firmware's certificate window *and* this version gate satisfied.
+
+### How the gate works
+
+`swl-manager` compares the media version against an **installed version it keeps
+in its own persistence** (not computed from the running system). It then logs
+one of `Upgrade allowed` / `Samegrade allowed` / `Samegrade NOT allowed` /
+`Downgrade NOT allowed`, and only skips the check entirely when the media's
+ordering script carries the command token `ALLOW_DOWNGRADES` (or
+`ALLOW_SAMEGRADES` for a reinstall).
+
+That token route is a dead end for us: the ordering script lives in
+`Firmware/FirmwareList.ini`, which is hash-pinned in the signed `HashList.ini`
+(itself pinned in the CMS-signed `MediaVersion.ini`), so it can't be added
+without the signing key. Every genuine package ships `ALLOW_SAMEGRADES` but not
+`ALLOW_DOWNGRADES`.
+
+### The persistence route (bench-confirmed read/write)
+
+The installed version the gate reads is in `swl-manager`'s own local persistence:
+
+- PCL client name: **`swl-manager`**
+- Logical database: **`0xff`** (the app's local DB, *not* the public DB that
+  secure time uses)
+- Key: **`ERG_OIP_SWL_VERSION_INFO`**
+- Record: **231 bytes**, validated on read only by its size and `byte[0] == 1`
+  (no checksum). The four version bytes appear **twice**: at offsets **5..8**
+  and **9..12** (platform vs product version). On a 42.01.72.32 unit both read
+  `[42, 1, 72, 32]`.
+
+Lowering those bytes makes a genuine older package compare as an upgrade, with
+the signed media untouched. `nac-pclblob` (nac/tools/pclblob/) reads and writes
+this record:
+
+```sh
+BUS=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
+$BUS nac-pclblob -r                 # read (defaults: swl-manager, 0xff, the key, 231 bytes)
+$BUS nac-pclblob -w <231-byte-hex>  # write the record back
+```
+
+On a 42.01.72.32 bench unit this was confirmed end to end: the record read back
+as the 231-byte struct with the version at offsets 5..8 and 9..12, a write of a
+zeroed-version copy returned `PCLBLOB_WROTE=231` and read back exactly, and the
+original was restored. So the write access is real under the default client
+name; no owner-specific `-a` was needed.
+
+### Still unconfirmed
+
+Writing the key is proven; an actual downgrade is not. The remaining unknowns,
+all needing a real update run:
+
+1. **The gate actually passing.** Confirm `swl-manager` logs `Upgrade allowed`
+   for an older package once the version is lowered, and installs it.
+2. **A second version check.** `swl-manager` also has a path logging
+   `Incompatible versions ... max allowed:` (reading a larger ~1304-byte record)
+   that may gate independently.
+3. **Lower-level checks.** Hardware compatibility
+   (`SIZ3_INCOMPATIBLE_VERSION_WITH_HW`), the rollback list
+   (`ERG_OIP_SWL_ROLLBACK`) and per-package `opkg` version checks
+   (`--force-downgrade`) may each still apply.
+
 ## See also
 
 - `docs/research/FIRMWARE_FILES.md` — the patched firmware files and layout.

@@ -323,9 +323,9 @@ async def test_update_tasks_read_current_values_without_writing(tmp_path):
 
     class UpdateNac(_FakeNac):
         def run(self, command, timeout=10.0):
-            if command.endswith(" -g"):
+            if '"$clock" -g' in command:
                 output = "SECURETIME_NOW=1668413520\nSECURETIME_NOW_ISO=2022-11-14 08:12:00Z\n"
-            elif command.endswith(" --status"):
+            elif "nac-pclblob -r" in command:
                 output = self.conf
             else:
                 return super().run(command, timeout)
@@ -338,7 +338,7 @@ async def test_update_tasks_read_current_values_without_writing(tmp_path):
     async with app.run_test(size=(160, 50)) as pilot:
         tasks = app.query_one("TasksScreen")
         record = "01" + "00" * 8 + "2a014820" + "00" * 218
-        nac = UpdateNac(f"updateunlock: version record (462/462 hex): {record}\n")
+        nac = UpdateNac(f"PCLBLOB_LEN=231\nPCLBLOB_HEX={record}\n")
         app.manager._runner = nac
         source = app.query_one("#task-values-source", Static)
         run = app.query_one("#btn-task-run", Button)
@@ -357,7 +357,7 @@ async def test_update_tasks_read_current_values_without_writing(tmp_path):
         assert str(run.label) == "Apply"
         mode.value = "Show"
         await settle(pilot, lambda: str(run.label) == "Read current")
-        nac.conf = f"version record (0/462 hex): \nbackup: {record}\n"
+        nac.conf = f"PCLBLOB_LEN=0\nPCLBLOB_HEX=\nbackup: {record}\n"
         run.press()
         await settle(pilot, lambda: "Cannot read" in str(source.render()))
         assert "Cannot read" in str(source.render())

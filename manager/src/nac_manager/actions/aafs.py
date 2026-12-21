@@ -54,7 +54,11 @@ def _describe(st: af.AafsStatus) -> str:
 
 
 def _apply(runner: Any) -> af.AafsStatus:
-    return af.parse_status(runner.run(af.apply_command(retry_failed=True), timeout=APPLY_TIMEOUT).stdout)
+    # Keep both commands within the UART line limit, including console framing.
+    result = runner.run(af.apply_command(retry_failed=True), timeout=APPLY_TIMEOUT)
+    if "AF_APPLIED" not in result.stdout:
+        raise RuntimeError("No response from the full-screen startup script")
+    return af.parse_status(runner.run(af.status_command(), timeout=10.0).stdout)
 
 
 def _check_result(settings: af.AafsSettings | None, st: af.AafsStatus) -> str:

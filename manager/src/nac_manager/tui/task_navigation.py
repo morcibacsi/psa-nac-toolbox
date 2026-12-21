@@ -103,8 +103,8 @@ TEXT = {
     "browser_restart": TaskText("Restart the NAC browser", "Restart Connected Apps and its browser engine.", "Restart browser"),
     "read_file": TaskText("Read a text file", "Show the contents of a file stored on the NAC.", "Read file"),
     "chmod": TaskText("Change file permissions", "Change who can read, write, or execute a file on the NAC.", "Apply permissions"),
-    "secure_clock": TaskText("Read or set the secure clock", "Read or set the NAC's trusted update clock, by date or Unix time. Needs nac-securetime.", "Apply"),
-    "firmware_version": TaskText("Read or set the firmware version", "Read, set or restore the install-version record swl-manager checks for anti-rollback. Needs the Update unlock app.", "Apply"),
+    "secure_clock": TaskText("Read or set the secure clock", "Read or set the NAC's trusted update clock. SSH supplies a temporary reader if needed.", "Apply"),
+    "firmware_version": TaskText("Read or set the firmware version", "Read the stored install version using a temporary SSH reader if needed. Only set and restore require Update unlock.", "Apply"),
     "update_unlock": TaskText("Unlock firmware updates", "Let the NAC install a genuine firmware update its own checks would refuse (expired certificate or anti-rollback), by date and version. Needs the Update unlock app.", "Run"),
     "reboot": TaskText("Reboot the NAC", "Restart the NAC. SSH may take a few minutes to return.", "Reboot NAC"),
 }

@@ -16,6 +16,23 @@ def _runner() -> CommandRunner:
     return CommandRunner(t)
 
 
+def test_clock_and_version_limits():
+    cases = [
+        ("secure_clock", "Set from a date", "datetime",
+         ["19700101000000", "20240229235959", "20371231235959"],
+         ["19691231235959", "20230229000000", "20240431000000", "20240101240000", "20380101000000"]),
+        ("secure_clock", "Set from Unix seconds", "unixsec",
+         ["0", "2147483647"], ["-1", "2147483648", "9999999999"]),
+        ("firmware_version", "Set to a version", "version",
+         ["42.01.72.32", "0.255.0.255"], ["256.1.1.1", "1.2.3.999", "1.2.3"]),
+    ]
+    for task, mode, field, valid, invalid in cases:
+        for value in valid + invalid:
+            _, errors = coerce_values(get_task(task), {"mode": mode, field: value})
+            assert (field in errors) == (value in invalid), (value, errors)
+        assert not coerce_values(get_task(task), {"mode": "Show", field: invalid[0]})[1]
+
+
 def test_every_step_references_a_registered_action():
     for task in TASKS:
         for step in task.steps:

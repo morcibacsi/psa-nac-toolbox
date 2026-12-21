@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
+from nac_manager import secure_time
 from nac_manager.actions.base import Action, ActionParam, ActionPlan
 from nac_manager.actions.registry import register
 from nac_manager.models import (
@@ -113,6 +114,22 @@ class RunSingleCommand(Action):
         if not r.success:
             journal.error = r.stdout
         return journal
+
+
+@register
+class SetSecureClock(RunSingleCommand):
+    id = "set_secure_clock"
+    name = "Set the secure clock"
+    description = "Check the clock reader before stopping time synchronization."
+
+    def apply(self, journal: JournalEntry, **kwargs: Any) -> JournalEntry:
+        # A task can be run before its initial read finishes, or after a reboot.
+        current = secure_time.read(self._runner)
+        if not current.endswith(" UTC"):
+            journal.status = ActionStatus.FAILED
+            journal.error = current
+            return journal
+        return super().apply(journal, **kwargs)
 
 
 @register

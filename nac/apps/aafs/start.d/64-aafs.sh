@@ -89,7 +89,10 @@ setting() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([01]\).*/\1/p" "
 app_pid() { pidof AndroidAutoApp | cut -d' ' -f1; }
 mounted() { grep -q " $H " "$PROC/mounts"; }
 loaded() { p=$(app_pid); [ -n "$p" ] && grep -q libnac-aafs "$PROC/$p/maps" 2>/dev/null; }
-patched() { p=$(app_pid); loaded && grep -qE "^pid=$p (patched|already) " "$LOG" 2>/dev/null; }
+patched() {
+    loaded && grep "^pid=$p " "$LOG" 2>/dev/null | tail -n 1 |
+        grep -qE "^pid=$p (patched|already) [^ ]+ fallbacks=(patched|already)( |$)"
+}
 service_pid() { pidof conn_AndroidAutoProjection.out | cut -d' ' -f1; }
 # the library in the Android Auto service too (only through 65-aanav.sh)
 crop_loaded() { [ ! -f "$AANAV" ] || { p=$(service_pid); [ -n "$p" ] && grep -q libnac-aafs "$PROC/$p/maps" 2>/dev/null; }; }

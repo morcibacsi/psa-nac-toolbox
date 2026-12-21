@@ -29,10 +29,7 @@ FAILED = f"{CUSTOM}/etc/aafs.failed"
 DESCRIPTION = f"{CUSTOM}/share/aafs/settings"
 DROPIN = "/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.conf"
 HOME = "/home/root"
-COLUMNS_QML = ("/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/"
-               "StatusBar/LWHDScreenUILogicZ5.qml",
-               "/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/"
-               "StatusBar/RWHDScreenUILogicZ5.qml")
+COLUMNS_DIR = "/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar"
 STATE = "/tmp/nac-aafs.state"
 LOG = "/tmp/nac-aafs.log"
 START_LOG = "/tmp/nac-custom/64-aafs.log"
@@ -111,18 +108,21 @@ def parse_read_conf(output: str) -> AafsSettings | None:
 
 
 def status_command() -> str:
-    return (f"[ -f {shell_quote(LIB)} ] && echo AF_INSTALLED; "
-            f"[ -f {shell_quote(START)} ] && echo AF_SCRIPT; "
-            f"[ -f {shell_quote(FAILED)} ] && echo AF_FAILED; "
+    return (f"(c={CUSTOM}; "
+            f"[ -f $c{LIB.removeprefix(CUSTOM)} ] && echo AF_INSTALLED; "
+            f"[ -f $c{START.removeprefix(CUSTOM)} ] && echo AF_SCRIPT; "
+            f"[ -f $c{FAILED.removeprefix(CUSTOM)} ] && echo AF_FAILED; "
             f"[ -f {shell_quote(DROPIN)} ] && echo AF_DROPIN; "
             f"grep -q ' {HOME} ' /proc/mounts && echo AF_MOUNTED; "
             # /proc/mounts has the real path (/media is a link)
-            f'grep -qF " $(readlink -f {COLUMNS_QML[0]})" /proc/mounts && '
-            f'grep -qF " $(readlink -f {COLUMNS_QML[1]})" /proc/mounts && echo AF_COLUMNS; '
+            f'q=$(readlink -f {COLUMNS_DIR}); '
+            'grep -qF " $q/LWHDScreenUILogicZ5.qml " /proc/mounts && '
+            'grep -qF " $q/RWHDScreenUILogicZ5.qml " /proc/mounts && echo AF_COLUMNS; '
             "p=$(pidof AndroidAutoApp | cut -d' ' -f1); "
-            f'[ -n "$p" ] && grep -q libnac-aafs /proc/$p/maps 2>/dev/null && '
-            f'grep -qE "^pid=$p (patched|already) " {shell_quote(LOG)} 2>/dev/null && echo "AF_PATCHED=$p"; '
-            f'echo "AF_STATE=$(cat {shell_quote(STATE)} 2>/dev/null)"')
+            'grep -q libnac-aafs /proc/$p/maps && '
+            f'grep "^pid=$p " {shell_quote(LOG)} | tail -n 1 | '
+            'grep -qE "^pid=$p (patched|already) [^ ]+ fallbacks=(patched|already)( |$)" && echo "AF_PATCHED=$p"; '
+            f'echo "AF_STATE=$(cat {shell_quote(STATE)})") 2>/dev/null')
 
 
 def parse_status(output: str) -> AafsStatus:
@@ -141,12 +141,12 @@ def parse_status(output: str) -> AafsStatus:
 
 
 def apply_command(retry_failed: bool = True) -> str:
-    """Run 64-aafs.sh now (it restarts only on a change), then the status.
+    """Run 64-aafs.sh now (it restarts only on a change).
     *retry_failed*: forget a build marked as failed first."""
     forget = f"rm -f {shell_quote(FAILED)}; " if retry_failed else ""
     return (f"{forget}mkdir -p /tmp/nac-custom && "
             f"sh {shell_quote(START)} > {shell_quote(START_LOG)} 2>&1; "
-            "echo AF_APPLIED; " + status_command())
+            "echo AF_APPLIED")
 
 
 def remove_command(keep_settings: bool = True) -> str:

@@ -368,9 +368,11 @@ visible-area words fit; `64-aafs.sh` knows both `libAAutoHMILib` hashes.
   helpers are replaced whole with 42.01.72.32's formula (frame width
   `this+0x84` 1280: k = 2/3, else 1; y less 180), so every caller gets it.
 
-To check on such a NAC: `/tmp/nac-aafs.log` says `patched ... fallbacks=patched
-firmware=42.03.31.32`, `/tmp/nac-aafs-crop.log` `crop=patched touch=patched`;
-then the picture and taps with a wired (1080p) and a wireless (720p) phone.
+Check that `/tmp/nac-aafs.log` reports both the primary and fallback patches
+as `patched` or `already`. Check `/tmp/nac-aafs-crop.log` for `crop=patched
+touch=patched`. Both logs use `VERSION_ID` from `/etc/os-release` to distinguish
+the two 42.03 builds and list both when the exact release is unknown.
+Then check the picture and taps with a wired (1080p) and a wireless (720p) phone.
 
 ## Still to do
 

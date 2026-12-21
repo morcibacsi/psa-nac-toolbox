@@ -41,6 +41,10 @@ def test_assembly_skips_a_tool_that_is_not_built_yet(tmp_path, monkeypatch):
     root = payload.assemble(tmp_path)
     assert (root / payload.CUSTOM / payload.PAGE).is_file()
     assert not (root / payload.CUSTOM / "bin/nac-new").exists()
+    stale = root / payload.CUSTOM / "bin/nac-new"
+    stale.write_bytes(b"old build")
+    payload.assemble(root)
+    assert not stale.exists()
 
 
 @pytest.mark.parametrize("rel", ["bin/../x", "/etc/config", "bin//x", "etc/../../outside", "other/x"])

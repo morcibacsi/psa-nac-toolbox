@@ -16,8 +16,9 @@ BIN = "/Data/mnt-wt/custom/bin/nac-securetime"
 TMP_BIN = "/tmp/nac-securetime"
 BUS = "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket"
 MISSING = "SECURETIME_MISSING"
-READ_COMMAND = (f"if [ -x {BIN} ]; then {BUS} {BIN} -g; "
-                f"elif [ -x {TMP_BIN} ]; then {BUS} {TMP_BIN} -g; else echo {MISSING}; fi")
+SELECT_BIN = f"clock={BIN}; [ -x \"$clock\" ] || clock={TMP_BIN}"
+READ_COMMAND = (f'{SELECT_BIN}; if [ -x "$clock" ]; then {BUS} "$clock" -g; '
+                f'else echo {MISSING}; fi')
 
 
 def parse(output: str) -> str:
@@ -29,7 +30,7 @@ def parse(output: str) -> str:
     return f"not read ({m[1].strip() if m else 'no answer from nac-securetime'})"
 
 
-def read(runner: Any) -> str:
+def read(runner: Any, *, include_seconds: bool = False) -> str:
     """The NAC's secure time as text to show, or why it can't be read."""
     r = runner.run(READ_COMMAND, timeout=10.0)
     if MISSING in r.stdout:
@@ -42,4 +43,9 @@ def read(runner: Any) -> str:
         except remote_files.CopyError:
             return "not read (nac-securetime isn't on the NAC, and copying it needs SSH)"
         r = runner.run(READ_COMMAND, timeout=10.0)
-    return parse(r.stdout)
+    stamp = parse(r.stdout)
+    if include_seconds and stamp.endswith(" UTC"):
+        seconds = re.search(r"^SECURETIME_NOW=(\d+)\s*$", r.stdout, re.MULTILINE)
+        if seconds:
+            stamp += f" (Unix {seconds[1]})"
+    return stamp

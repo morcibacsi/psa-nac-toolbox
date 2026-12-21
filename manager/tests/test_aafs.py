@@ -52,7 +52,13 @@ def test_parse_status():
 
 
 def test_commands():
+    from nac_manager.shell.command_runner import CommandRunner
+    from nac_manager.transports.serial_uart import MockTransport
+
     apply = af.apply_command()
+    runner = CommandRunner(MockTransport())
+    for cmd in (apply, af.status_command()):
+        assert len(runner._frame(cmd, "0" * 16).encode()) <= 1000
     assert f"rm -f {af.FAILED}" in apply and af.START in apply
     assert f"rm -f {af.FAILED}" not in af.apply_command(retry_failed=False)
     rm = af.remove_command(keep_settings=True)
@@ -108,7 +114,7 @@ def test_patch_words_agree():
     assert "_ZN20AAutoHMIUIFwkAdaptor14getVisibleAreaEv" in c
     assert "CAAPVideoScreenSize39getListOfAllPossibleVideoConfigurationsEv" in c
     assert re.findall(r"(?m)^(?:HMI_SHAS=\")?([0-9a-f]{64}):([\d.]+)\"?$", rf.read(af.START).decode()) == list(HMI_SHAS.items())
-    assert re.findall(r'\{"([\d.]+)", SITE\(', c) == ["42.01.72.32", "42.03.31.32"]  # 42.03.33.42: the same code
+    assert re.findall(r'\{"([\d./]+)", SITE\(', c) == ["42.01.72.32", "42.03.31.32/42.03.33.42"]
 
 
 def test_patch_words_agree_4203():
@@ -225,7 +231,8 @@ case "$1 $2" in
     if [ -f "$T/dropin/50-aafs.conf" ]; then
       echo "2ef00000 r-xp /x/libnac-aafs.so" > "$T/proc/$p/maps"
       if [ -f "$T/broken" ]; then echo "pid=$p mismatch 0x2ef49ab4" >> "$T/log"
-      else echo "pid=$p patched 0x2ef49ab4" >> "$T/log"; fi
+      elif [ -f "$T/partial" ]; then echo "pid=$p patched 0x2ef49ab4 fallbacks=mismatch" >> "$T/log"
+      else echo "pid=$p patched 0x2ef49ab4 fallbacks=already firmware=42.01.72.32" >> "$T/log"; fi
     fi ;;
 esac
 case "$1" in is-active) exit 0 ;; esac
@@ -406,10 +413,25 @@ def test_64_other_firmware_or_missing_library_stays_off(tmp_path):
 
 
 @needs_sh
-def test_64_undoes_a_build_that_does_not_patch(tmp_path):
+def test_manager_requires_both_patches_in_latest_report(tmp_path):
+    nac = Nac(tmp_path)
+    (tmp_path / "proc/100/maps").write_text("libnac-aafs.so\n")
+    command = af.status_command().replace("/proc/", "$T/proc/").replace(af.LOG, "$T/log")
+    script = tmp_path / "status.sh"
+    script.write_text(command + "\n", newline="\n")
+    good = "pid=100 patched 0x123 fallbacks=already firmware=42.03.33.42\n"
+    for report, expected in [(good, "100"), (good + "pid=100 patched 0x123 fallbacks=mismatch\n", "")]:
+        (tmp_path / "log").write_text(report, newline="\n")
+        result = subprocess.run([SH, script.as_posix()], env=nac.env, capture_output=True, text=True, check=True)
+        assert af.parse_status(result.stdout).patched_pid == expected
+
+
+@needs_sh
+@pytest.mark.parametrize("failure", ["broken", "partial"])
+def test_64_undoes_a_build_that_does_not_patch(tmp_path, failure):
     nac = Nac(tmp_path)
     nac.conf.write_text("FULLSCREEN=1\n")
-    (tmp_path / "broken").write_text("")
+    (tmp_path / failure).write_text("")
     r = nac.run()
     assert r.returncode == 1
     assert nac.restarts() == ALL_THREE + ALL_THREE  # on, then undone (the columns never touched)
@@ -420,7 +442,7 @@ def test_64_undoes_a_build_that_does_not_patch(tmp_path):
     nac.run()  # the same build isn't tried again
     assert nac.restarts() == [] and "didn't stay up" in nac.state.read_text()
     nac.failed.unlink()  # the manager's apply forgets it
-    (tmp_path / "broken").unlink()
+    (tmp_path / failure).unlink()
     assert nac.run().returncode == 0 and nac.state.read_text().startswith("on:")
 
 

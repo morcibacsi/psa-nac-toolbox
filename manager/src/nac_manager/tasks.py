@@ -11,6 +11,7 @@ import ipaddress
 import re
 import socket
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
@@ -182,28 +183,68 @@ _P_SOURCE_IP = ActionParam("source_ip", "This PC's IP address", type="ip")
 _P_IFACE = ActionParam("interface", "NAC network interface", required=False, default="unifi0")
 
 UPDATEUNLOCK_HOOK = "/Data/mnt-wt/custom/start.d/45-updateunlock.sh"
-SECURETIME_BIN = "/Data/mnt-wt/custom/bin/nac-securetime"
-SECURETIME_BUS = "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket"
 SDAT_STOP = "systemctl stop ovip-core-ssw-security-sdat.service 2>/dev/null"
-READ_CLOCK = f"{SECURETIME_BUS} {SECURETIME_BIN} -g"
-READ_VERSION = f"sh {UPDATEUNLOCK_HOOK} --status"
+SET_CLOCK = (f'{secure_time.SELECT_BIN}; [ -x "$clock" ] && '
+             f'{SDAT_STOP} && {secure_time.BUS} "$clock"')
+VERSION_BIN = "/Data/mnt-wt/custom/bin/nac-pclblob"
+VERSION_TMP = "/tmp/nac-pclblob"
+READ_VERSION = (f'if [ -x {VERSION_BIN} ]; then {secure_time.BUS} {VERSION_BIN} -r; '
+                f'elif [ -x {VERSION_TMP} ]; then {secure_time.BUS} {VERSION_TMP} -r; '
+                'else echo PCLBLOB_MISSING; fi')
 
 
 def _read_clock(runner: CommandRunner) -> str:
-    output = runner.run(READ_CLOCK, timeout=15.0).stdout
-    stamp = secure_time.parse(output)
-    seconds = re.search(r"^SECURETIME_NOW=(\d+)\s*$", output, re.MULTILINE)
-    if not stamp.endswith(" UTC"):
+    stamp = secure_time.read(runner, include_seconds=True)
+    if stamp.startswith("not read"):
         raise ValueError(stamp)
-    return f"Secure clock: {stamp}" + (f" (Unix {seconds[1]})" if seconds else "")
+    return f"Secure clock: {stamp}"
+
+
+def _validate_clock(values: Params) -> dict[str, str]:
+    if values["mode"] == "Set from a date":
+        date = values.get("datetime", "")
+        if re.fullmatch(r"[0-9]{14}", date):
+            try:
+                stamp = datetime.strptime(date, "%Y%m%d%H%M%S")
+            except ValueError:
+                pass
+            else:
+                if 1970 <= stamp.year <= 2037:
+                    return {}
+        return {"datetime": "Use a valid UTC date YYYYMMDDHHMMSS (1970–2037)"}
+    if values["mode"] == "Set from Unix seconds":
+        seconds = values.get("unixsec", "")
+        if not re.fullmatch(r"[0-9]{1,10}", seconds) or int(seconds) > 2147483647:
+            return {"unixsec": "Use 0–2147483647 seconds"}
+    return {}
+
+
+def _validate_version(values: Params) -> dict[str, str]:
+    if values["mode"] == "Set to a version":
+        version = values.get("version", "")
+        if not re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){3}", version) or any(
+                int(part) > 255 for part in version.split(".")):
+            return {"version": "Use four numbers 0–255, e.g. 42.01.72.32"}
+    return {}
 
 
 def _read_version(runner: CommandRunner) -> str:
     output = runner.run(READ_VERSION, timeout=15.0).stdout
-    # --status also prints the backup. Only decode the live install record.
-    match = re.search(r"version record \(462/462 hex\): (01[0-9a-fA-F]{460})\s*$", output, re.MULTILINE)
+    if "PCLBLOB_MISSING" in output.splitlines():
+        try:
+            data = remote_files.read(VERSION_BIN)
+        except FileNotFoundError as e:
+            raise ValueError("The manager payload is missing nac-pclblob.") from e
+        try:
+            remote_files.copy(runner, VERSION_TMP, data, "755", uploader=runner, binary=True)
+        except remote_files.CopyError as e:
+            raise ValueError(f"Cannot copy the temporary firmware reader over SSH ({e})") from e
+        output = runner.run(READ_VERSION, timeout=15.0).stdout
+    match = re.search(r"^PCLBLOB_HEX=(01[0-9a-fA-F]{460})\s*$", output, re.MULTILINE)
     if not match:
-        raise ValueError("Cannot read the stored version. Check that Update unlock is installed.")
+        error = re.search(r"^PCLBLOB_ERROR=(.+)", output, re.MULTILINE)
+        reason = error[1].strip() if error else "missing or invalid install-version record"
+        raise ValueError(f"Cannot read the stored version ({reason})")
     record = bytes.fromhex(match[1])
     version = ".".join(f"{part:02d}" for part in record[9:13])
     return f"Stored firmware version: {version}"
@@ -734,7 +775,7 @@ TASKS: list[Task] = [
         category="Custom",
         description=(
             "Read or set the NAC's secure time, the trusted clock the firmware's update verifier "
-            "checks certificates against (needs nac-securetime, installed with a NAC release). "
+            "checks certificates against. If needed, SSH copies nac-securetime to /tmp. "
             "'Show' reads it; 'Set from a date' takes an update's MediaCreationDate "
             "(YYYYMMDDHHMMSS); 'Set from Unix seconds' takes a raw timestamp. Setting also stops the "
             "time re-sync service so the value is not overwritten. See SECURE_TIME_UPDATE_FIX.md."
@@ -745,22 +786,18 @@ TASKS: list[Task] = [
             ActionParam("datetime", "Date YYYYMMDDHHMMSS (for 'Set from a date')", required=False, default=""),
             ActionParam("unixsec", "Unix seconds (for 'Set from Unix seconds')", required=False, default=""),
         ],
-        validate=lambda v: (
-            {"datetime": "want 14 digits YYYYMMDDHHMMSS"}
-            if v["mode"] == "Set from a date" and not re.fullmatch(r"\d{14}", v.get("datetime", "")) else
-            {"unixsec": "want decimal seconds"}
-            if v["mode"] == "Set from Unix seconds" and not re.fullmatch(r"\d{1,10}", v.get("unixsec", "")) else {}),
+        validate=_validate_clock,
         steps=[
             TaskStep("run_command", "Show the secure time",
                      when=lambda v: v["mode"] == "Show",
-                     params=lambda v: {"command": READ_CLOCK, "timeout": 15.0}),
-            TaskStep("run_command", "Set from the date",
+                     params=lambda v: {"command": secure_time.READ_COMMAND, "timeout": 15.0}),
+            TaskStep("set_secure_clock", "Set from the date",
                      when=lambda v: v["mode"] == "Set from a date",
-                     params=lambda v: {"command": f"{SDAT_STOP}; {SECURETIME_BUS} {SECURETIME_BIN} -d {v['datetime']}",
+                     params=lambda v: {"command": f"{SET_CLOCK} -d {v['datetime']}",
                                        "timeout": 20.0}),
-            TaskStep("run_command", "Set from Unix seconds",
+            TaskStep("set_secure_clock", "Set from Unix seconds",
                      when=lambda v: v["mode"] == "Set from Unix seconds",
-                     params=lambda v: {"command": f"{SDAT_STOP}; {SECURETIME_BUS} {SECURETIME_BIN} -s {v['unixsec']}",
+                     params=lambda v: {"command": f"{SET_CLOCK} -s {v['unixsec']}",
                                        "timeout": 20.0}),
         ],
     ),
@@ -771,8 +808,9 @@ TASKS: list[Task] = [
         category="Custom",
         description=(
             "Read, set or restore swl-manager's stored install-version record, the value its "
-            "anti-rollback check compares an update against (needs the Update unlock app installed). "
-            "'Show' prints the record; 'Set to a version' writes it (e.g. 42.01.72.32), backing up "
+            "anti-rollback check compares an update against. 'Show' uses nac-pclblob directly, "
+            "copied temporarily over SSH if needed. Setting and restoring require Update unlock. "
+            "'Set to a version' writes it (e.g. 42.01.72.32), backing up "
             "the original first; 'Restore original' puts it back from the backup, or rebuilds it from "
             "/etc/os-release. See SECURE_TIME_UPDATE_FIX.md."
         ),
@@ -781,10 +819,7 @@ TASKS: list[Task] = [
                         choices=["Show", "Set to a version", "Restore original"], default="Show"),
             ActionParam("version", "Version N.N.N.N (for 'Set to a version')", required=False, default=""),
         ],
-        validate=lambda v: (
-            {"version": "want four numbers 0-255, e.g. 42.01.72.32"}
-            if v["mode"] == "Set to a version"
-            and not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", v.get("version", "")) else {}),
+        validate=_validate_version,
         steps=[
             TaskStep("run_command", "Show the version record",
                      when=lambda v: v["mode"] == "Show",

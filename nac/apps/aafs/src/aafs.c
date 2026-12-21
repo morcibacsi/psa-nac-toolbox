@@ -261,10 +261,35 @@ struct firmware {
 static const struct firmware firmwares[] = {
     {"42.01.72.32", SITE(AREA_SYM, 0, visible_area), SITE(LIST_SYM, 0, fallbacks),
      SITE(0, 0x762c4, crop720), SITE(0, 0x78638, touch_y)},
-    {"42.03.31.32", SITE(AREA_SYM, 0, visible_area_4203), SITE(LIST_SYM, 0, fallbacks_4203),
+    {"42.03.31.32/42.03.33.42", SITE(AREA_SYM, 0, visible_area_4203), SITE(LIST_SYM, 0, fallbacks_4203),
      SITE(0, 0x76f98, crop720_4203), SITE(0, 0x78f9c, touch_4203)},
 };
 #define FIRMWARES (sizeof firmwares / sizeof *firmwares)
+
+/* The patch words identify a table, not necessarily a single release.
+ * VERSION_ID is only used for logging, never to select a patch. */
+static const char *firmware_name(const struct firmware *fw) {
+    if (!fw->name[strcspn(fw->name, "/")])
+        return fw->name;
+    int fd = open("/etc/os-release", O_RDONLY);
+    if (fd < 0)
+        return fw->name;
+    char os[4096];
+    ssize_t n = read(fd, os, sizeof os - 1);
+    close(fd);
+    if (n <= 0)
+        return fw->name;
+    os[n] = 0;
+    char *version = strstr(os, "VERSION_ID=");
+    if (!version)
+        return fw->name;
+    version[strcspn(version, "\r\n")] = 0;
+    if (strstr(version, "42.03.33.42"))
+        return "42.03.33.42";
+    if (strstr(version, "42.03.31.32"))
+        return "42.03.31.32";
+    return fw->name;
+}
 
 static int all(const unsigned char *fn, const struct site *s, int patched) {
     for (unsigned int i = 0; i < s->count; i++) {
@@ -393,7 +418,7 @@ __attribute__((constructor)) static void aafs_patch(void) {
         for (unsigned int i = 0; i < FIRMWARES; i++) {
             crop = patch_site(&firmwares[i].crop, &at);
             if (strcmp(crop, "mismatch")) {
-                fw = firmwares[i].name;
+                fw = firmware_name(&firmwares[i]);
                 if (done(crop))
                     touch = patch_site(&firmwares[i].touch, &at2);
                 break;
@@ -405,7 +430,7 @@ __attribute__((constructor)) static void aafs_patch(void) {
         for (unsigned int i = 0; i < FIRMWARES; i++) {
             what = patch_site(&firmwares[i].area, &at);
             if (strcmp(what, "mismatch")) {
-                fw = firmwares[i].name;
+                fw = firmware_name(&firmwares[i]);
                 if (done(what))
                     fallback = patch_site(&firmwares[i].fallbacks, &at2);
                 break;

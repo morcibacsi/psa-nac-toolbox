@@ -115,16 +115,30 @@ on the stick, extracts `MediaCreationDate`, stops `SecureDateAndTime` (with
 `-y`), sets secure time with `nac-securetime -d`, and prints the before/after
 values. Then start the official update before any time re-sync.
 
+## Confirmed on a bench unit (2026-12-21)
+
+**Writing works with the default client name.** On a 42.x bench unit
+(firmware "WAVE_W4_NAC"), `nac-securetime` under the default browser name
+(`ovip-sys-brw-webbrowser`) both read and **wrote** `ERG_OVIP_SECURE_DATE_AND_TIME`:
+`-s` returned success, and a read-back in a fresh process (a new
+`pclInitLibrary`) showed the written value, so it reached the shared public
+database the verifier reads, not a per-process cache. No owner-specific client
+name (`-a`) was needed. The original value was restored afterwards. For
+reference, the other readers/writers of the key are `SecureDateAndTime`,
+`libsecuUtils.so`, `GenKit`, `NavKitApp`, `TsmMiddleware` and
+`libCeaOvipSecurityProvider`.
+
+**`sdat` did not overwrite it quickly.** With `ovip-core-ssw-security-sdat.service`
+active, the written value was still in place 8 s later (the bench had no GPS/CAN
+time event in that window). Stopping `sdat` (`swl-time-fix.sh -y`) before an
+update is still recommended, because a GPS fix or CAN time can arrive at any
+moment and push the value forward.
+
 ## Still to confirm on a bench unit
 
-1. **Write access / client name.** `nac-securetime` defaults to the browser's
-   persistence client name (`ovip-sys-brw-webbrowser`), which is known to
-   initialize and read public keys. Writing `ERG_OVIP_SECURE_DATE_AND_TIME` may
-   require a client whose resource table grants write to that key. Confirm with
-   `-g` first; if a write returns a negative error, retry `-a` with the owning
-   application (the security/`sdat` side). The other readers/writers of the key
-   are `SecureDateAndTime`, `libsecuUtils.so`, `GenKit`, `NavKitApp`,
-   `TsmMiddleware` and `libCeaOvipSecurityProvider`.
+1. **End-to-end update.** The remaining proof is running a real PSA update with
+   the rolled-back time in place and seeing `swl-manager` accept it (no expired
+   / not-yet-valid error).
 2. **When the verify runs.** Confirm whether `swl-manager` validates the media
    in the normal running system (`validate-media=2` by default) or only in the
    dedicated SWL boot. The persisted key survives a reboot either way; the point

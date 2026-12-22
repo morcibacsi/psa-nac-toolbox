@@ -50,11 +50,13 @@ assert.equal(d.values(6600).KeyPosition, 0);
 // without a time, nothing is dropped
 assert.equal(d.values().AlertHistory1, '18374686479671623745');
 
-// 0x350 fan speed 0 = no value: the field keeps its value
-d.feedHex('350', '0000000000060000', 0);
-assert.equal(d.values().AirConditionerStatus & 0xFF00, 5 << 8);
-d.feedHex('350', '0000000000000000', 0);
-assert.equal(d.values().AirConditionerStatus & 0xFF00, 5 << 8);
+// 0x350 fan speed: 2-9 = speed 1-8 (0-7), 1 = speed 0 (0x0F); 0 (AUTO) and 10-15 keep the value
+const fanSpeed = (hex) => { d.feedHex('350', '0000000000' + hex + '0000', 0); return (d.values().AirConditionerStatus >> 8) & 0xFF; };
+assert.deepEqual(['02', '09', '01', '06', '00', '0A'].map(fanSpeed), [0, 7, 0x0F, 4, 4, 4]);
+// the panel is off with A/C off (byte 0 bits 2-3 = 2) and fan speed 0; with another fan speed only the A/C is
+const panelOn = (hex) => { d.feedHex('350', hex, 0); return d.values().AirConditionerStatus & 1; };
+assert.deepEqual(['0900000000010000', '0900000000050000', '0900000000010000', '0100000000010000', '0900000000000000'].map(panelOn),
+    [0, 1, 0, 1, 1]);
 
 // 0x1A1: door bits only from the doors pop-up
 d.feedHex('1A1', '80DE00C000000000', 0);

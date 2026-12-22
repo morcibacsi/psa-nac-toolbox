@@ -3,7 +3,7 @@
   "protocol": "AEE2010",
   "about": "The AEE2010 comfort CAN frames the NAC sees, both directions (parse: frame -> car state, generate: car state -> frame). See can_table/README.md.",
   "transforms": {
-    "fanSpeed": "parse: 0 = no value (skip), else v - 1. generate: 0x0F (unknown) -> 1, else v + 1",
+    "fanSpeed": "FanSpeed 0-7 = speed 1-8, 0x0F = speed 0; the frame 0 = AUTO, 1 = speed 0, 2-9 = speed 1-8. parse: 1 -> 0x0F, 2-9 -> v - 2, else skip. generate: panel off -> 1, AirConFanAuto -> 0, above 7 -> 1, else v + 2",
     "doorsPopup": "generate, message level: the doors pop-up of MessageHandler_1A1_2010 (keeps the previous door status)"
   },
   "members": {
@@ -473,12 +473,17 @@
     },
 
     "0x350": {
-      "length": 8, "checked": "both", "minLength": 7, "periodMs": 490, "offsetMs": 25,
+      "length": 8, "checked": "parse", "minLength": 7, "periodMs": 490, "offsetMs": 25,
+      "conditions": {
+        "panelOff": [ { "byte": 0, "bits": "2-3", "equals": 2 }, { "byte": 5, "bits": "0-3", "equals": 1 } ]
+      },
       "fields": [
         {                                          "byte": 0, "bits": "0-1", "parse": false, "generate": { "const": 1 } },
-        { "state": "AirConditionerStatus.IsHeatingPanelOn", "byte": 0, "bits": "2-3",
-          "parse":    { "map": { "2": 0, "default": 1 } },
-          "generate": { "map": { "0": 2, "default": 0 } } },
+        { "state": "AirConRequest",                "byte": 0, "bits": "2-3", "json": false,
+          "note": "0 auto comfort, 1 auto visibility, 2 A/C off; generate sends 2 when the panel is off" },
+        { "state": "AirConditionerStatus.IsHeatingPanelOn", "parse": { "const": 1 }, "generate": false },
+        { "state": "AirConditionerStatus.IsHeatingPanelOn", "parse": { "const": 0 }, "generate": false, "when": "panelOff",
+          "note": "A/C off with the fan at speed 0; with another fan speed only the A/C is off" },
         { "state": "AirConEvaporatorTemperature1", "byte": 1 },
         { "state": "AirConEvaporatorTemperature2", "byte": 2 },
         { "state": "AirConLeftTemperature",        "byte": 3, "bits": "0-4" },

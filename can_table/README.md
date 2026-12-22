@@ -85,7 +85,7 @@ into the frame bits. Where a field is one-way or asymmetric it says so:
 | `"add": n` | parse: add n (0x276's year: 2000 + 7 bits) |
 | `"const": v` in parse | parse: always v, with no location (0x3E7's MaintenanceSignTimeBlinking) |
 | `"width": n` | only the n least significant bits of a `bytes` value (0x276's 14-bit urea in bytes 5–6) |
-| `"when": "name"` | parse: only for frames that match the message's named `conditions` (all of them) |
+| `"when": "name"` | parse: only for frames that match the message's named `conditions` (all of them; `byte`, `bits` if not the whole byte, `equals`) |
 | `"mask": "..."` | generate: only these bits of the value are sent |
 
 **Named transforms**, for logic that doesn't fit the operations:
@@ -116,9 +116,11 @@ carstate.json field (the VIN, the bridge settings 0x161 and 0x276 overwrite):
 in the table for the generate side, skipped by the decoder.
 
 **`checked`** says which direction has been checked against the bridge:
-`"both"` for the first five frames (parse by the cross-check, generate by
-running the bridge's `Generate()` with single fields set), `"parse"` for the
-other 20. Their entries are plain two-way mappings taken from `Parse()`; the
+`"both"` for four of the first five frames (parse by the cross-check, generate
+by running the bridge's `Generate()` with single fields set), `"parse"` for
+0x350 (its generate side changed with the bridge's fan speed fix and the
+automatic fan mode; not checked again) and the other 20. The 20's entries are
+plain two-way mappings taken from `Parse()`; the
 constants and special cases their `Generate()` adds aren't in the table yet.
 
 **How the 20 were written:** a probe ran each bridge `Parse()` with one frame

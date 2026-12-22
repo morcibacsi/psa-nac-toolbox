@@ -25,12 +25,23 @@ class MessageHandler_350_2010 : public IMessageHandler<MessageHandler_350_2010>
 
         uint8_t GetFanSpeedFromCarState(CarState* carState)
         {
-            if (carState->AirConditionerStatus.data.FanSpeed == 0x0F)
+            // FanSpeed is coded as in AEE2004 0x1E3: 0-7 = speed 1-8, 0x0F = speed 0.
+            // Here 0 = AUTO, 1 = speed 0 and 2-9 = speed 1-8.
+            const uint8_t fanSpeed = carState->AirConditionerStatus.data.FanSpeed;
+            if (carState->AirConditionerStatus.data.IsHeatingPanelOn == 0)
+            {
+                return 1;
+            }
+            if (carState->AirConFanAuto)
+            {
+                return 0;
+            }
+            if (fanSpeed > 7)
             {
                 return 1;
             }
 
-            return carState->AirConditionerStatus.data.FanSpeed + 1;
+            return fanSpeed + 2;
         }
     public:
         static constexpr uint32_t MessageId = 0x350;
@@ -46,7 +57,8 @@ class MessageHandler_350_2010 : public IMessageHandler<MessageHandler_350_2010>
             }
             else
             {
-                byte1.data.ac_request = 0;
+                // same coding as AEE2004 0x1D0, whose higher values are unused
+                byte1.data.ac_request = carState->AirConRequest <= 0b10 ? carState->AirConRequest : 0;
             }
 
             Can350_2010Byte4Struct byte4{};
@@ -77,16 +89,19 @@ class MessageHandler_350_2010 : public IMessageHandler<MessageHandler_350_2010>
 
         void Parse(CarState* carState, const BusMessage& message)
         {
-            // The inverse of Generate(). ac_request 0b10 means the heating panel is off; the
-            // fan speed is sent one higher (FanSpeed 0x0F, unknown, goes out as 1 and reads
-            // back as 0); the right distribution is a copy of the left one.
+            // The inverse of Generate(). ac_request 0b10 with fan speed 1 (speed 0) means the
+            // heating panel is off, with any other fan speed only the A/C is off; unused fan
+            // speeds leave the speed alone; the right distribution is a copy of the left one.
             if (message.dataLength < 7)
             {
                 return;
             }
             Can350_2010Byte1Struct byte1{};
             byte1.asByte = message.data[0];
-            carState->AirConditionerStatus.data.IsHeatingPanelOn = byte1.data.ac_request == 0b10 ? 0 : 1;
+            if (byte1.data.ac_request <= 0b10)
+            {
+                carState->AirConRequest = byte1.data.ac_request;
+            }
 
             carState->AirConEvaporatorTemperature1 = message.data[1];
             carState->AirConEvaporatorTemperature2 = message.data[2];
@@ -102,9 +117,16 @@ class MessageHandler_350_2010 : public IMessageHandler<MessageHandler_350_2010>
 
             Can350_2010Byte6Struct byte6{};
             byte6.asByte = message.data[5];
-            if (byte6.data.fan_speed > 0)
+            carState->AirConditionerStatus.data.IsHeatingPanelOn =
+                byte1.data.ac_request == 0b10 && byte6.data.fan_speed == 1 ? 0 : 1;
+            carState->AirConFanAuto = byte6.data.fan_speed == 0;
+            if (byte6.data.fan_speed == 1)
             {
-                carState->AirConditionerStatus.data.FanSpeed = byte6.data.fan_speed - 1;
+                carState->AirConditionerStatus.data.FanSpeed = 0x0F;
+            }
+            else if (byte6.data.fan_speed >= 2 && byte6.data.fan_speed <= 9)
+            {
+                carState->AirConditionerStatus.data.FanSpeed = byte6.data.fan_speed - 2;
             }
 
             Can350_2010Byte7Struct byte7{};

@@ -2,8 +2,8 @@ Copied from the PSA VAN/CAN bridge repo (PSAVanCanBridgeNext) by
 tools/update_bridge_src.py, for can_table/crosscheck.cpp. Don't edit
 these files here: change them in the bridge repo and copy them again.
 
-bridge commit: c803917 (with uncommitted changes in these files)
-copied: 2026-12-18T16:20:51Z
+bridge commit: 02a6ac7 (with uncommitted changes in these files)
+copied: 2026-12-22T17:53:29Z
 
 files:
   src/BoardConfig.h
@@ -83,4 +83,5 @@ files:
   src/Protocol/ProtocolType.hpp
 
 uncommitted in the bridge repo at the time:
-  M src/Helpers/CarState.hpp
+  MM src/Helpers/CarState.hpp
+  M  src/Protocol/AEE2010/Handlers/BSI/MessageHandler_350_2010.hpp

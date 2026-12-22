@@ -100,12 +100,15 @@ struct CarState
     //1A1
     DisplayMessageStruct DisplayMessage{};
 
-    //1E3
+    //1E3, 1D0
     AirConditionerState AirConditionerStatus{};
+    bool AirConDisplayStatusReceived = false; // the car sends 0x1E3
     uint8_t AirConEvaporatorTemperature1 = 0;
     uint8_t AirConEvaporatorTemperature2 = 0;
     uint8_t AirConLeftTemperature = 0;
     uint8_t AirConRightTemperature = 0;
+    uint8_t AirConRequest = 0; // 0 auto comfort, 1 auto visibility, 2 A/C off
+    bool AirConFanAuto = false;
     uint8_t AirConMonoMode = 0;
     uint8_t AirConDirectionLeft = 0;
     uint8_t AirConDirectionRight = 0;
@@ -170,6 +173,9 @@ struct CarState
     CarRadioRemoteStruct RadioRemote{};
     RadioRemoteVolumeControl RadioRemoteVolumeControlState{};
     MultimediaControl MultimediaControlState{};
+
+    // when the factory amplifier was last heard on the AEE2004 source bus (0x3E2), 0 if never
+    uint64_t AmplifierLastSeenTime = 0;
 
     //165, 1A3, 1A5, 0A4, 123, 328 ... captured from the head unit on the destination bus
     MultimediaState Multimedia{};

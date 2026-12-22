@@ -11,7 +11,7 @@
 // store, or SKIP to leave the field as it is.
 export const SKIP = {};
 const TRANSFORMS = {
-    fanSpeed: (v) => (v === 0 ? SKIP : v - 1)
+    fanSpeed: (v) => (v === 1 ? 0x0F : v >= 2 && v <= 9 ? v - 2 : SKIP)
 };
 
 function number(v) {
@@ -109,7 +109,9 @@ export function compileTable(table) {
 
 function matches(conditions, data) {
     for (let i = 0; i < conditions.length; i++) {
-        if (data[conditions[i].byte] !== number(conditions[i].equals)) { return false; }
+        const c = conditions[i];
+        const r = typeof c.bits !== 'undefined' ? range(c.bits) : [0, 7];
+        if ((((data[c.byte] || 0) >> r[0]) & ((1 << (r[1] - r[0] + 1)) - 1)) !== number(c.equals)) { return false; }
     }
     return true;
 }

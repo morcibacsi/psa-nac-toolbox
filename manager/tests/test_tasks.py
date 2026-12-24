@@ -52,11 +52,12 @@ def test_every_action_is_reachable_from_a_task():
 
 
 def test_every_task_has_a_navigation_entry():
-    from nac_manager.tui.task_navigation import APP_GROUPS, SECTIONS, TEXT
+    from nac_manager.tui.task_navigation import APP_GROUPS, EXTERNAL, SECTIONS, TEXT
 
     entries = [entry for section in SECTIONS for entry in section.entries]
     assert {entry for entry in entries if entry.startswith("app-")} == {f"app-{app}" for app in APP_GROUPS}
-    tasks = [entry for entry in entries if not entry.startswith("app-")]
+    assert [entry for entry in entries if entry in EXTERNAL] == list(EXTERNAL)
+    tasks = [entry for entry in entries if not entry.startswith("app-") and entry not in EXTERNAL]
     tasks.extend(task for group in APP_GROUPS.values() for task in group)
     assert sorted(tasks) == sorted(task.id for task in TASKS), "place each task once in task_navigation.py"
     assert set(tasks) == TEXT.keys()

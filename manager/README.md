@@ -27,6 +27,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
 - **App service** — serves the bridge's web app from the NAC itself on `ws://127.0.0.1:18300`, so Connected Apps starts without waiting for the bridge's Wi-Fi; a small C program on the NAC (`nac/apps/appserver/src`), used by the bridge app's loader v4 (Tasks → Apps & updates → App service; see `WEBAPP_ROADMAP.md`)
 - **Android Auto turn-by-turn** — the phone's next turn and the distance to it while Android Auto navigates, for the web app (nac-appserver's `navigation.json`); a small hook loaded into the NAC's Android Auto service (`nac/apps/aanav/src`), switched on and off through `/Data/mnt-wt/custom/etc/aanav.conf` (Tasks → Apps & updates → Android Auto turns; see [docs/research/ANDROID_AUTO.md](../docs/research/ANDROID_AUTO.md))
 - **Wireless Android Auto** — Android Auto without the cable, over the NAC's own hotspot (`nac/apps/aawifi/src`; Tasks → Apps & updates → Wireless Android Auto; see [docs/research/AA_WIRELESS.md](../docs/research/AA_WIRELESS.md))
+- **External patches** — install, update and remove the features of [NAC UNCHAINED](https://github.com/Omelnyk55/nac_unchained), made by other people: see [below](#external-patches-nac-unchained)
 - **Texts** — your own words in the NAC's interface, for example for the scents of the air freshener: search for a text, type the new one (Tasks → Apps & updates → Texts → Edit texts, over SSH; see [docs/guides/TEXTS.md](../docs/guides/TEXTS.md))
 - **Android Auto full screen** — Android Auto across the whole screen instead of a window; firmware 42.01.72.32, 42.03.31.32 and 42.03.33.42 (`nac/apps/aafs/src`; Tasks → Apps & updates → Android Auto full screen; see [docs/research/AA_FULLSCREEN.md](../docs/research/AA_FULLSCREEN.md))
 - **App updates** — apply a release bundle from the manager or from a FAT32 USB stick (Tasks → Apps & updates → Update NAC apps). See [USB_UPDATES.md](../docs/guides/USB_UPDATES.md).
@@ -190,6 +191,34 @@ The outer format is deliberately small and stable; app choices, settings,
 packages and the updater can change on the drive without flashing the ESP32
 again. The full v1 contract, paths, recovery rules and trust boundary are in
 [`docs/development/PC_FREE_SETUP.md`](../docs/development/PC_FREE_SETUP.md).
+
+## External patches (NAC UNCHAINED)
+
+**Tasks → External patches → NAC UNCHAINED → Open** installs the features of
+[NAC UNCHAINED](https://github.com/Omelnyk55/nac_unchained). It isn't part of this
+project: the manager downloads the author's release from GitHub and runs the
+author's installers on the NAC. Problems with a feature belong on that project's
+page. Its licence allows noncommercial use only.
+
+1. Connect over SSH, open the page and press **Download newest**. Releases stay in
+   `~/.nac-manager/external/`, so installing works without internet. Without
+   internet on this PC, enter the path of a source zip downloaded from GitHub's
+   releases page elsewhere and press **Open zip**.
+2. Choose features with Space and press **Install**, then **Reboot**. The job runs
+   on the NAC by itself, so a Wi-Fi drop doesn't stop it.
+3. **Update all** installs every installed feature again from the opened release.
+   Releases are never mixed: installing one feature also updates the others.
+4. **Remove** runs the author's uninstaller. After the reboot, **Check removed**
+   shows whether anything is left.
+
+The page refuses a feature that isn't made for the NAC's firmware, and one that
+clashes with our Android Auto turns, Wireless Android Auto or Full screen while
+that is switched on. The manager also refuses to switch those on while a clashing
+feature is installed. **The NAC's own settings page and USB updates don't check this
+yet**, so don't switch them on there.
+
+**Not tried yet:** a real installation through the manager on a supported NAC. See the
+[plan](../docs/development/EXTERNAL_PATCHES_PLAN.md).
 
 ## Permanent SSH (starts at every boot)
 

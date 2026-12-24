@@ -22,8 +22,10 @@ from nac_manager.actions.usbupdate import describe_package_release
 from nac_manager.app import NACManager
 from nac_manager.models import ActionStatus, DangerLevel
 from nac_manager.tasks import TASKS, Task, coerce_values, context_defaults, get_task
+from nac_manager.tui.external import ABOUT as EXTERNAL_ABOUT
+from nac_manager.tui.external import ExternalPatches
 from nac_manager.tui.package_picker import FolderPicker, PackagePicker
-from nac_manager.tui.task_navigation import APP_GROUPS, TASK_APP, TEXT, UPDATE_TASK, TaskText, search_text, sections
+from nac_manager.tui.task_navigation import APP_GROUPS, EXTERNAL, TASK_APP, TEXT, UPDATE_TASK, TaskText, search_text, sections
 from nac_manager.tui.texts import TextsEditor
 from nac_manager.tui.worker_errors import WorkerErrorMixin
 
@@ -164,6 +166,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             elif version:
                 prompt.append(f" · v{version}", style="dim")
             return prompt
+        if entry_id in EXTERNAL:
+            return Text(f"  {EXTERNAL[entry_id]}")
         task = get_task(entry_id)
         title = self._copy(task).title
         return Text(f"  {title} (n/a)", style="dim") if self._unavailable(task) else Text(f"  {title}")
@@ -176,6 +180,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 description = search_text(task.id, task.name)
                 if all(word in description for word in words):
                     matches.append(Option(self._prompt(task.id), id=task.id))
+            matches += [Option(self._prompt(entry), id=entry) for entry, name in EXTERNAL.items()
+                        if all(word in f"{name} external patches".casefold() for word in words)]
             return matches or [Option("No matching tasks", disabled=True)]
         options = []
         for section in sections([task.id for task in TASKS]):
@@ -307,6 +313,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._nav_id = entry
         if entry.startswith("app-"):
             await self._show_overview(entry.removeprefix("app-"))
+        elif entry in EXTERNAL:
+            await self._show_external(entry)
         else:
             await self._show_task(get_task(entry))
 
@@ -337,6 +345,13 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 actions.insert(0, Button("Edit texts", id="open-texts-editor", variant="primary"))
             await form.mount(Horizontal(*actions, id="task-app-actions"))
         self._update_context()
+
+    async def _show_external(self, entry: str) -> None:
+        await self._show_overview(None)
+        self.query_one("#task-title", Static).update(escape(EXTERNAL[entry]))
+        self.query_one("#task-desc", Static).update(escape(EXTERNAL_ABOUT))
+        await self.query_one("#task-form", Vertical).mount(
+            Horizontal(Button("Open", id="open-external", variant="primary"), id="task-app-actions"))
 
     async def _show_task(self, task: Task) -> None:
         self._current = task
@@ -620,6 +635,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             return
         if button_id == "open-texts-editor":
             self.app.push_screen(TextsEditor(self.manager), lambda _: self._request_inventory(refresh=True))
+            return
+        if button_id == "open-external":
+            self.app.push_screen(ExternalPatches(self.manager))
             return
         if button_id == "btn-task-updater":
             await self._show_task(get_task("usbupdate_install"))

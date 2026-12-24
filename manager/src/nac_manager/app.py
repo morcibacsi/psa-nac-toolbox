@@ -9,7 +9,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-from nac_manager import secure_time
+from nac_manager import secure_time, unchained
 from nac_manager.actions.base import Action, ActionPlan
 from nac_manager.actions.registry import get_action, get_action_class, list_actions
 from nac_manager.config import AppConfig
@@ -54,6 +54,7 @@ import nac_manager.actions.browser  # noqa: F401
 import nac_manager.actions.cluster_test  # noqa: F401
 import nac_manager.actions.brw_config  # noqa: F401
 import nac_manager.actions.reboot  # noqa: F401
+import nac_manager.actions.unchained  # noqa: F401
 
 log = logging.getLogger(__name__)
 
@@ -357,6 +358,8 @@ class NACManager:
 
         # Check preconditions
         issues = action.check(**kwargs)
+        if not issues and (clash := unchained.blocks_our_app(self._runner, action_id, kwargs)):
+            issues = [clash]
         if issues:
             entry.status = ActionStatus.FAILED
             entry.error = f"Precondition failed: {'; '.join(issues)}"

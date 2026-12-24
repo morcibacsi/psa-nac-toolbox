@@ -1170,6 +1170,9 @@ TASKS: list[Task] = [
 # tui/task_navigation.py), or an entry here.
 NO_TASK: dict[str, str] = {
     "brw_settings_save": "takes the whole settings.ini text from the Browser tab's editor",
+    "unchained_install": "takes the features chosen in Tasks > External patches",
+    "unchained_remove": "takes the features chosen in Tasks > External patches",
+    "unchained_check": "takes the features chosen in Tasks > External patches",
     "texts_apply": "takes the list of changes from the Texts editor (Tasks > Texts > Edit texts)",
 }
 

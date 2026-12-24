@@ -16,6 +16,8 @@ APP_GROUPS = {
     "appserver": ("appserver_install", "appserver_elm327", "appserver_remove"),
     "usbupdate": ("usbupdate_install", "usbupdate_remove"),
 }
+# Pages of their own: other people's add-ons, kept apart from our apps
+EXTERNAL = {"ext-unchained": "NAC UNCHAINED"}
 TASK_APP = {task: app for app, tasks in APP_GROUPS.items() for task in tasks}
 
 
@@ -26,12 +28,13 @@ class Section:
 
 
 # Every task in nac_manager.tasks.TASKS belongs in exactly one place: an entry
-# here or a task of an APP_GROUPS app (tests/test_tasks.py checks it). A task
-# left out still shows, under OTHER, so a new one is never hidden.
+# here (besides app-... and EXTERNAL) or a task of an APP_GROUPS app
+# (tests/test_tasks.py checks it). A task left out still shows, under OTHER, so a new one is never hidden.
 SECTIONS = (
     Section("Connect", ("enable_ssh",)),
     Section("Apps & updates", (UPDATE_TASK, "setup_usb_prepare", *(f"app-{app}" for app in APP_GROUPS), "update_unlock",
                               "secure_clock", "firmware_version")),
+    Section("External patches", tuple(EXTERNAL)),
     Section("Screen & diagnostics", ("live_view", "screenshot", "ping", "diagnostics", "backup", "cluster_test")),
     Section("Files & transfers", ("read_file", "list_files", "upload_file", "download_file", "make_dir", "chmod",
                                   "remove_file")),

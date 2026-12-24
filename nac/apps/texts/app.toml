@@ -1,0 +1,8 @@
+name = "Texts"
+order = 10
+files = [
+    "start.d/48-texts.sh",
+    "etc/texts.conf",
+    "share/texts/settings",
+    "share/texts/nac-texts.service",
+]

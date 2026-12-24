@@ -12,6 +12,7 @@ APP_GROUPS = {
     "aanav": ("aanav_install", "aanav_settings", "aanav_remove"),
     "aawifi": ("aawifi_install", "aawifi_settings", "aawifi_events", "aawifi_remove"),
     "aafs": ("aafs_install", "aafs_settings", "aafs_remove"),
+    "texts": ("texts_install", "texts_settings", "texts_remove"),
     "appserver": ("appserver_install", "appserver_elm327", "appserver_remove"),
     "usbupdate": ("usbupdate_install", "usbupdate_remove"),
 }
@@ -80,6 +81,9 @@ TEXT = {
     "aafs_install": TaskText("Install Android Auto full screen", "Show Android Auto across the whole screen instead of a window.", "Install app"),
     "aafs_settings": TaskText("Configure Android Auto full screen", "Turn full screen on or off.", "Save settings"),
     "aafs_remove": TaskText("Remove Android Auto full screen", "Go back to the factory Android Auto window and remove the add-on.", "Remove app"),
+    "texts_install": TaskText("Install Texts", "Show your own words in the NAC's interface. Edit texts installs this too.", "Install app"),
+    "texts_settings": TaskText("Switch Texts on or off", "Show your own texts or the NAC's, from its next start.", "Save settings"),
+    "texts_remove": TaskText("Remove Texts", "Go back to the NAC's own texts and delete your changes.", "Remove app"),
     "appserver_install": TaskText("Install App service", "Serve the bridge web app and NAC settings directly from the NAC.", "Install service"),
     "appserver_elm327": TaskText("Configure ELM327 access", "Set up the App service connection for PyPSADiag.", "Apply settings"),
     "appserver_remove": TaskText("Remove App service", "Remove the local service. Connected Apps can load from the bridge again.", "Remove service"),

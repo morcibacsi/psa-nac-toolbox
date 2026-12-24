@@ -28,5 +28,8 @@ HIDE_COLUMNS = 1
 ENABLED = 0                  # requires a speed-limit map on the NAC
 LOG = 0
 
+[settings.texts]
+ENABLED = 0                  # your own texts: choose them in the manager (Tasks > Texts > Edit texts)
+
 [settings.updateunlock]
 ENABLED = 0                  # only for a deliberate genuine-firmware update recovery procedure

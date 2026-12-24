@@ -115,6 +115,16 @@ class HybridRunner:
             log.info("SSH upload of %s failed: %s", path, e)
             return False
 
+    def download(self, command: str, timeout: float = 300.0) -> bytes:
+        """What *command* writes to stdout, unchanged, over a separate SSH connection."""
+        with self._lock:
+            ssh = self._ssh if self._active() is not None else None
+        if ssh is None:
+            raise SshError("SSH isn't available (Tasks > Set up SSH access)")
+        down = copy.copy(ssh)
+        down.timeout = timeout
+        return down.run(command)
+
     def close(self) -> None:
         with self._lock:
             self._close_ssh()

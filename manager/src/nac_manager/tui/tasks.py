@@ -24,6 +24,7 @@ from nac_manager.models import ActionStatus, DangerLevel
 from nac_manager.tasks import TASKS, Task, coerce_values, context_defaults, get_task
 from nac_manager.tui.package_picker import FolderPicker, PackagePicker
 from nac_manager.tui.task_navigation import APP_GROUPS, TASK_APP, TEXT, UPDATE_TASK, TaskText, search_text, sections
+from nac_manager.tui.texts import TextsEditor
 from nac_manager.tui.worker_errors import WorkerErrorMixin
 
 _DANGER_STYLE = {
@@ -330,6 +331,10 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 label = {"install": "Install", "settings": "Settings", "elm327": "ELM327 settings",
                          "remove": "Remove"}[suffix]
                 actions.append(Button(label, id=f"open-task-{task_id}", disabled=bool(self._unavailable(task))))
+            if app == "texts":
+                self.query_one("#task-desc", Static).update(
+                    "Your own words in the NAC's interface, in place of any text it shows.")
+                actions.insert(0, Button("Edit texts", id="open-texts-editor", variant="primary"))
             await form.mount(Horizontal(*actions, id="task-app-actions"))
         self._update_context()
 
@@ -612,6 +617,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         button_id = event.button.id or ""
         if button_id.startswith("open-task-"):
             await self._show_task(get_task(button_id.removeprefix("open-task-")))
+            return
+        if button_id == "open-texts-editor":
+            self.app.push_screen(TextsEditor(self.manager), lambda _: self._request_inventory(refresh=True))
             return
         if button_id == "btn-task-updater":
             await self._show_task(get_task("usbupdate_install"))

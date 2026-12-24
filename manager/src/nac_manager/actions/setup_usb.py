@@ -58,6 +58,9 @@ _SETTING_PARAMS: dict[str, list[ActionParam]] = {
         _setting_param("speedlimit", "ENABLED", "Speed limits — send map limits to the cluster", False),
         _setting_param("speedlimit", "LOG", "Speed limits — write position and limits to the log", False),
     ],
+    "texts": [
+        _setting_param("texts", "ENABLED", "Texts — show your own texts (chosen in the manager later)", False),
+    ],
     "updateunlock": [
         _setting_param("updateunlock", "ENABLED", "Update unlock — arm the firmware-update helper at boot", False),
     ],

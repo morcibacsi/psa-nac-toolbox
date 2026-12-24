@@ -1,0 +1,22 @@
+# Own texts in the NAC's interface: put in place before the interface starts,
+# which reads its language files once. Copied to /etc/systemd/system by
+# /Data/mnt-wt/custom/start.d/48-texts.sh when Texts is switched on, and pulled
+# in by a link in ovip-sys-hmi-uifwkmasterprocess.service.wants.
+#
+# Never needed by the interface: when a condition isn't met, or the step fails or
+# takes too long, the NAC starts with its own texts. Must keep LF line endings.
+[Unit]
+Description=Own texts in the interface (nac-uart-manager, Texts)
+ConditionPathExists=!/run/prohibit_service_start
+ConditionPathExists=!/Data/mnt-wt/custom/disabled
+ConditionPathExists=/Data/mnt-wt/custom/texts/armed
+ConditionPathExists=/Data/mnt-wt/custom/start.d/48-texts.sh
+DefaultDependencies=no
+After=emmc-mount.service Data-mnt-wt.service
+Before=ovip-sys-hmi-uifwkmasterprocess.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=5
+ExecStart=/bin/sh /Data/mnt-wt/custom/start.d/48-texts.sh --early

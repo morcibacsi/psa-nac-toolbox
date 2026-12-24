@@ -61,6 +61,7 @@ PROFILE_APPS: dict[str, tuple[str, Any, tuple[str, ...]]] = {
     "aawifi": ("etc/aawifi.conf", aw.AawifiSettings, ()),
     "appserver": ("etc/appserver.conf", None, ("PHONE",)),
     "speedlimit": ("etc/speedlimit.conf", None, ("ENABLED", "LOG")),
+    "texts": ("etc/texts.conf", None, ("ENABLED",)),
     "topswipe": ("etc/topswipe.conf", ts.TopswipeSettings, ()),
     "updateunlock": ("etc/updateunlock.conf", None, ("ENABLED",)),
 }

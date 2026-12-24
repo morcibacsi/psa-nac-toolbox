@@ -52,6 +52,7 @@ From every firmware to be supported, with their full paths:
 | `/usr/lib/libbt-spp.so.1.0` | Wireless | changed copy mounted over it |
 | `/usr/lib/ovip/AppFwk/Domains/libAfwNavExport.so.1.0.0` | Turns (quieting TomTom), Speed limits | patched in the running `NavigationApp` |
 | `/usr/bin/SensorFramework` | Turns, media on the display, Speed limits | not patched, but its signal numbers differ per firmware |
+| `/media/datastore/ui/HMILanguages/*.qm` | Texts | changed copies, made from that NAC's own files, mounted over them |
 | `/etc/os-release` | | tells which firmware the files are from |
 
 **The two QML files are on another partition.** `/media/datastore` is a link to

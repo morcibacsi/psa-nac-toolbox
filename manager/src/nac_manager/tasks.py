@@ -26,6 +26,8 @@ from nac_manager.actions.aawifi import SETTING_PARAMS as AAWIFI_PARAMS
 from nac_manager.actions.aawifi import load_settings_values as load_aawifi_values
 from nac_manager.actions.aafs import SETTING_PARAMS as AAFS_PARAMS
 from nac_manager.actions.aafs import load_settings_values as load_aafs_values
+from nac_manager.actions.texts import SETTING_PARAMS as TEXTS_PARAMS
+from nac_manager.actions.texts import load_settings_values as load_texts_values
 from nac_manager.actions.appserver import INSTALL_PARAMS as APPSERVER_INSTALL_PARAMS
 from nac_manager.actions.appserver import REMOVE_PARAMS as APPSERVER_REMOVE_PARAMS
 from nac_manager.actions.appserver import ELM327_PARAMS, load_elm327_values
@@ -658,6 +660,46 @@ TASKS: list[Task] = [
                         params=lambda v: {"keep_settings": v.get("keep_settings", True)})],
     ),
     Task(
+        id="texts_install",
+        name="Texts: install",
+        category="Custom",
+        description=(
+            "Your own words in the NAC's interface, e.g. your own names for the scents of the air "
+            "freshener (see docs/guides/TEXTS.md). Copies the start-up script 48-texts.sh, its early "
+            "start-up step and the default settings (off) if there are none. Choose the texts with Edit "
+            "texts, which also installs this. The NAC's own language files never change: changed copies "
+            "are mounted over them as the NAC starts. When Texts is switched on, one small unit file is "
+            "written to the root filesystem."
+        ),
+        steps=[TaskStep("texts_install", "Install")],
+    ),
+    Task(
+        id="texts_settings",
+        name="Texts: settings",
+        category="Custom",
+        description=(
+            "Show your own texts, or the NAC's: writes /Data/mnt-wt/custom/etc/texts.conf. The interface "
+            "reads its texts once, as it starts, so a change shows after the NAC restarts. Your changes "
+            "are kept while Texts is off. Switching it off and on also tries again after the NAC switched "
+            "it off by itself."
+        ),
+        params=list(TEXTS_PARAMS),
+        load_values=load_texts_values,
+        steps=[TaskStep("texts_settings", "Write the settings and check the texts",
+                        params=lambda v: {"enabled": v["enabled"]})],
+    ),
+    Task(
+        id="texts_remove",
+        name="Texts: remove",
+        category="Custom",
+        description=("Back to the NAC's own texts, from its next start: deletes your changes, the early "
+                     "start-up step and the app's files."),
+        params=[ActionParam("keep_settings", "Keep the settings file", type="bool", required=False,
+                            default=True)],
+        steps=[TaskStep("texts_remove", "Delete the changes and the app",
+                        params=lambda v: {"keep_settings": v.get("keep_settings", True)})],
+    ),
+    Task(
         id="appserver_install",
         name="App service: install",
         category="Custom",
@@ -1128,6 +1170,7 @@ TASKS: list[Task] = [
 # tui/task_navigation.py), or an entry here.
 NO_TASK: dict[str, str] = {
     "brw_settings_save": "takes the whole settings.ini text from the Browser tab's editor",
+    "texts_apply": "takes the list of changes from the Texts editor (Tasks > Texts > Edit texts)",
 }
 
 

@@ -32,6 +32,7 @@ It has two parts:
 | **Android Auto turns** | Receives the next turn from Android Auto and can show it on the display in the instrument cluster, if that supports it ([notes](docs/research/ANDROID_AUTO.md)) |
 | **Swipe volume** | Drag along the top bar of the screen to change the volume |
 | **Speed limits** | Sends the speed limit from OpenStreetMap instead of the old TomTom map; you make and renew the map yourself ([guide](docs/guides/SPEED_LIMITS.md)) |
+| **Texts** | Your own words in the NAC's interface, for example for the scents of the air freshener ([guide](docs/guides/TEXTS.md)) |
 | **App service** | Serves the web app of a separate VAN/CAN bridge project, and the NAC settings page, from the NAC itself ([notes](docs/development/WEBAPP_ROADMAP.md)); the settings page can also open on a phone ([guide](docs/guides/NAC_PAGE_ON_PHONE.md)) |
 | **USB updater** | Installs, updates and removes the apps from a FAT32 USB stick ([guide](docs/guides/USB_UPDATES.md)) |
 
@@ -51,6 +52,7 @@ support them. What it draws depends on the type: one MATT we tried shows the tur
 | Android Auto turns | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡¹ | 🟡 |
 | Swipe volume | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Speed limits | 🟡² | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Texts⁴ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | App service | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | USB updater | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 
@@ -58,7 +60,8 @@ support them. What it draws depends on the type: one MATT we tried shows the tur
 
 ¹ Receiving the turns was tried; showing them on the car's displays, and the lanes, were not.<br>
 ² Not tried with real GPS yet.<br>
-³ Needs a release newer than v26.
+³ Needs a release newer than v26.<br>
+⁴ Needs a release newer than v26.
 
 🟡 means that nothing in that firmware's files speaks against it, but nobody has run the app
 there. This is least certain for Swipe volume: the touch and button drivers it uses differ

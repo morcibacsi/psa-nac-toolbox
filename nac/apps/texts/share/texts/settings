@@ -1,0 +1,15 @@
+# Texts: the settings the NAC settings page shows and may change.
+# Read by nac-appserver; format in docs/development/NAC_SETTINGS_PLAN.md
+# ("Settings described by the apps").
+# Every app's on/off switch is its first setting and off by default.
+# A change runs start.d/48-texts.sh, which only prepares the next start of the
+# NAC: the interface reads its texts once, as it starts.
+# The texts themselves are chosen in nac-uart-manager.
+# Installed by nac-uart-manager or a USB stick from
+# nac/apps/texts/share/texts/settings.
+# Must keep LF line endings.
+title=Texts
+file=etc/texts.conf
+apply=restart start.d/48-texts.sh
+# KEY      TYPE  RANGE   DEFAULT  LABEL
+ENABLED    bool  -       0        "Show your own texts (after the NAC restarts)"

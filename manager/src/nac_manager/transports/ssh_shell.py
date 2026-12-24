@@ -5,6 +5,9 @@ framed with the same markers as on the UART (see CommandRunner), so a command
 costs a few milliseconds instead of a new SSH handshake. stderr is merged into
 stdout, as it is on the console. There is no terminal, so Ctrl+C can't stop a
 command: interrupt() ends the session instead, and the next one starts fresh.
+
+With tty=True (the Console tab) the session has a terminal, and behaves as the
+serial console does: echo, prompt and Ctrl+C.
 """
 
 from __future__ import annotations
@@ -18,8 +21,11 @@ from nac_manager.transports.base import Transport
 
 
 class SshShellTransport(Transport):
-    def __init__(self, ssh: NacSsh) -> None:
+    def __init__(self, ssh: NacSsh, tty: bool = False) -> None:
         self._ssh = ssh
+        self._tty = tty
+        if tty:
+            self.max_line = 1000  # BusyBox's line editor, as on the UART
         self._proc: subprocess.Popen[bytes] | None = None
         self._buf = bytearray()
         self._cond = threading.Condition()
@@ -34,11 +40,16 @@ class SshShellTransport(Transport):
         self.close()
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self._proc = subprocess.Popen(
-            self._ssh.argv("exec sh 2>&1"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            self._argv(), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, bufsize=0, creationflags=flags)
         self._buf.clear()
         self._eof = False
         threading.Thread(target=self._reader, args=(self._proc,), daemon=True).start()
+
+    def _argv(self) -> list[str]:
+        argv = self._ssh.argv("exec sh 2>&1")
+        # -tt: a terminal although our own end is a pipe
+        return [argv[0], "-tt", *argv[1:]] if self._tty else argv
 
     def _reader(self, proc: subprocess.Popen[bytes]) -> None:
         assert proc.stdout is not None
@@ -121,6 +132,9 @@ class SshShellTransport(Transport):
             self._buf.clear()
 
     def interrupt(self) -> None:
+        if self._tty:
+            self.write(b"\x03")
+            return
         # No terminal, so no Ctrl+C: drop the session (the command is killed
         # with it when it next writes, or keeps running if it ignores that).
         self.close()

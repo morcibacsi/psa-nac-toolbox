@@ -42,7 +42,6 @@ class PathsConfig:
 
 @dataclass
 class TimeoutsConfig:
-    command_default: float = 10
     command_long: float = 30
     transfer_connect: float = 10
     transfer_idle: float = 30

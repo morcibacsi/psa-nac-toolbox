@@ -34,7 +34,6 @@ nac_ssh_dir = "/tmp/ssh"
 # host_key_path = "/tmp/ssh/hostkey"
 
 [timeouts]
-command_default = 10
 command_long = 30
 transfer_connect = 10
 transfer_idle = 30

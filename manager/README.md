@@ -7,7 +7,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
 ## Features
 
 - **TUI Dashboard** — Serial connection status, device info, secure time (the clock update certificates are checked against), kernel/BusyBox version, IP, free space, firewall summary
-- **Interactive Console** — Direct UART shell with command history
+- **Interactive Console** — A shell with live output, answers to a command's questions, Ctrl+C and command history ([details](#console-tab))
 - **Commands over SSH** — once Dropbear runs, commands go through one persistent SSH shell
   (fast); the UART is the fallback whenever SSH isn't available
 - **Shell over a WebSocket relay** — works without the serial cable, through a relay such as `ws://192.168.4.1/ws/shell`
@@ -53,7 +53,8 @@ quickly). The Dashboard shows which way commands go ("Commands via SSH ..." / "C
 - The SSH session drops: the next command reconnects, or uses the UART if that fails. A command
   that was running when the session died is not repeated on the UART (it may already have run).
 - Firewall rule changes and starting Dropbear always run on the UART console, so they can't cut
-  off their own connection. The Console tab is always the UART.
+  off their own connection.
+- The Console tab uses SSH too, in a session of its own (see [Console tab](#console-tab)).
 - Untick **UART / relay: send commands over SSH when it answers** on the Dashboard to keep every command
   on the UART or the relay. It works while connected too, and is remembered; until it is first changed,
   `use_ssh` under `[network]` decides (the command line always goes by that). Tools that need SSH (the live
@@ -61,6 +62,21 @@ quickly). The Dashboard shows which way commands go ("Commands via SSH ..." / "C
 - **Connect SSH** on the Dashboard connects without the UART at all (Dropbear must already be
   running, e.g. permanent SSH). Everything then goes over SSH, with no fallback. The address
   and port are remembered, like the COM port (`~/.nac-manager/settings.json`).
+
+## Console tab
+
+A command runs until it ends, however long that takes. Its output shows as it arrives, and while it
+runs, what you type goes to it as an answer, so installers that ask questions work. Just Enter is an
+answer too. **Ctrl+C** stops the command (with text selected it copies, as elsewhere), and **Ctrl+D**
+in an empty field ends its input, e.g. for `cat`. The current directory is kept between commands.
+
+It works by lines: full-screen programs such as `vi` or `top` need a real terminal (PuTTY, `ssh`).
+
+- **Over SSH** the Console has a session of its own, so the other tabs keep working meanwhile.
+- **Over the UART, a relay or a TCP shell** there is only one shell: commands from the other tabs wait
+  until the Console's command has ended.
+- **A relay or a TCP shell** has no terminal. Ctrl+C there ends the processes the command started;
+  if that doesn't help, a second Ctrl+C stops waiting for it.
 
 ## Shell through a WebSocket relay
 
@@ -75,9 +91,10 @@ commands go over SSH when Dropbear answers. The differences:
 
 - The relay also accepts a connection when the NAC isn't connected to it. The manager then reports that
   no shell answers, instead of "Connected".
-- The shell has no terminal, so there is no Ctrl+C: after a command that hangs, the next ones wait until
-  it ends. Reconnecting doesn't help, because the relay keeps the same shell.
-- Commands get an empty input, so `cat` or `sh` in the Console tab returns at once.
+- The shell has no terminal, so a command that hangs can't be stopped, except in the Console tab
+  ([how](#console-tab)): the next ones wait until it ends. Reconnecting doesn't help, because the relay
+  keeps the same shell.
+- Commands from the other tabs get an empty input.
 - SSH needs a route from this PC to the NAC's own address. If there is none, untick the SSH
   checkbox on the Dashboard, or the manager tries SSH again every 30 s, and a command waits for that attempt.
 - Only `ws://` works, not `wss://`. The connection is neither encrypted nor has a login of its own.

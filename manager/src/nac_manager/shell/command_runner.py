@@ -10,6 +10,7 @@ import time
 from typing import Callable
 
 from nac_manager.models import CommandResult
+from nac_manager.shell.interactive import PUMP_QUIT, CommandInput, InteractiveCommand, frame
 from nac_manager.transports.base import Transport
 
 log = logging.getLogger(__name__)
@@ -69,14 +70,20 @@ class CommandRunner:
     def _sync_bare_shell(self, timeout: float) -> bool:
         """A shell without a terminal prints nothing by itself and takes
         Ctrl+C for a part of the command, so only the probe can tell."""
-        # End a line left unfinished, and get error messages too.
-        self._transport.write(b"\nexec 2>&1\n")
+        # End a line left unfinished, release the shell from an interactive
+        # command that lost its connection, and get error messages too.
+        self._transport.write(f"\n{PUMP_QUIT}\nexec 2>&1\n".encode())
         deadline = time.monotonic() + timeout
         while (left := deadline - time.monotonic()) > 0:
             # Again every 2 s: the shell may only just be connecting
             if self._try_sync(timeout=min(2.0, left)):
                 return True
         return False
+
+    def wait_ready(self, timeout: float) -> bool:
+        """Wait for a shell that is only just starting."""
+        with self._lock:
+            return self._try_sync(timeout)
 
     def _try_sync(self, timeout: float = 3.0) -> bool:
         nonce = secrets.token_hex(6)
@@ -245,6 +252,25 @@ class CommandRunner:
                 duration=time.monotonic() - start_time,
                 timed_out=timed_out or aborted,
             )
+
+    def run_interactive(self, command: str, on_output: Callable[[str], None],
+                        user: CommandInput) -> CommandResult:
+        """Run a command the user talks to through *user*, for as long as it takes.
+
+        *on_output* gets the output as it arrives, unfinished lines (questions)
+        included; a "\r" in it goes back to the start of the line. The result
+        has no exit code when the shell ended, and is marked timed out when it
+        didn't take the command, or the user gave up waiting."""
+        with self._lock:
+            has_terminal = getattr(self._transport, "has_terminal", True)
+            nonce = secrets.token_hex(8)
+            data = self._checked(frame(command, nonce, has_terminal))
+            # What is sent to a busy bare shell can't be taken back: it would
+            # run later, and wait for a user who is gone.
+            if not has_terminal and not self._try_sync(timeout=3.0):
+                return CommandResult(command=command, exit_code=None, stdout="", duration=3.0, timed_out=True)
+            self._transport.flush_input()
+            return InteractiveCommand(self._transport, command, nonce, on_output, user).run(data)
 
     def _checked(self, framed: str) -> bytes:
         data = framed.encode()

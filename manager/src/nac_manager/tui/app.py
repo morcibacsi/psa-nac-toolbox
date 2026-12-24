@@ -270,6 +270,8 @@ class NACManagerApp(App):
     def on_tabbed_content_tab_activated(self, event: TabbedContent.TabActivated) -> None:
         if event.pane.id == "file_manager":
             self.query_one(FileManagerScreen).focus_active_panel()
+        elif event.pane.id == "console":
+            self.query_one(ConsoleScreen).focus_input()
 
     def on_unmount(self) -> None:
         self.manager.disconnect()

@@ -11,6 +11,10 @@ A command whose SSH session dies while it runs is not repeated on the UART
 the channel again. Console-only operations (prompt sync, raw keystrokes)
 always use the UART.
 
+run_interactive (the Console tab) has an SSH session of its own, with a terminal:
+a command there may run for as long as it likes without holding up the others.
+On the UART there is only the one shell, so the others wait.
+
 "The UART" here is the direct connection: the serial console, or a bare shell on
 the NAC through a WebSocket relay (WsShellTransport) or straight over TCP
 (TcpShellTransport).
@@ -27,6 +31,7 @@ from typing import Callable
 from nac_manager.models import CommandResult
 from nac_manager.nac_ssh import NacSsh, SshError
 from nac_manager.shell.command_runner import CommandRunner, detach_command
+from nac_manager.shell.interactive import CommandInput
 from nac_manager.shell.quoting import shell_quote
 from nac_manager.transports.base import Transport
 from nac_manager.transports.ssh_shell import SshShellTransport
@@ -50,10 +55,13 @@ class HybridRunner:
         uart: CommandRunner | None,
         on_change: Callable[[str, str], None] | None = None,
         transport_factory: Callable[[NacSsh], Transport] = SshShellTransport,
+        console_factory: Callable[[NacSsh], Transport] = lambda ssh: SshShellTransport(ssh, tty=True),
     ) -> None:
         self._uart = uart
         self._on_change = on_change
         self._factory = transport_factory
+        self._console_factory = console_factory
+        self._ssh_console: CommandRunner | None = None
         self._ssh: NacSsh | None = None
         self._ssh_runner: CommandRunner | None = None
         self._lock = threading.RLock()
@@ -80,6 +88,7 @@ class HybridRunner:
             if new == old:
                 return
             self._close_ssh()
+            self._close_ssh_console()
             self._ssh = NacSsh(host, port, timeout=self.CONNECT_TIMEOUT) if host else None
             self._next_probe = 0.0
             if not host:
@@ -128,6 +137,7 @@ class HybridRunner:
     def close(self) -> None:
         with self._lock:
             self._close_ssh()
+            self._close_ssh_console()
             self._ssh = None
 
     @property
@@ -163,6 +173,11 @@ class HybridRunner:
         if self._ssh_runner:
             self._ssh_runner.transport.close()
             self._ssh_runner = None
+
+    def _close_ssh_console(self) -> None:
+        if self._ssh_console:
+            self._ssh_console.transport.close()
+            self._ssh_console = None
 
     def _drop(self, reason: str) -> None:
         self._close_ssh()
@@ -268,6 +283,37 @@ class HybridRunner:
     def run_background(self, command: str, timeout: float = 5.0) -> CommandResult:
         return self._call(lambda r, ssh: r.run(detach_command(command), timeout=timeout) if ssh
                           else r.run_background(command, timeout=timeout))
+
+    def run_interactive(self, command: str, on_output: Callable[[str], None],
+                        user: CommandInput) -> CommandResult:
+        """See CommandRunner.run_interactive."""
+        runner = self._pick()
+        if runner is not self._uart:
+            runner = self._open_ssh_console()
+        return runner.run_interactive(command, on_output, user)
+
+    def _open_ssh_console(self) -> CommandRunner:
+        """The Console's SSH session: the one from the last command if it is
+        still there (it keeps the current directory), else a new one."""
+        with self._lock:
+            if self._ssh_console and self._ssh_console.transport.is_open():
+                return self._ssh_console
+            self._close_ssh_console()
+            if self._ssh is None:
+                raise ConnectionError("SSH is not set up")
+            transport = self._console_factory(self._ssh)
+            try:
+                transport.open()
+                runner = CommandRunner(transport)
+                if runner.wait_ready(self.CONNECT_TIMEOUT):
+                    self._ssh_console = runner
+                    return runner
+            except (OSError, SshError):
+                transport.close()
+                raise
+            transport.close()
+            why = getattr(transport, "error_text", lambda: "")()
+            raise SshError(f"No SSH session for the Console: {why or 'no answer'}")
 
     # Console-only: these talk to the serial console itself.
 

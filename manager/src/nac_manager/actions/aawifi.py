@@ -133,8 +133,8 @@ class InstallAawifi(Action):
                               uploader=self.uploader)
             script = remote_files.copy(self._runner, aw.START, remote_files.read(aw.START), "755",
                                        uploader=self.uploader)
-            remote_files.copy(self._runner, aw.DESCRIPTION, remote_files.read(aw.DESCRIPTION), "644",
-                              uploader=self.uploader)
+            for path in (aw.DESCRIPTION, aw.CLASH):
+                remote_files.copy(self._runner, path, remote_files.read(path), "644", uploader=self.uploader)
             have_conf = "yes" in self._runner.run(f"[ -f {shell_quote(aw.CONF)} ] && echo yes",
                                                   timeout=5.0).stdout
             if not have_conf:
@@ -257,8 +257,8 @@ class RemoveAawifi(Action):
         return []
 
     def plan(self, **kwargs: Any) -> ActionPlan:
-        files = [aw.LIB, aw.DAEMON, aw.HELPER, aw.START, aw.DESCRIPTION] + ([] if kwargs.get("keep_settings", True)
-                                                              else [aw.CONF, aw.KEY])
+        files = [aw.LIB, aw.DAEMON, aw.HELPER, aw.START, aw.DESCRIPTION, aw.CLASH]
+        files += [] if kwargs.get("keep_settings", True) else [aw.CONF, aw.KEY]
         return ActionPlan(nac_commands=[f"sh {aw.START} with WIRELESS=0 (Bluetooth patch, firewall, daemon off)",
                                         f"rm {' '.join(files)}",
                                         f"sh {aw.AANAV_START}  (the hook out of the Android Auto service)"],

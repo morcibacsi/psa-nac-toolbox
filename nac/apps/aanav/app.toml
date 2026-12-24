@@ -6,4 +6,5 @@ files = [
     "start.d/65-aanav.sh",
     "etc/aanav.conf",
     "share/aanav/settings",
+    "share/aanav/clash",
 ]

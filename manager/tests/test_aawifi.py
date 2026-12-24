@@ -104,7 +104,8 @@ def test_files():
         data = rf.read(f)
         assert data.startswith(b"#!/bin/sh\n") and b"\r" not in data, f
     assert set(uu.files_of("aawifi")) == {"bin/libnac-aawifi.so", "bin/nac-aawifi", "bin/aawifi-helper.sh",
-                                          "start.d/66-aawifi.sh", "etc/aawifi.conf", "share/aawifi/settings"}
+                                          "start.d/66-aawifi.sh", "etc/aawifi.conf", "share/aawifi/settings",
+                                          "share/aawifi/clash"}
     assert "start.d/65-aanav.sh" in uu.files_of("aanav")  # loads the wireless hook too
     rm = aw.remove_command()
     assert aw.DESCRIPTION in rm and "rmdir /Data/mnt-wt/custom/share/aawifi" in rm
@@ -563,6 +564,25 @@ def test_65_loads_the_wireless_hook(tmp_path):
     nac.wconf.write_text("WIRELESS=0\n")
     r = nac.run()
     assert not nac.dropin.exists() and nac.restarts() == 1 and r.returncode == 0
+
+
+@needs_sh
+def test_65_loads_none_of_ours_next_to_a_clash(tmp_path):
+    nac = Nac(tmp_path)
+    nac.lib.write_bytes(b"\x7fELF aanav")
+    nac.wlib.write_bytes(b"\x7fELF aawifi")
+    clash = tmp_path / "clash"
+    nac.script = nac.script.replace(f"CLASH={an.CLASH}", f"CLASH={clash.as_posix()}")
+    nac.conf.write_text("ENABLED=1\n")
+    nac.wconf.write_text("WIRELESS=1\n")
+    clash.write_text("echo clashes with 02-x\n", newline="\n")
+    r = nac.run()
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not nac.dropin.exists() and nac.restarts() == 0  # their service is left alone
+    assert nac.state.read_text().startswith("off: clashes with 02-x")
+    clash.write_text("")
+    nac.run()
+    assert nac.dropin.exists() and nac.restarts() == 1
 
 
 # --- the Tasks -------------------------------------------------------------------------

@@ -1672,6 +1672,48 @@ def test_speedlimit_settings():
             p.wait(5)
 
 
+def test_settings_clash():
+    """share/<app>/clash: the app's switch (its first setting) can't be put on while it prints something."""
+    with tempfile.TemporaryDirectory() as www:
+        custom = os.path.join(www, "custom")
+        conf, clash = os.path.join(custom, "etc", "wifi.conf"), os.path.join(custom, "share", "wifi", "clash")
+
+        def put(rel, text):
+            path = os.path.join(custom, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+
+        put("apps/wifi/VERSION", "1\n")
+        put("share/wifi/settings", "file=etc/wifi.conf\nWIRELESS bool - 0 \"On\"\nRESCUE bool - 1 \"Rescue\"\n")
+        put("share/wifi/clash", "echo 'clashes with \"02-x\", remove that first'\necho more\n")
+        put("etc/wifi.conf", "WIRELESS=0\n")
+        p, port = start(www, "-s", "", "-A", "", "-M", "-C", custom)
+        try:
+            def post(key, value):
+                return api(port, "settings.json", {"app": "wifi", "key": key, "value": value}, "POST")
+
+            def rows():
+                return {s["key"]: s["value"] for s in api(port, "settings.json")["data"]["apps"][0]["settings"]}
+
+            why = 'clashes with "02-x", remove that first'
+            check(rows() == {"WIRELESS": False, "RESCUE": True}, f"off: no word about it: {rows()}")
+            got = post("WIRELESS", True)
+            check(got == {"ok": False, "error": why}, f"switching on refused: {got}")
+            check(open(conf).read() == "WIRELESS=0\n", "nothing written")
+            check((post("RESCUE", True) or {}).get("ok") is True, "another setting can be changed")
+            put("etc/wifi.conf", "WIRELESS=1\n")   # on before the other one came
+            check(rows() == {"WIRELESS": True, "RESCUE": True, "CLASH": "Off: " + why}, f"on, but kept off: {rows()}")
+            check((post("WIRELESS", False) or {}).get("ok") is True, "switching off always works")
+            put("share/wifi/clash", "exit 0\n")
+            check((post("WIRELESS", True) or {}).get("ok") is True and "CLASH" not in rows(), "nothing in its way")
+            os.remove(clash)
+            check((post("WIRELESS", True) or {}).get("ok") is True, "no such file")
+        finally:
+            p.kill()
+            p.wait()
+
+
 def test_settings_restart():
     """apply=restart: the scripts run again, in order, detached; saves during a round queue one more."""
     with tempfile.TemporaryDirectory() as www:
@@ -2107,6 +2149,7 @@ test_dltlog()
 test_appservice_settings()
 test_speedlimit_settings()
 test_settings_restart()
+test_settings_clash()
 test_nac_page()
 test_phone_page()
 test_cluster_sender()

@@ -120,8 +120,8 @@ class InstallAafs(Action):
                                     uploader=self.uploader, binary=True)
             script = remote_files.copy(self._runner, af.START, remote_files.read(af.START), "755",
                                        uploader=self.uploader)
-            remote_files.copy(self._runner, af.DESCRIPTION, remote_files.read(af.DESCRIPTION), "644",
-                              uploader=self.uploader)
+            for path in (af.DESCRIPTION, af.CLASH):
+                remote_files.copy(self._runner, path, remote_files.read(path), "644", uploader=self.uploader)
             have_conf = "yes" in self._runner.run(f"[ -f {shell_quote(af.CONF)} ] && echo yes",
                                                   timeout=5.0).stdout
             if not have_conf:
@@ -236,7 +236,7 @@ class RemoveAafs(Action):
         return []
 
     def plan(self, **kwargs: Any) -> ActionPlan:
-        files = [af.LIB, af.START, af.DESCRIPTION] + ([] if kwargs.get("keep_settings", True) else [af.CONF])
+        files = [af.LIB, af.START, af.DESCRIPTION, af.CLASH] + ([] if kwargs.get("keep_settings", True) else [af.CONF])
         return ActionPlan(nac_commands=[f"sh {af.START} with FULLSCREEN=0 (the cfg mount, drop-in and patch "
                                         "out; AndroidAutoApp and Bluetooth restarted if it was on)",
                                         f"rm {' '.join(files)}"],

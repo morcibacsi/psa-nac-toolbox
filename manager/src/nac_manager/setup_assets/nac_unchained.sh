@@ -72,8 +72,25 @@ install_one() { # NN[=ANSWER]
     record "$n" "$TAG" "$COMMIT"
     return 0
 }
+# Why feature $1 can't go next to our apps that are on (the manager's rule, clash() in unchained.py)
+clash() {
+    d=$(folder_of "$1"); on=""
+    [ -n "$d" ] || return 0
+    if cat "${d}payload/"*.sh 2>/dev/null | grep -q oip-pi-androidauto && cat "${d}payload/"*.sh | grep -q preload/; then
+        on=$(ours aanav ENABLED; ours aawifi WIRELESS; ours aafs FULLSCREEN)
+    elif [ "$1" = 03 ]; then
+        on=$(ours aafs FULLSCREEN)
+    fi
+    for x in $on; do echo "!! $1 clashes with our ${x#*=}, which is on: switch that off first"; done
+}
 do_install() {
     FW=$1; TAG=$2; COMMIT=$3; shift 3
+    refused=0
+    for a in "$@"; do
+        why=$(clash "${a%%=*}")
+        if [ -n "$why" ]; then echo "$why"; echo "@@FAIL ${a%%=*}"; refused=1; fi
+    done
+    [ $refused = 0 ] || { echo "Nothing was installed."; return 1; }
     failed=""; good=0
     for a in "$@"; do
         echo "@@START ${a%%=*}"

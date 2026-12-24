@@ -8,4 +8,5 @@ files = [
     "start.d/66-aawifi.sh",
     "etc/aawifi.conf",
     "share/aawifi/settings",
+    "share/aawifi/clash",
 ]

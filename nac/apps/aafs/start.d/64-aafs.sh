@@ -33,6 +33,9 @@
 # this script leaves the NAC as it came. Nothing is restarted when the NAC
 # already runs the way the settings ask.
 #
+# While a clashing feature of NAC UNCHAINED is installed (CLASH says so), it
+# stays off as with FULLSCREEN=0.
+#
 # If AndroidAutoApp doesn't stay up patched, everything is undone and that
 # build of the library is remembered in FAILED: it isn't tried again (at the
 # next boot either) until the library changes or FAILED is deleted (the
@@ -49,6 +52,7 @@
 C=/Data/mnt-wt/custom/etc/aafs.conf
 L=/Data/mnt-wt/custom/bin/libnac-aafs.so
 FAILED=/Data/mnt-wt/custom/etc/aafs.failed
+CLASH=/Data/mnt-wt/custom/share/aafs/clash
 HMILIB=/usr/lib/ovip/AAuto/libAAutoHMILib.so.1.0.0
 # libAAutoHMILib's SHA-256 and the firmware it is from (aafs.c has their patches)
 HMI_SHAS="b7d3a29c64d4fb2ab88f6a12c273b569d6dbbd72233124801c684c9622a8a270:42.01.72.32
@@ -215,7 +219,10 @@ off="off: FULLSCREEN=0 in $C"
 hmi_sum=$(sha256sum "$HMILIB" 2>/dev/null | cut -d' ' -f1)
 FW=$([ -n "$hmi_sum" ] && echo "$HMI_SHAS" | sed -n "s/^$hmi_sum://p")
 if [ "$FULLSCREEN" = 1 ]; then
-    if [ ! -f "$L" ]; then
+    clash=$([ -f "$CLASH" ] && sh "$CLASH")
+    if [ -n "$clash" ]; then
+        off="off: $clash"
+    elif [ ! -f "$L" ]; then
         off="off: $L missing"
     elif [ -z "$FW" ]; then
         off="off: $HMILIB isn't from a firmware this was made for (42.01.72.32, 42.03.31.32, 42.03.33.42)"

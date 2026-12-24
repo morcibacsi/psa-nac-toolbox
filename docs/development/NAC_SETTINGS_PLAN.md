@@ -244,6 +244,14 @@ STEP_PX      int   5..1000    80       "Movement per volume step (pixels)"
     and reports that it is applying the saved change.
   - At most four scripts, each `start.d/<name>.sh`; anything else makes
     the description invalid.
+- **`share/<app>/clash`** (optional, a shell script): prints one line when
+  something else on the NAC is in the app's way, for example a feature of NAC
+  UNCHAINED (`EXTERNAL_PATCHES_PLAN.md`). nac-appserver runs it before it
+  switches the app on, that is, sets its first setting, a `bool`, to 1. A line
+  is the error the page shows, and nothing is written. While the app is on and
+  the script prints something, `settings.json` has a status row `CLASH` with
+  it. The app's start script runs the same file and keeps the app off. An older
+  nac-appserver ignores the file.
 - **Wireless Android Auto** (`share/aawifi/settings`) has the on/off
   switch `WIRELESS` and `CLIENT_OFF`, `IDLE`, `RESCUE` and `STUCK`, with
   `apply=restart start.d/65-aanav.sh start.d/66-aawifi.sh`: the same two

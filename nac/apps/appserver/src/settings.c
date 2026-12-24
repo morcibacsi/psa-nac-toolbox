@@ -15,6 +15,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "child.h"
 #include "elm327_link.h"
 #include "speedlimit.h"
 #include "settings.h"
@@ -645,6 +646,34 @@ static void put_status(struct out *o, const char *key, const char *label, const 
 static const char *elm327_problem(void);
 static void put_elm327_rows(struct out *o);
 
+/* The app's switch: the first setting of its description, if it is a bool */
+static const struct setting *app_switch(const struct desc *d)
+{
+    return d->count && d->s[0].type == T_BOOL ? &d->s[0] : NULL;
+}
+
+/* Why the app can't run now, as CUSTOM/share/<app>/clash prints it (most apps
+ * have none); 0: nothing is in its way */
+static int app_clash(const char *app, char *out, size_t size)
+{
+    char path[512];
+    int fd[2];
+    out[0] = '\0';
+    snprintf(path, sizeof path, "%s/share/%s/clash", root, app);
+    if (access(path, R_OK) != 0 || pipe2(fd, O_CLOEXEC) != 0)
+        return 0;
+    char *argv[] = { "sh", path, NULL };
+    pid_t pid = child_start("/bin/sh", argv, fd[1], 0);
+    close(fd[1]);
+    child_wait(pid, 5);     /* one line: it fits in the pipe */
+    fcntl(fd[0], F_SETFL, O_NONBLOCK);
+    ssize_t n = read(fd[0], out, size - 1);
+    close(fd[0]);
+    out[n > 0 ? n : 0] = '\0';
+    out[strcspn(out, "\r\n")] = '\0';
+    return out[0] != '\0';
+}
+
 static void put_settings(struct out *o, const char *app, const struct desc *d, const char *conf)
 {
     put(o, "[");
@@ -679,6 +708,15 @@ static void put_settings(struct out *o, const char *app, const struct desc *d, c
             }
         }
         put(o, "}");
+    }
+    const struct setting *sw = app_switch(d);
+    char now[16], clash[200];
+    if (sw && conf && conf_value(conf, sw->key, now, sizeof now) && !strcmp(now, "1") &&
+        app_clash(app, clash, sizeof clash)) {      /* switched on, but its start script keeps it off */
+        char text[256];
+        snprintf(text, sizeof text, "Off: %s", clash);
+        put(o, ",");
+        put_status(o, "CLASH", "Now", text);
     }
     if (!strcmp(app, "speedlimit")) {
         char text[512];
@@ -1199,6 +1237,12 @@ static char *post_reply(const struct request *r)
                                    : error_reply("%s: %s", s->key, bad);
         free(d);
         return e;
+    }
+
+    char clash[200];
+    if (s == app_switch(d) && !strcmp(value, "1") && app_clash(r->app.s, clash, sizeof clash)) {
+        free(d);
+        return error_reply("%s", clash);
     }
 
     pthread_mutex_lock(&write_lock);

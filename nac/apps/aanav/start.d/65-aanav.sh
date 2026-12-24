@@ -23,6 +23,9 @@
 # service is restarted once to apply it. Nothing is restarted when the
 # service already runs the way the settings ask.
 #
+# While a feature of NAC UNCHAINED loads its own libraries into the service
+# (CLASH says so), none of ours goes in: only one LD_PRELOAD counts, theirs.
+#
 # If the service doesn't stay up with the hook, the drop-in is removed, the
 # service restarted without it, and that build of the library is remembered
 # in FAILED: it isn't tried again (at the next boot either) until the settings
@@ -39,6 +42,7 @@ AWC=/Data/mnt-wt/custom/etc/aawifi.conf
 AF=/Data/mnt-wt/custom/bin/libnac-aafs.so
 AAFS_DROPIN=/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.conf
 FAILED=/Data/mnt-wt/custom/etc/aanav.failed
+CLASH=/Data/mnt-wt/custom/share/aanav/clash
 UNIT=oip-pi-androidauto.service
 D=/run/systemd/system/oip-pi-androidauto.service.d
 F=$D/50-aanav.conf
@@ -96,6 +100,10 @@ if [ "$WIRELESS" = 1 ] && [ -f "$AW" ]; then
 fi
 if [ -f "$AAFS_DROPIN" ] && [ -f "$AF" ]; then
   libs="$libs${libs:+ }$AF"
+fi
+if [ -n "$libs" ] && [ -f "$CLASH" ]; then
+  clash=$(sh "$CLASH")
+  [ -n "$clash" ] && { off="off: $clash"; libs=""; }
 fi
 if [ -n "$libs" ]; then
   sum=$(for l in $libs; do sha256sum "$l" | cut -d' ' -f1; done | tr '\n' ' ')

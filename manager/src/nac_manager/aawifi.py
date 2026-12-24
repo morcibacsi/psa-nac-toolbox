@@ -41,6 +41,7 @@ FAILED = f"{CUSTOM}/etc/aawifi.failed"
 # What the NAC settings page shows (NAC_SETTINGS_PLAN.md): all settings but SSID and PORT, applied by
 # nac-appserver running 65-aanav.sh and 66-aawifi.sh again (apply=restart)
 DESCRIPTION = f"{CUSTOM}/share/aawifi/settings"
+CLASH = f"{CUSTOM}/share/aawifi/clash"  # run by the start script and nac-appserver
 STATE = "/tmp/nac-aawifi.state"
 LOG = "/tmp/nac-aawifi.log"
 SESSION = "/tmp/nac-aawifi.session"
@@ -232,7 +233,8 @@ def remove_command(keep_settings: bool = True) -> str:
     the service), delete the files. The key is kept with the settings.
     65-aanav.sh stays: turn-by-turn shares it."""
     c, s = shell_quote(CONF), shell_quote(START)
-    files = [LIB, DAEMON, HELPER, START, FAILED, DESCRIPTION, EVENTS, EVENTS + ".1"] + ([] if keep_settings else [CONF, KEY])
+    files = [LIB, DAEMON, HELPER, START, FAILED, DESCRIPTION, CLASH, EVENTS, EVENTS + ".1"]
+    files += [] if keep_settings else [CONF, KEY]
     return (f"if [ -f {s} ]; then [ -f {c} ] && cp {c} {c}.keep; "
             f"printf 'WIRELESS=0\\nRESCUE=0\\n' > {c}; sh {s} > {shell_quote(START_LOG)} 2>&1; "
             f"[ -f {c}.keep ] && mv -f {c}.keep {c} || rm -f {c}; fi; "

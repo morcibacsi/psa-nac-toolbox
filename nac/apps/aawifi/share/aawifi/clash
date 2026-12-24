@@ -1,0 +1,19 @@
+#!/bin/sh
+# Prints why wireless Android Auto can't run now, or nothing.
+# Run by start.d/66-aawifi.sh and, before it switches the app
+# on, by the NAC settings page (nac-appserver, settings.c).
+#
+# NAC UNCHAINED (https://github.com/Omelnyk55/nac_unchained), made by others,
+# loads libraries into the same Android Auto service as we do. systemd uses only
+# one LD_PRELOAD, theirs, so ours would silently not work.
+# A feature with a file DISABLED is switched off. The manager has the same rule
+# (unchained.py). Must keep LF line endings.
+
+cd /opt/nac-unchained/features 2>/dev/null || exit 0
+for f in */preload/oip-pi-androidauto.service; do
+    d=${f%%/*}
+    [ -f "$f" ] && [ ! -e "$d/DISABLED" ] || continue
+    echo "clashes with NAC UNCHAINED $d, remove that first"
+    exit 0
+done
+exit 0

@@ -27,6 +27,7 @@ START = f"{CUSTOM}/start.d/64-aafs.sh"
 CONF = f"{CUSTOM}/etc/aafs.conf"
 FAILED = f"{CUSTOM}/etc/aafs.failed"
 DESCRIPTION = f"{CUSTOM}/share/aafs/settings"
+CLASH = f"{CUSTOM}/share/aafs/clash"  # run by the start script and nac-appserver
 DROPIN = "/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.conf"
 HOME = "/home/root"
 COLUMNS_DIR = "/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar"
@@ -152,7 +153,7 @@ def apply_command(retry_failed: bool = True) -> str:
 def remove_command(keep_settings: bool = True) -> str:
     """Switch it off (64 with FULLSCREEN=0 undoes everything) and delete the files."""
     c, s = shell_quote(CONF), shell_quote(START)
-    files = [LIB, START, FAILED, DESCRIPTION] + ([] if keep_settings else [CONF])
+    files = [LIB, START, FAILED, DESCRIPTION, CLASH] + ([] if keep_settings else [CONF])
     return (f"if [ -f {s} ]; then [ -f {c} ] && cp {c} {c}.keep; "
             f"printf 'FULLSCREEN=0\\n' > {c}; sh {s} > {shell_quote(START_LOG)} 2>&1; "
             f"[ -f {c}.keep ] && mv -f {c}.keep {c} || rm -f {c}; fi; "

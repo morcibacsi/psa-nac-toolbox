@@ -72,7 +72,7 @@ def test_files():
     data = rf.read(af.START)
     assert data.startswith(b"#!/bin/sh\n") and b"\r" not in data
     assert set(uu.files_of("aafs")) == {"bin/libnac-aafs.so", "start.d/64-aafs.sh", "etc/aafs.conf",
-                                        "share/aafs/settings"}
+                                        "share/aafs/settings", "share/aafs/clash"}
 
 
 def test_settings_description():
@@ -339,6 +339,25 @@ def test_64_off_by_default_touches_nothing(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert nac.restarts() == [] and not nac.mounted() and not nac.dropin.exists()
     assert nac.state.read_text().startswith("off: FULLSCREEN=0")
+
+
+@needs_sh
+def test_64_stays_off_next_to_a_clash(tmp_path):
+    nac = Nac(tmp_path)
+    clash = tmp_path / "clash"
+    nac.script = nac.script.replace(f"CLASH={af.CLASH}", f"CLASH={clash.as_posix()}")
+    nac.conf.write_text("FULLSCREEN=1\n")
+    assert nac.run().returncode == 0 and nac.mounted()
+    clash.write_text("echo clashes with 03-x\n", newline="\n")
+    r = nac.run()  # installed while ours was on: taken out
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert not nac.mounted() and not nac.dropin.exists()
+    assert nac.state.read_text().startswith("off: clashes with 03-x")
+    nac.run()
+    assert nac.restarts() == []
+    clash.write_text("")  # removed: back by itself
+    nac.run()
+    assert nac.mounted() and nac.state.read_text().startswith("on:")
 
 
 @needs_sh

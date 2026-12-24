@@ -312,6 +312,66 @@ def test_our_app_is_refused_next_to_a_clashing_feature(tmp_path):
     assert "03-full" in un.blocks_our_app(Runner(), "aafs_settings", {"fullscreen": True})
 
 
+@needs_sh
+def test_the_nacs_own_check_agrees_with_the_manager(tmp_path):
+    """share/<app>/clash (the start scripts and the settings page) against blocks_our_app()."""
+    from nac_manager import aafs, aanav, aawifi, remote_files
+
+    features = tmp_path / "features"
+
+    def sh(command):
+        command = command.replace("/opt/nac-unchained/features", features.as_posix())
+        return subprocess.run([SH, "-c", command], capture_output=True, text=True).stdout.strip()
+
+    class Runner:
+        def run(self, command, timeout=10.0):
+            return CommandResult(command, 0, sh(command))
+
+    scripts = {"aanav_settings": aanav.CLASH, "aawifi_settings": aawifi.CLASH, "aafs_settings": aafs.CLASH}
+    assert scripts.keys() == un.SWITCHES.keys()
+
+    def blocked():
+        result = set()
+        for action, path in scripts.items():
+            text = sh(remote_files.read(path).decode())
+            manager = un.blocks_our_app(Runner(), action, {un.SWITCHES[action][1]: True})
+            assert bool(text) == bool(manager), (action, text, manager)
+            if text:
+                assert text.startswith("clashes with NAC UNCHAINED ") and "\n" not in text
+                result.add(un.SWITCHES[action][0])
+        return result
+
+    assert blocked() == set()  # not installed at all
+    (features / "03-full").mkdir(parents=True)
+    (features / "03-full/feature-apply.sh").write_text("")
+    (features / "07-less").mkdir()
+    (features / "07-less/feature-apply.sh").write_text("")
+    assert blocked() == {"aafs"}
+    (features / "06-map/preload").mkdir(parents=True)
+    (features / "06-map/preload/oip-pi-androidauto.service").write_text("x")
+    assert blocked() == {"aafs", "aanav", "aawifi"}
+    for name in ("03-full", "06-map"):
+        (features / name / "DISABLED").write_text("")
+    assert blocked() == set()
+
+
+@needs_sh
+@pytest.mark.parametrize("ours, key, refused", [("aafs", "FULLSCREEN", ["02", "03"]), ("aanav", "ENABLED", ["02"])])
+def test_the_script_on_the_nac_refuses_a_clash_itself(nac, release, ours, key, refused):
+    """Whoever starts it (the manager checks first; a USB stick wouldn't)."""
+    un.read_status(nac, release, nac)
+    custom = nac.root / "Data/mnt-wt/custom"
+    (custom / "etc").mkdir(parents=True)
+    (custom / "bin").mkdir()
+    (custom / f"bin/libnac-{ours}.so").write_text("")
+    (custom / f"etc/{ours}.conf").write_text(f"{key}=1\n")
+    log: list[str] = []
+    result = un.run_job(nac, nac, release, ["install", "44.1", "v9", COMMIT, "02", "03", "07"], ["02", "03", "07"],
+                        log.append)
+    assert (result.code, result.done, result.failed) == ("1", [], refused)
+    assert "Nothing was installed." in log and not (nac.root / "opt/nac-unchained").exists()
+
+
 def test_the_guard_knows_our_settings():
     import nac_manager.app  # noqa: F401
     from nac_manager.actions.registry import get_action_class

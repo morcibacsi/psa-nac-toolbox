@@ -5,4 +5,5 @@ files = [
     "start.d/64-aafs.sh",
     "etc/aafs.conf",
     "share/aafs/settings",
+    "share/aafs/clash",
 ]

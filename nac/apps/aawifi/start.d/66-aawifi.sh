@@ -26,6 +26,9 @@
 # runs: it puts the NAC's own Wi-Fi client back on its network and resets the
 # Wi-Fi chip when that keeps failing (the chip can fail and stay off the
 # network until then). RESCUE=0 switches it off too.
+# While a feature of NAC UNCHAINED clashes (CLASH says so), it stays off as with
+# WIRELESS=0. Next to their own wireless Android Auto (02) the client watch stays
+# off too: it could reset the Wi-Fi chip in the middle of their session.
 #
 # Installed by nac-uart-manager from
 # nac/apps/aawifi/start.d/66-aawifi.sh. Must keep
@@ -35,6 +38,7 @@ CUSTOM=/Data/mnt-wt/custom
 C=$CUSTOM/etc/aawifi.conf
 KEY=$CUSTOM/etc/aawifi.key
 FAILED=$CUSTOM/etc/aawifi.failed
+CLASH=$CUSTOM/share/aawifi/clash
 BIN=$CUSTOM/bin
 R=/run/nac-aawifi
 STATE=/tmp/nac-aawifi.state
@@ -51,6 +55,13 @@ supervisor_pid() { cat "$R/supervisor.pid" 2>/dev/null; }
 WIRELESS=$(setting WIRELESS); WIRELESS=${WIRELESS:-0}
 RESCUE=$(setting RESCUE); RESCUE=${RESCUE:-1}
 PORT=$(setting PORT); PORT=${PORT:-5288}
+off="off: WIRELESS=0 in $C"
+clash=$([ -f "$CLASH" ] && sh "$CLASH")
+if [ -n "$clash" ]; then
+    [ "$WIRELESS" = 1 ] && off="off: $clash"
+    WIRELESS=0
+    case "$clash" in *" 02-"*) RESCUE=0 ;; esac
+fi
 mkdir -p "$R"
 chmod 700 "$R"
 
@@ -125,9 +136,9 @@ if [ "$WIRELESS" != 1 ]; then
     unpatch
     if [ "$RESCUE" != 0 ] && [ -x "$BIN/nac-aawifi" ]; then
         start_supervisor client-watch
-        state "off: WIRELESS=0 in $C; Wi-Fi client watch $(pidof nac-aawifi), log $LOG"
+        state "$off; Wi-Fi client watch $(pidof nac-aawifi), log $LOG"
     else
-        state "off: WIRELESS=0 in $C"
+        state "$off"
     fi
     exit 0
 fi

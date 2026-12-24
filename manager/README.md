@@ -213,9 +213,11 @@ page. Its licence allows noncommercial use only.
 
 The page refuses a feature that isn't made for the NAC's firmware, and one that
 clashes with our Android Auto turns, Wireless Android Auto or Full screen while
-that is switched on. The manager also refuses to switch those on while a clashing
-feature is installed. **The NAC's own settings page and USB updates don't check this
-yet**, so don't switch them on there.
+that is switched on. The manager and the NAC's settings page also refuse to switch
+those on while a clashing feature is installed. If both get there some other way, for
+example with the author's installer run by hand, ours stays off from the next boot and
+the settings page says why. The checks on the NAC need this release's Android Auto apps
+and App service (Tasks → Apps & updates → Update NAC apps).
 
 **Not tried yet:** a real installation through the manager on a supported NAC. See the
 [plan](../docs/development/EXTERNAL_PATCHES_PLAN.md).

@@ -66,7 +66,21 @@ opened; a feature that lacks something can't be chosen):
   systemd uses only one, so the other side silently stops working. Feature 03
   does the same job as our Full screen. The manager refuses the feature while
   such an app is on, and refuses to switch such an app on while the feature is
-  installed.
+  installed. The NAC checks too, whoever makes the change:
+  - `nac_unchained.sh` refuses the whole install before it changes anything.
+  - Each of the three apps has a script `share/<app>/clash`, which prints what is
+    in its way. Their start scripts run it at every boot and change, and leave
+    the app off, with the reason in its state. This also covers features
+    installed by hand. Once the feature is removed, the app comes back at the next
+    boot by itself.
+  - The NAC settings page (nac-appserver) runs it before it switches the app on,
+    refuses, and shows the reason. For an app that was on already it shows
+    "Off: clashes with ...".
+  - Next to feature 02 our Wi-Fi client watch stays off as well: it could reset
+    the Wi-Fi chip during their wireless session.
+
+  We can't stop the author's installer when somebody runs it by hand while our app
+  is on. From the next boot ours stays off.
 - **Unknown releases:** the manager names the release it was written for and
   warns about any other.
 
@@ -78,6 +92,10 @@ opened; a feature that lacks something can't be chosen):
   Checked there on 2026-12-24: v1.6 opens, the firmware isn't recognised and the
   install is refused. The made-up package installs, retries, reports, survives a
   dropped SSH connection and is removed, with everything under `/tmp`.
+- The clash checks ran there the same day on the real services, with a made-up
+  feature folder: 64, 65 and 66 took our apps out and left the service alone
+  afterwards, 65 brought ours back once the folder was gone, and a second
+  nac-appserver refused the switch.
 - The newest release was downloaded from GitHub and read by the manager.
 - **Before a release** a volunteer with a supported 44.x NAC has to: install 07
   (small, no Android Auto), reboot, remove it, reboot and check it; then the same
@@ -86,11 +104,8 @@ opened; a feature that lacks something can't be chosen):
 
 ## Later
 
-- **The NAC settings page and USB updates** can still switch our apps on next to
-  a clashing feature. `65-aanav.sh` should look for
-  `zz-nacu-preload.conf` itself, leave the service alone and say why.
-- **USB:** `nac_unchained.sh` has no part that needs a PC. A stick would need the
-  package plus the rules above, which are in Python now, moved into the script.
+- **USB:** `nac_unchained.sh` has no part that needs a PC and checks for our apps
+  itself. The other rules (one release at a time, free space) are still in Python.
 - **The features' settings** (`config` in each feature's folder).
 - **To ask the author:** a release file with a checksum; a promise to keep
   `about.txt` and the options in the table; and to keep the `LD_PRELOAD` of

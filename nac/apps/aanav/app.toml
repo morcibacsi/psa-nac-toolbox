@@ -7,4 +7,5 @@ files = [
     "etc/aanav.conf",
     "share/aanav/settings",
     "share/aanav/clash",
+    "share/aanav/nac-aanav.service",
 ]

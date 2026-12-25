@@ -1,0 +1,25 @@
+# Android Auto turns and hooks: put in place before its programs first start, so
+# nothing has to be restarted later. Copied to
+# /etc/systemd/system by /Data/mnt-wt/custom/start.d/65-aanav.sh once that ran well
+# with these files, and pulled in by a link in oip-cpi-mandatory.target.wants.
+#
+# Only Android Auto waits for it, never the interface (Before=). When a condition
+# isn't met, or the step fails or takes too long, everything starts as it came and
+# 65-aanav.sh switches it on later.
+# Must keep LF line endings.
+[Unit]
+Description=Android Auto turns and hooks before its first start (nac-uart-manager)
+ConditionPathExists=!/run/prohibit_service_start
+ConditionPathExists=!/Data/mnt-wt/custom/disabled
+ConditionPathExists=/Data/mnt-wt/custom/var/aanav.armed
+ConditionPathExists=/Data/mnt-wt/custom/start.d/65-aanav.sh
+DefaultDependencies=no
+After=Data-mnt-wt.service tmp.mount nac-aafs.service
+Before=oip-pi-androidauto.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# the script stops itself after 12 s; stopped by systemd, it would take 30 s more
+TimeoutStartSec=30
+ExecStart=/bin/sh /Data/mnt-wt/custom/start.d/65-aanav.sh --early

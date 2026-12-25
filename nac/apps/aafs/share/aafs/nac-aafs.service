@@ -1,0 +1,25 @@
+# Android Auto full screen: put in place before its programs first start, so
+# nothing has to be restarted later. Copied to
+# /etc/systemd/system by /Data/mnt-wt/custom/start.d/64-aafs.sh once that ran well
+# with these files, and pulled in by a link in oip-cpi-mandatory.target.wants.
+#
+# Only Android Auto waits for it, never the interface (Before=). When a condition
+# isn't met, or the step fails or takes too long, everything starts as it came and
+# 64-aafs.sh switches it on later.
+# Must keep LF line endings.
+[Unit]
+Description=Android Auto full screen before its first start (nac-uart-manager)
+ConditionPathExists=!/run/prohibit_service_start
+ConditionPathExists=!/Data/mnt-wt/custom/disabled
+ConditionPathExists=/Data/mnt-wt/custom/var/aafs.armed
+ConditionPathExists=/Data/mnt-wt/custom/start.d/64-aafs.sh
+DefaultDependencies=no
+After=Data-mnt-wt.service tmp.mount
+Before=ovip-sys-connsrv-androidauto.service oip-pi-androidauto.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# the script stops itself after 12 s; stopped by systemd, it would take 30 s more
+TimeoutStartSec=30
+ExecStart=/bin/sh /Data/mnt-wt/custom/start.d/64-aafs.sh --early

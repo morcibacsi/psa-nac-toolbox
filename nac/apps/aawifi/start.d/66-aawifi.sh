@@ -67,6 +67,13 @@ chmod 700 "$R"
 
 # 64-aafs.sh and 65-aanav.sh restart the same services (Bluetooth, Android Auto)
 LOCK=/run/nac-aa.lock
+# At boot 64-aafs.sh goes first when the full screen is on: its restarts end a
+# session, so they mustn't wait for ours
+if [ -f "$CUSTOM/start.d/64-aafs.sh" ] &&
+   grep -q '^[[:space:]]*FULLSCREEN[[:space:]]*=[[:space:]]*1' "$CUSTOM/etc/aafs.conf" 2>/dev/null; then
+    i=0
+    while [ $i -lt 10 ] && [ ! -e /run/nac-aafs.turn ]; do sleep 1; i=$((i + 1)); done
+fi
 if [ -d "${LOCK%/*}" ]; then   # a failed redirection would end the script
     exec 9> "$LOCK"
     flock -w 300 9 || echo "waited 300 s for $LOCK, going on"

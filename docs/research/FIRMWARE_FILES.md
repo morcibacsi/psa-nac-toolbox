@@ -296,6 +296,10 @@ The patches above are in memory or mounted over the files, and a restart without
 scripts removes them. Only these change stored files outside our own folder
 `/Data/mnt-wt/custom`:
 
+- `/etc/systemd/system/nac-aafs.service`, `nac-aanav.service`, their links in
+  `oip-cpi-mandatory.target.wants` and the drop-ins `50-nac-aafs.service.conf`,
+  `50-nac-aanav.service.conf` of the two Android Auto services: added once full screen or
+  turns ran well, set them up before Android Auto first starts (`AA_FULLSCREEN.md`)
 - `/etc/systemd/system/nac-custom.service` and its link in `lazy.target.wants`: added, starts
   our scripts.
 - `/Data/mnt-wt/ssh`: the SSH server, added.

@@ -26,10 +26,22 @@
 # While a feature of NAC UNCHAINED loads its own libraries into the service
 # (CLASH says so), none of ours goes in: only one LD_PRELOAD counts, theirs.
 #
+# A restart of the service while AndroidAutoApp is connecting leaves the app
+# "connecting" for good: it ignores every phone and dongle until it is restarted
+# (2026-12-25). So with a session starting or running, restart_unit stops the app
+# first and starts it again (and Bluetooth, stuck otherwise: AA_WIRELESS.md).
+# At boot 64-aafs.sh goes first when the full screen is on (AAFS_TURN): it runs
+# this script, so the service is restarted once, not twice.
+#
 # If the service doesn't stay up with the hook, the drop-in is removed, the
 # service restarted without it, and that build of the library is remembered
 # in FAILED: it isn't tried again (at the next boot either) until the settings
 # or the library change. Status for the manager: STATE.
+#
+# Early: nac-aanav.service runs "65-aanav.sh --early" before the service first
+# starts. It sets the same LD_PRELOAD without a restart, and only what a normal
+# run saw working (ARMED). The normal run then finds the service as asked.
+# "65-aanav.sh --unhook" deletes that step.
 #
 # Installed by nac-uart-manager from
 # nac/apps/aanav/start.d/65-aanav.sh; the
@@ -44,16 +56,116 @@ AAFS_DROPIN=/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.c
 FAILED=/Data/mnt-wt/custom/etc/aanav.failed
 CLASH=/Data/mnt-wt/custom/share/aanav/clash
 UNIT=oip-pi-androidauto.service
+APP=ovip-sys-connsrv-androidauto.service
+AAFS_START=/Data/mnt-wt/custom/start.d/64-aafs.sh
+AAFS_CONF=/Data/mnt-wt/custom/etc/aafs.conf
+AAFS_TURN=/run/nac-aafs.turn   # 64-aafs.sh has had LOCK since the boot
 D=/run/systemd/system/oip-pi-androidauto.service.d
 F=$D/50-aanav.conf
 STATE=/tmp/nac-aanav.state
 PROC=/proc
 SETTLE=20   # seconds the service must stay up with the hook
 LOCK=/run/nac-aa.lock   # shared with 64-aafs.sh and 66-aawifi.sh: they restart the same services
+RAN=/run/nac-aanav.ran   # a normal run since the boot
+
+# the early step (--early): see "before the first start"
+ARMED=/Data/mnt-wt/custom/var/aanav.armed
+TRIES=/Data/mnt-wt/custom/var/aanav.tries
+ENVF=/run/nac-aanav.env   # the environment --early gives the service
+EARLY_UNIT=/Data/mnt-wt/custom/share/aanav/nac-aanav.service
+EARLY_CONF="[Service]
+EnvironmentFile=-$ENVF"
+WANTED_BY="oip-cpi-mandatory.target"   # in every start; it doesn't wait for the step
+SVC=$UNIT
+SYSTEMD=/etc/systemd/system
+OSRELEASE=/etc/os-release
+EARLY_LOG=/run/nac-aanav.early.log
+EARLY_MAX=12   # seconds
+MAX_TRIES=3
 
 state() { echo "$*" > "$STATE"; echo "$*"; }
 
-if [ "$NAC_AA_LOCKED" != 1 ] && [ -d "${LOCK%/*}" ]; then   # a failed redirection would end the script
+# --- before the first start (--early) ---
+# Only what a normal run saw working (ARMED), and at most MAX_TRIES starts in a
+# row without a normal run seeing it work again: then the normal run does it.
+put() { mkdir -p "${1%/*}" && echo "$2" > "$1.new" && mv -f "$1.new" "$1"; }
+build_id() { sed -n 's/^BUILD_ID=//p' "$OSRELEASE" 2>/dev/null | head -n 1 | tr -d '" '; }
+
+may_start_early() {   # what this start would have
+    [ "$(cat "$ARMED" 2>/dev/null)" = "$1" ] || { echo "not seen working yet"; return 1; }
+    n=$(cat "$TRIES" 2>/dev/null)
+    case $n in ''|*[!0-9]*) n=0 ;; esac
+    if [ "$n" -ge "$MAX_TRIES" ]; then
+        rm -f "$ARMED"
+        echo "not seen working after $n starts"
+        return 1
+    fi
+    put "$TRIES" $((n + 1))   # can't count: don't try
+}
+
+# It works: the next start may do it early
+arm() {
+    [ "$(cat "$ARMED" 2>/dev/null)" = "$1" ] || put "$ARMED" "$1"
+    rm -f "$TRIES"
+    install_early "$SVC" || echo "can't write the early step to $SYSTEMD"
+}
+
+# The early step: small files on the read-only root filesystem, written once.
+# The drop-in only names ENVF; without that file the service starts as it came.
+install_early() {
+    u=$SYSTEMD/${EARLY_UNIT##*/}
+    c=$SYSTEMD/$1.d/50-${u##*/}.conf
+    same=1
+    cmp -s "$EARLY_UNIT" "$u" && [ "$(cat "$c" 2>/dev/null)" = "$EARLY_CONF" ] || same=
+    for w in $WANTED_BY; do [ -L "$SYSTEMD/$w.wants/${u##*/}" ] || same=; done
+    [ -z "$same" ] || return 0
+    [ -f "$EARLY_UNIT" ] && mount -o remount,rw / || return 1
+    cp "$EARLY_UNIT" "$u.tmp" && chmod 644 "$u.tmp" && mv -f "$u.tmp" "$u" &&
+        mkdir -p "${c%/*}" && echo "$EARLY_CONF" > "$c.tmp" && chmod 644 "$c.tmp" && mv -f "$c.tmp" "$c"
+    rc=$?
+    for w in $WANTED_BY; do
+        [ $rc = 0 ] && { mkdir -p "$SYSTEMD/$w.wants" && ln -sf "$u" "$SYSTEMD/$w.wants/${u##*/}" || rc=1; }
+    done
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return $rc
+}
+
+remove_early() {
+    rm -f "$ARMED" "$TRIES" "$ENVF"
+    u=$SYSTEMD/${EARLY_UNIT##*/}
+    c=$SYSTEMD/$1.d/50-${u##*/}.conf
+    [ -e "$u" ] || [ -e "$c" ] || return 0
+    mount -o remount,rw / || return 1
+    rm -f "$u" "$u.tmp" "$c" "$c.tmp"
+    for w in $WANTED_BY; do rm -f "$SYSTEMD/$w.wants/${u##*/}"; rmdir "$SYSTEMD/$w.wants" 2>/dev/null; done
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return 0
+}
+
+if [ "$1" = --unhook ]; then remove_early "$SVC"; exit $?; fi
+# systemd must not be the one to stop a slow early step: the NAC's systemd first makes
+# a crash dump, and Android Auto waited 30 s for that. So it has its own limit.
+if [ "$1" = --early ]; then
+    sh "$0" --early-now > /dev/null 2>&1 &
+    p=$!
+    ( sleep "$EARLY_MAX"; kill -9 $p ) > /dev/null 2>&1 &
+    k=$!
+    wait $p || echo "stopped after $EARLY_MAX s" >> "$EARLY_LOG"
+    kill $k 2>/dev/null
+    exit 0   # everything starts, whatever happened here
+fi
+EARLY=
+[ "$1" = --early-now ] && EARLY=1
+[ -n "$EARLY" ] || touch "$RAN" 2>/dev/null
+
+if [ -z "$EARLY" ] && [ "$NAC_AA_LOCKED" != 1 ] && [ -f "$AAFS_START" ] &&
+   grep -q '^[[:space:]]*FULLSCREEN[[:space:]]*=[[:space:]]*1' "$AAFS_CONF" 2>/dev/null; then
+  i=0
+  while [ $i -lt 10 ] && [ ! -e "$AAFS_TURN" ]; do sleep 1; i=$((i + 1)); done
+fi
+if [ -z "$EARLY" ] && [ "$NAC_AA_LOCKED" != 1 ] && [ -d "${LOCK%/*}" ]; then   # a failed redirection would end the script
     exec 9> "$LOCK"
     flock -w 300 9 || echo "waited 300 s for $LOCK, going on"
 fi
@@ -63,6 +175,33 @@ setting() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([01]\).*/\1/p" "
 number() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p" "$2" 2>/dev/null | tail -n 1; }
 
 pid_of_service() { pidof conn_AndroidAutoProjection.out | cut -d' ' -f1; }
+
+# A session connecting, running or ending? No answer from a running service counts as one.
+session() {
+  [ -n "$(pid_of_service)" ] || return 1
+  s=$(DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket dbus-send --system --print-reply \
+      --reply-timeout=3000 --dest=com.contiautomotive.AAPService /com/contiautomotive/AAPService \
+      com.contiautomotive.AAPService.CEDevice.getConnectionState string: 2>/dev/null |
+      sed -n 's/^ *u\{0,1\}int32 //p' | sed -n 3p)   # returnValue, connType, state
+  case "$s" in 0|4) return 1 ;; esac
+  return 0
+}
+
+restart_unit() {
+  systemctl daemon-reload
+  systemctl reset-failed "$UNIT" 2>/dev/null
+  if session; then
+    systemctl stop "$APP"   # ends the session properly
+    systemctl stop "$UNIT"
+    systemctl reset-failed "$APP" 2>/dev/null
+    systemctl restart "$APP"
+    i=0
+    while [ $i -lt 15 ] && [ -z "$(pidof AndroidAutoApp)" ]; do sleep 1; i=$((i + 1)); done
+    systemctl restart bluetooth.service
+  fi
+  systemctl restart "$UNIT"
+}
+
 # every library of $libs (separated by spaces) mapped (empty $libs: none of ours mapped)
 hooked() {
   p=$(pid_of_service)
@@ -126,9 +265,34 @@ Environment=AAWIFI_PORT=$AW_PORT" ;; esac
   fi
 fi
 
+# what was seen working: the libraries, the firmware and the settings
+stamp() { printf '%s\n%s\n' "$sum$(build_id)" "$want"; }
+
+early() {
+  [ -n "$want" ] || { echo "$off"; return; }
+  # started again later by a restart of the service, or too late: the normal run does it
+  [ ! -e "$RAN" ] && [ -z "$(pid_of_service)" ] || { echo "too late"; return; }
+  may_start_early "$(stamp)" || return
+  mkdir -p "$D" && printf '%s\n' "$want" > "$F.new" && mv -f "$F.new" "$F" &&
+    printf '%s\n' "$want" | sed -n 's/^Environment=//p' > "$ENVF" && echo "hook in place"
+}
+
+if [ -n "$EARLY" ]; then
+  early > "$EARLY_LOG" 2>&1
+  exit 0
+fi
+[ -n "$want" ] || rm -f "$ARMED" "$TRIES"
+
+# In place since --early: the service may still be starting
+if [ -e "$ENVF" ]; then
+  i=0
+  while [ $i -lt 20 ] && ! hooked; do sleep 1; i=$((i + 1)); done
+fi
+
 have=$(cat "$F" 2>/dev/null)
 if [ "$want" = "$have" ] && [ "$NAC_AA_RESTART" != 1 ]; then
   if [ -n "$want" ] && hooked; then
+    arm "$(stamp)"
     state "on: hooked into pid $(pid_of_service)"
     exit 0
   fi
@@ -139,14 +303,13 @@ if [ "$want" = "$have" ] && [ "$NAC_AA_RESTART" != 1 ]; then
 fi
 
 # Change the drop-in and restart the service to apply it
+rm -f "$ENVF"   # from here on the drop-in says it
 if [ -n "$want" ]; then
   mkdir -p "$D" && printf '%s\n' "$want" > "$F.new" && mv -f "$F.new" "$F"
 else
   rm -f "$F"
 fi
-systemctl daemon-reload
-systemctl reset-failed "$UNIT" 2>/dev/null
-systemctl restart "$UNIT"
+restart_unit
 
 if [ -z "$want" ]; then
   if hooked; then
@@ -163,15 +326,14 @@ first=$(pid_of_service)
 sleep "$SETTLE"
 if [ -n "$first" ] && [ "$(pid_of_service)" = "$first" ] && systemctl is-active "$UNIT" >/dev/null 2>&1 &&
    hooked; then
+  arm "$(stamp)"
   state "on: hooked into pid $first"
   exit 0
 fi
 
 # It didn't: take the hook out again, and don't try this build again
 echo "$sum" > "$FAILED.new" && mv -f "$FAILED.new" "$FAILED"
-rm -f "$F"
-systemctl daemon-reload
-systemctl reset-failed "$UNIT" 2>/dev/null
-systemctl restart "$UNIT"
+rm -f "$F" "$ARMED" "$TRIES"
+restart_unit
 state "off: the Android Auto service didn't stay up with the hook; removed again (see $FAILED)"
 exit 1

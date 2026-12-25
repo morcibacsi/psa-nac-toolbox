@@ -284,7 +284,11 @@ makes the service match it:
 - Its result is in `/tmp/nac-aanav.state` (`on: hooked into pid N` /
   `off: <why>`), its log in `/tmp/nac-custom/65-aanav.log`.
 
-A restart drops a connected phone, which reconnects by itself. For a USB stick
+A restart drops a connected phone, which reconnects by itself. While a session is
+starting or running the script restarts `AndroidAutoApp` and Bluetooth too: the
+app could stay "connecting" otherwise (`AA_FULLSCREEN.md`, 2026-12-25). At a
+start of the NAC no restart is needed: `nac-aanav.service` sets the same
+`LD_PRELOAD` before the service first starts ("The early start" there). For a USB stick
 it is the app `aanav` (`nac-update-aanav-N.tar.gz`). Removing it with a stick
 deletes the files but can't take the drop-in out of a running service; the
 service keeps the deleted library mapped until its next restart (at the latest

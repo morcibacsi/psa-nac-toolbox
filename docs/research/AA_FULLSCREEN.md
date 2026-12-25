@@ -288,6 +288,92 @@ it lives in `/run` and memory.
 - `64-aafs.sh`, `65-aanav.sh` and `66-aawifi.sh` restart the same services
   and `start.sh` starts them all at once: each takes `/run/nac-aa.lock`
   (`flock`, up to 300 s) first. 66 starts its daemon without the lock's fd.
+  With `FULLSCREEN=1` 65 and 66 let 64 take it first at boot
+  (`/run/nac-aafs.turn`, waited for up to 10 s).
+
+### Android Auto stuck after the boot's restarts (2026-12-25)
+
+From a car's log (42.01.72.32, a wireless dongle on USB; seconds of uptime):
+
+- 47: 65 restarted the service and held the lock for its 20 s check, so 64 waited.
+- 57-78: the user opened Android Auto and had a session.
+- 78: 64 got the lock and restarted `AndroidAutoApp`: session gone.
+- 96.4: the user opened it again (`CE_DEV_CONN_CONNECTING`); 96.7: 64's last
+  step restarted `oip-pi-androidauto.service`.
+- After that the app logged every `sltDeviceAdded`, but never `sltUSBAttached`
+  again, and a tap gave "Device not connected" without a `connect`. The dongle
+  came back on USB every 11 s, and replugging it changed nothing.
+
+Read from that log, not reproduced: the app never heard that its connection
+ended, stayed "connecting" and ignored every device. Stopping the app does end
+a session properly (states 3 and 4 at 78 s), and a new app starts clean. **Now**:
+
+- 64 runs first, so there is one round of restarts, about 30 s earlier.
+- 64 stops the app, then the service, starts the app, restarts Bluetooth, and
+  only then starts the service: nothing can connect in between.
+- 65 asks `CEDevice.getConnectionState` before it restarts the service. With a
+  session (or no answer) it restarts the app and Bluetooth too, in that order.
+
+### The early start (2026-12-26)
+
+Those restarts are now only the fallback. Once a normal run of 64 or 65 has seen
+its hook work, it writes `custom/var/aafs.armed` / `aanav.armed` (library,
+firmware, for 65 also the settings) and installs, on the root filesystem:
+
+- `nac-aafs.service` / `nac-aanav.service`, linked in
+  `oip-cpi-mandatory.target.wants`. They run the script with `--early` at about 3 s.
+- a drop-in `50-nac-aafs.service.conf` / `50-nac-aanav.service.conf` for the app /
+  the service: `EnvironmentFile=-/run/nac-aafs.env` / `-/run/nac-aanav.env`.
+  systemd reads that file at each start of the service, so no `daemon-reload` is needed.
+
+`--early` mounts the cfg, writes the `/run` drop-in and the env file, and restarts
+nothing. The normal run at 43 s then finds everything as asked. It does nothing
+unless "armed" fits the files, after 3 starts in a row that no normal run
+confirmed, or when Android Auto already runs. `--unhook` deletes the step.
+Removing an app with a USB stick leaves the unit, which does nothing without its script.
+
+Bench, 42.01.72.32, no phone, five clean starts (two of them with the final
+files): step at 3.1-7.2 s and 6.5-10.7 s, `AndroidAutoApp` first
+started at 29-31 s, the service at 34-36 s, both hooked; neither they nor Bluetooth
+restarted. The side columns' process is still restarted, at 45-55 s.
+
+Two traps:
+
+- **The interface must not wait for the step.** The CPU is so busy at 4 s that it takes
+  about 4 s. A first version was ordered before the columns' process too, and in one
+  of two starts the interface and all after it came more than 30 s late.
+- **systemd's own time limit is no safety net here.** This NAC's systemd first makes a
+  crash dump ("Aborting with crashDump") and waits 30 s for it, which held Android
+  Auto up until 45 s. So the script stops itself after 12 s (`EARLY_MAX`).
+
+Also on the bench: the step made to hang (stopped at 15 s, Android Auto started at
+30 s as it came, the normal run switched it on with restarts); a broken library
+marked as armed (the normal run undid it and wrote `aafs.failed`); the
+`disabled` file (step skipped).
+
+With a phone on the cable (OnePlus DN2103, Android Auto over USB, 2026-12-26): three
+restarts with the phone left plugged in, and it connected by itself each time, at 48,
+36 and 37 s. The first start of the service is then at 29-34 s, up to 4 s before the
+app is ready; the 1080p settings still arrive before the session
+(`CInputHandler::setVideoResolution ... SFC: 1920 x 1080`), so touches are scaled
+right. The sessions went on through the normal run at 43 s and the restart of the
+columns' process at 45-57 s. In the third one the phone left USB at 110 s and came
+back as `22d9:2048`; nothing of ours ran then.
+
+**Open: one start where the phone never answered.** Before those three, the phone was
+on USB bus 2 at 25-30 s and on bus 1 from 75 s. It was in accessory mode
+(`18d1:2d01`), and every tap opened the USB link and started the session, but no
+answer came: `Session discovery failed -> waited 16.000 s: CinemoErrorTimeout`. The
+app went back to "disconnected" each time, so this isn't the stuck "connecting"
+above. Plugging the cable in again cured it at once, with the same programs running.
+The first try fell in the gap of the DLT buffer (40-312 s), and there is no log of
+the phone, so the cause isn't known. If it comes back: `LOG=1` before the start,
+and the phone's logcat.
+
+**Not checked yet:** a wireless dongle, taps by hand after an early start, opening
+Android Auto during the fallback's restarts. Not tried either: a library that crashes
+the app at an early start (the NAC's `recovery@` would act before the normal run).
+Wireless Android Auto's Bluetooth patch (66) has no early step.
 
 Bench (2026-12-09): off cleaned up the hand-made setup; on: patched, cfg
 mounted, a second run restarted nothing; after a clean reboot it came on by

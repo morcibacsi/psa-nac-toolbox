@@ -16,6 +16,7 @@ from nac_manager import aawifi as aw
 from nac_manager import remote_files as rf
 from nac_manager import usbupdate as uu
 
+NAC_SRC = Path(__file__).resolve().parents[2] / "nac"
 SH = shutil.which("sh")
 needs_sh = pytest.mark.skipif(not SH or not shutil.which("sha256sum"), reason="no POSIX tools")
 
@@ -490,10 +491,13 @@ class Nac:
         b = tmp / "bin"
         b.mkdir()
         for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", '#!/bin/sh\ncat "$T/pid"\n'),
-                           ("sleep", "#!/bin/sh\nexit 0\n")):
+                           ("sleep", "#!/bin/sh\nexit 0\n"),
+                           ("mount", "#!/bin/sh\nexit 0\n"),
+                           ("dbus-send", "#!/bin/sh\nprintf '   int32 0\\n   int32 1\\n   int32 4\\n'\n")):
             (b / name).write_text(body, newline="\n")
             (b / name).chmod(0o755)
         (tmp / "pid").write_text("100\n")
+        (tmp / "systemd").mkdir()
         (tmp / "proc" / "100").mkdir(parents=True)
         (tmp / "proc" / "100" / "maps").write_text("")
         self.lib = tmp / "libnac-aanav.so"
@@ -511,13 +515,23 @@ class Nac:
                        .replace("FAILED=/Data/mnt-wt/custom/etc/aanav.failed", f"FAILED={p(tmp / 'failed')}")
                        .replace("D=/run/systemd/system/oip-pi-androidauto.service.d", f"D={p(tmp / 'dropin')}")
                        .replace("STATE=/tmp/nac-aanav.state", f"STATE={p(self.state)}")
+                       .replace("/Data/mnt-wt/custom/var/", f"{p(tmp / 'var')}/")
+                       .replace("ENVF=/run/nac-aanav.env", f"ENVF={p(tmp / 'env')}")
+                       .replace("RAN=/run/nac-aanav.ran", f"RAN={p(tmp / 'ran')}")
+                       .replace("EARLY_LOG=/run/nac-aanav.early.log", f"EARLY_LOG={p(tmp / 'early.log')}")
+                       .replace("EARLY_UNIT=/Data/mnt-wt/custom/share/aanav/", f"EARLY_UNIT={p(NAC_SRC / 'apps/aanav/share/aanav')}/")
+                       .replace("SYSTEMD=/etc/systemd/system", f"SYSTEMD={p(tmp / 'systemd')}")
+                       .replace("OSRELEASE=/etc/os-release", f"OSRELEASE={p(tmp / 'os-release')}")
                        .replace("PROC=/proc", f"PROC={p(tmp / 'proc')}"))
         assert self.script.count(p(tmp)) >= 8, "the script's paths changed: update the test"
         self.env = {"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)}
 
     def run(self) -> subprocess.CompletedProcess:
         (self.t / "calls").write_text("")
-        return subprocess.run([SH, "-c", self.script], capture_output=True, text=True, env=self.env)
+        # from a file: Windows mangles quotes in a long "sh -c" argument
+        f = self.t / "65-aanav.sh"
+        f.write_text(self.script, encoding="utf-8", newline="\n")
+        return subprocess.run([SH, f.as_posix()], capture_output=True, text=True, env=self.env)
 
     def restarts(self) -> int:
         return sum(1 for c in (self.t / "calls").read_text().splitlines() if c.startswith("systemctl restart"))

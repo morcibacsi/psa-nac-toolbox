@@ -15,6 +15,7 @@ from nac_manager import aanav as an
 from nac_manager import remote_files as rf
 from nac_manager import usbupdate as uu
 
+NAC_SRC = Path(__file__).resolve().parents[2] / "nac"
 SH = shutil.which("sh")
 needs_sh = pytest.mark.skipif(not SH or not shutil.which("sha256sum"), reason="no POSIX tools")
 
@@ -121,6 +122,14 @@ echo $p
 """
 
 
+# getConnectionState: returnValue, connType, state (4: no session)
+FAKE_DBUS_SEND = r"""#!/bin/sh
+[ -f "$T/hung" ] && exit 1
+echo "method return sender=:1.9 -> dest=:1.99 reply_serial=2"
+printf '   int32 0\n   int32 1\n   int32 %s\n' "$(cat "$T/session" 2>/dev/null || echo 4)"
+"""
+
+
 class Nac:
     """The boot script with its paths in a temp folder, and a fake service."""
 
@@ -128,10 +137,13 @@ class Nac:
         self.t = tmp
         b = tmp / "bin"
         b.mkdir()
-        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", FAKE_PIDOF), ("sleep", "#!/bin/sh\nexit 0\n")):
+        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", FAKE_PIDOF), ("dbus-send", FAKE_DBUS_SEND), ("mount", "#!/bin/sh\nexit 0\n"),
+                           ("sleep", '#!/bin/sh\n[ "$1" = 12 ] && exec /usr/bin/sleep 12\n'  # the early step's limit
+                                     'echo "sleep $*" >> "$T/calls"\n')):
             (b / name).write_text(body, newline="\n")
             (b / name).chmod(0o755)
         (tmp / "pid").write_text("100\n")
+        (tmp / "systemd").mkdir()
         (tmp / "proc" / "100").mkdir(parents=True)
         (tmp / "proc" / "100" / "maps").write_text("")
         self.lib = tmp / "libnac-aanav.so"
@@ -146,16 +158,29 @@ class Nac:
                        .replace("FAILED=/Data/mnt-wt/custom/etc/aanav.failed", f"FAILED={p(self.failed)}")
                        .replace("D=/run/systemd/system/oip-pi-androidauto.service.d", f"D={p(tmp / 'dropin')}")
                        .replace("STATE=/tmp/nac-aanav.state", f"STATE={p(self.state)}")
+                       .replace("/Data/mnt-wt/custom/var/", f"{p(tmp / 'var')}/")
+                       .replace("ENVF=/run/nac-aanav.env", f"ENVF={p(tmp / 'env')}")
+                       .replace("RAN=/run/nac-aanav.ran", f"RAN={p(tmp / 'ran')}")
+                       .replace("EARLY_LOG=/run/nac-aanav.early.log", f"EARLY_LOG={p(tmp / 'early.log')}")
+                       .replace("EARLY_UNIT=/Data/mnt-wt/custom/share/aanav/", f"EARLY_UNIT={p(NAC_SRC / 'apps/aanav/share/aanav')}/")
+                       .replace("SYSTEMD=/etc/systemd/system", f"SYSTEMD={p(tmp / 'systemd')}")
+                       .replace("OSRELEASE=/etc/os-release", f"OSRELEASE={p(tmp / 'os-release')}")
                        .replace("PROC=/proc", f"PROC={p(tmp / 'proc')}")
+                       .replace("AAFS_START=/Data/mnt-wt/custom/start.d/64-aafs.sh", f"AAFS_START={p(tmp / '64')}")
+                       .replace("AAFS_CONF=/Data/mnt-wt/custom/etc/aafs.conf", f"AAFS_CONF={p(tmp / 'aafs.conf')}")
+                       .replace("AAFS_TURN=/run/nac-aafs.turn", f"AAFS_TURN={p(tmp / 'turn')}")
                        .replace("AF=/Data/mnt-wt/custom/bin/libnac-aafs.so", f"AF={p(tmp / 'libnac-aafs.so')}")
                        .replace("AAFS_DROPIN=/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.conf",
                                 f"AAFS_DROPIN={p(tmp / 'aafs-dropin.conf')}"))
         assert self.script.count(p(tmp)) >= 6, "the script's paths changed: update the test"
         self.env = {"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)}
 
-    def run(self, **env: str) -> subprocess.CompletedProcess:
+    def run(self, *args: str, **env: str) -> subprocess.CompletedProcess:
         (self.t / "calls").write_text("")
-        return subprocess.run([SH, "-c", self.script], capture_output=True, text=True, env={**self.env, **env})
+        # from a file: Windows mangles quotes in a long "sh -c" argument
+        f = self.t / "65-aanav.sh"
+        f.write_text(self.script, encoding="utf-8", newline="\n")
+        return subprocess.run([SH, f.as_posix(), *args], capture_output=True, text=True, env={**self.env, **env})
 
     def calls(self) -> list[str]:
         return (self.t / "calls").read_text().splitlines()
@@ -234,6 +259,85 @@ def test_boot_script(tmp_path):
     nac.lib.unlink()
     nac.run()
     assert not nac.dropin.exists() and nac.state.read_text().startswith("off:") and "missing" in nac.state.read_text()
+
+
+@needs_sh
+@pytest.mark.parametrize("state", ["1", "2", "3", "hung"])
+def test_restart_during_a_session_restarts_the_app_too(tmp_path, state):
+    """The app would stay "connecting" for good if only the service went away."""
+    nac = Nac(tmp_path)
+    nac.lib.write_bytes(b"\x7fELF build 1")
+    nac.conf.write_text("ENABLED=1\n")
+    (tmp_path / ("hung" if state == "hung" else "session")).write_text(state)
+    nac.run()
+    app, unit = "ovip-sys-connsrv-androidauto.service", "oip-pi-androidauto.service"
+    calls = [c for c in nac.calls() if c.startswith(("systemctl stop", "systemctl restart"))]
+    assert calls == [f"systemctl stop {app}", f"systemctl stop {unit}", f"systemctl restart {app}",
+                     "systemctl restart bluetooth.service", f"systemctl restart {unit}"]
+    assert nac.state.read_text().startswith("on: hooked")
+
+
+@needs_sh
+def test_early_needs_no_restart(tmp_path):
+    nac = Nac(tmp_path)
+    nac.lib.write_bytes(b"\x7fELF build 1")
+    nac.conf.write_text("ENABLED=1\nTURN_IMAGE=1\n")
+    env, armed, tries = tmp_path / "env", tmp_path / "var" / "aanav.armed", tmp_path / "var" / "aanav.tries"
+
+    def reboot():
+        for f in (nac.dropin, env, tmp_path / "ran", nac.state):
+            f.unlink(missing_ok=True)
+        (tmp_path / "pid").write_text("\n")
+
+    def first_start():
+        (tmp_path / "pid").write_text("500\n")
+        (tmp_path / "proc" / "500").mkdir(exist_ok=True)
+        (tmp_path / "proc" / "500" / "maps").write_text(env.read_text() if env.exists() else "")
+
+    reboot()
+    nac.run("--early")
+    assert not env.exists() and not nac.dropin.exists()  # not seen working yet
+    first_start()
+    nac.run()
+    assert nac.restarts() == 1 and armed.exists()
+
+    reboot()
+    nac.run("--early")
+    assert nac.calls() == [] and tries.read_text() == "1\n"
+    assert env.read_text() == f"LD_PRELOAD={nac.lib.as_posix()}\nNAC_AANAV_IMAGE=1\n"
+    first_start()
+    nac.run()
+    assert nac.restarts() == 0 and nac.state.read_text().startswith("on: hooked") and not tries.exists()
+
+    nac.conf.write_text("ENABLED=1\nTURN_IMAGE=0\n")  # another setting: with a restart, then early again
+    nac.run()
+    assert nac.restarts() == 1 and not env.exists() and "NAC_AANAV_IMAGE" not in armed.read_text()
+
+    nac.conf.write_text("ENABLED=0\n")
+    nac.run()
+    assert nac.restarts() == 1 and not armed.exists()
+    assert nac.run("--unhook").returncode == 0 and not (tmp_path / "systemd" / "nac-aanav.service").exists()
+
+
+@needs_sh
+def test_full_screen_goes_first_at_boot(tmp_path):
+    nac = Nac(tmp_path)
+    nac.conf.write_text("ENABLED=0\n")
+    waits = lambda: sum(c == "sleep 1" for c in nac.calls())  # noqa: E731
+    nac.run()
+    assert waits() == 0  # no full screen installed
+    (tmp_path / "64").write_text("")
+    (tmp_path / "aafs.conf").write_text("FULLSCREEN=0\n")
+    nac.run()
+    assert waits() == 0
+    (tmp_path / "aafs.conf").write_text("FULLSCREEN=1   # on\n")
+    nac.run()
+    assert waits() == 10  # given up: 64-aafs.sh never came
+    nac.run(NAC_AA_LOCKED="1")
+    assert waits() == 0  # run by 64-aafs.sh
+    (tmp_path / "turn").write_text("")
+    nac.run()
+    assert waits() == 0
 
 
 @needs_sh

@@ -6,4 +6,5 @@ files = [
     "etc/aafs.conf",
     "share/aafs/settings",
     "share/aafs/clash",
+    "share/aafs/nac-aafs.service",
 ]

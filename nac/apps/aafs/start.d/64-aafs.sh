@@ -43,7 +43,23 @@
 # stay up with the copies, only they are undone. Status for the manager: STATE.
 #
 # 64-aafs.sh, 65-aanav.sh and 66-aawifi.sh restart the same services, and
-# start.sh starts them all at once: each takes LOCK first.
+# start.sh starts them all at once: each takes LOCK first, and at boot this one
+# gets it first (TURN; the other two wait for it while FULLSCREEN=1). Otherwise
+# 65-aanav.sh's 20 s check came first, and our restarts ended a session the user
+# had started meanwhile.
+#
+# The restarts never leave AndroidAutoApp waiting for a connection that is gone:
+# if the service goes away while the app is connecting, the app stays "connecting"
+# and ignores every phone and dongle until it is restarted (2026-12-25). So the
+# app is stopped first (that ends a session properly), then the service, and the
+# new app starts with nothing to connect to until the service is back.
+#
+# Early: nac-aafs.service runs "64-aafs.sh --early" seconds after power-on, before
+# the app first starts. It puts the cfg and the library in place without restarting
+# anything, and only what a normal run saw working (ARMED). The normal run then
+# finds them as asked. "64-aafs.sh --unhook" deletes that step.
+# Not the side columns: their process starts with the interface, when the CPU is so
+# busy that the step takes 4 s, and the interface must never wait for it.
 #
 # Installed by nac-uart-manager from
 # nac/apps/aafs/start.d/64-aafs.sh; the
@@ -75,9 +91,25 @@ LOG=/tmp/nac-aafs.log
 CROP_LOG=/tmp/nac-aafs-crop.log   # the library's report from the Android Auto service
 AANAV=/Data/mnt-wt/custom/start.d/65-aanav.sh
 LOCK=/run/nac-aa.lock
+TURN=/run/nac-aafs.turn   # this script has had LOCK since the boot
 PROC=/proc
 SETTLE=20   # seconds AndroidAutoApp must stay up patched
 COLUMNS_SETTLE=10
+
+# the early step (--early): see "before the first start"
+ARMED=/Data/mnt-wt/custom/var/aafs.armed
+TRIES=/Data/mnt-wt/custom/var/aafs.tries
+ENVF=/run/nac-aafs.env   # the environment --early gives the service
+EARLY_UNIT=/Data/mnt-wt/custom/share/aafs/nac-aafs.service
+EARLY_CONF="[Service]
+EnvironmentFile=-$ENVF"
+WANTED_BY="oip-cpi-mandatory.target"   # in every start; it doesn't wait for the step
+SVC=$APP
+SYSTEMD=/etc/systemd/system
+OSRELEASE=/etc/os-release
+EARLY_LOG=/run/nac-aafs.early.log
+EARLY_MAX=12   # seconds
+MAX_TRIES=3
 
 CFG="readFromFile=true
 screenWidth=1920
@@ -111,15 +143,93 @@ QM=$(readlink -f "$QD" 2>/dev/null); QM=${QM:-$QD}   # /proc/mounts has the real
 column_mounted() { grep -qF -e " $QM/$1 " -e " $QM/$1\040(deleted) " "$PROC/mounts"; }
 columns_pid() { pidof HMIInternalApplication | cut -d' ' -f1; }
 
-if [ -d "${LOCK%/*}" ]; then   # a failed redirection would end the script
+# --- before the first start (--early) ---
+# Only what a normal run saw working (ARMED), and at most MAX_TRIES starts in a
+# row without a normal run seeing it work again: then the normal run does it.
+put() { mkdir -p "${1%/*}" && echo "$2" > "$1.new" && mv -f "$1.new" "$1"; }
+build_id() { sed -n 's/^BUILD_ID=//p' "$OSRELEASE" 2>/dev/null | head -n 1 | tr -d '" '; }
+
+may_start_early() {   # what this start would have
+    [ "$(cat "$ARMED" 2>/dev/null)" = "$1" ] || { echo "not seen working yet"; return 1; }
+    n=$(cat "$TRIES" 2>/dev/null)
+    case $n in ''|*[!0-9]*) n=0 ;; esac
+    if [ "$n" -ge "$MAX_TRIES" ]; then
+        rm -f "$ARMED"
+        echo "not seen working after $n starts"
+        return 1
+    fi
+    put "$TRIES" $((n + 1))   # can't count: don't try
+}
+
+# It works: the next start may do it early
+arm() {
+    [ "$(cat "$ARMED" 2>/dev/null)" = "$1" ] || put "$ARMED" "$1"
+    rm -f "$TRIES"
+    install_early "$SVC" || echo "can't write the early step to $SYSTEMD"
+}
+
+# The early step: small files on the read-only root filesystem, written once.
+# The drop-in only names ENVF; without that file the service starts as it came.
+install_early() {
+    u=$SYSTEMD/${EARLY_UNIT##*/}
+    c=$SYSTEMD/$1.d/50-${u##*/}.conf
+    same=1
+    cmp -s "$EARLY_UNIT" "$u" && [ "$(cat "$c" 2>/dev/null)" = "$EARLY_CONF" ] || same=
+    for w in $WANTED_BY; do [ -L "$SYSTEMD/$w.wants/${u##*/}" ] || same=; done
+    [ -z "$same" ] || return 0
+    [ -f "$EARLY_UNIT" ] && mount -o remount,rw / || return 1
+    cp "$EARLY_UNIT" "$u.tmp" && chmod 644 "$u.tmp" && mv -f "$u.tmp" "$u" &&
+        mkdir -p "${c%/*}" && echo "$EARLY_CONF" > "$c.tmp" && chmod 644 "$c.tmp" && mv -f "$c.tmp" "$c"
+    rc=$?
+    for w in $WANTED_BY; do
+        [ $rc = 0 ] && { mkdir -p "$SYSTEMD/$w.wants" && ln -sf "$u" "$SYSTEMD/$w.wants/${u##*/}" || rc=1; }
+    done
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return $rc
+}
+
+remove_early() {
+    rm -f "$ARMED" "$TRIES" "$ENVF"
+    u=$SYSTEMD/${EARLY_UNIT##*/}
+    c=$SYSTEMD/$1.d/50-${u##*/}.conf
+    [ -e "$u" ] || [ -e "$c" ] || return 0
+    mount -o remount,rw / || return 1
+    rm -f "$u" "$u.tmp" "$c" "$c.tmp"
+    for w in $WANTED_BY; do rm -f "$SYSTEMD/$w.wants/${u##*/}"; rmdir "$SYSTEMD/$w.wants" 2>/dev/null; done
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return 0
+}
+
+if [ "$1" = --unhook ]; then remove_early "$SVC"; exit $?; fi
+# systemd must not be the one to stop a slow early step: the NAC's systemd first makes
+# a crash dump, and Android Auto waited 30 s for that. So it has its own limit.
+if [ "$1" = --early ]; then
+    sh "$0" --early-now > /dev/null 2>&1 &
+    p=$!
+    ( sleep "$EARLY_MAX"; kill -9 $p ) > /dev/null 2>&1 &
+    k=$!
+    wait $p || echo "stopped after $EARLY_MAX s" >> "$EARLY_LOG"
+    kill $k 2>/dev/null
+    exit 0   # everything starts, whatever happened here
+fi
+EARLY=
+[ "$1" = --early-now ] && EARLY=1
+
+if [ -z "$EARLY" ] && [ -d "${LOCK%/*}" ]; then   # a failed redirection would end the script
     exec 9> "$LOCK"
     flock -w 300 9 || echo "waited 300 s for $LOCK, going on"
 fi
+[ -n "$EARLY" ] || touch "$TURN" 2>/dev/null
 
 restart_all() {
+    rm -f "$ENVF"   # from here on the drop-in F says it
     systemctl daemon-reload
     rm -f "$LOG"   # the app (not root) writes it
     systemctl reset-failed "$APP" 2>/dev/null
+    systemctl stop "$APP"       # ends a running session properly
+    systemctl stop "$SERVICE"   # no new one until the end of this
     systemctl restart "$APP"
     i=0
     while [ $i -lt 15 ] && [ -z "$(app_pid)" ]; do sleep 1; i=$((i + 1)); done
@@ -236,8 +346,41 @@ if [ "$FULLSCREEN" = 1 ]; then
     fi
 fi
 
+# The cfg over /home/root and the drop-in; nothing is restarted here
+prepare() {
+    if ! mounted; then
+        rm -rf "$R/home"
+        mkdir -p "$R/home" && cp -a "$H/." "$R/home/"
+    fi
+    printf '%s\n' "$CFG" > "$R/home/cfg"
+    if ! mounted && ! mount --bind "$R/home" "$H"; then
+        rm -rf "$R/home"
+        return 1
+    fi
+    mkdir -p "$D" && printf '%s\n' "$DROPIN" > "$F.new" && mv -f "$F.new" "$F"
+}
+
+early() {
+    [ -n "$on" ] || { echo "$off"; return; }
+    # started again later by a restart of the app, or too late: the normal run does it
+    [ ! -e "$TURN" ] && [ -z "$(app_pid)" ] || { echo "too late"; return; }
+    may_start_early "$(stamp)" || return
+    prepare || { echo "mounting the cfg failed"; return; }
+    echo "LD_PRELOAD=$L" > "$ENVF"
+    echo "full screen in place"
+}
+
+# what was seen working: the library and the firmware
+stamp() { echo "$sum $hmi_sum $(build_id)"; }
+
+if [ -n "$EARLY" ]; then
+    early > "$EARLY_LOG" 2>&1
+    exit 0
+fi
+
 # Done: the columns follow (away only with the full screen on and HIDE_COLUMNS=1)
 finish() {   # rc, what the full screen is like
+    if [ "$1" = 0 ] && [ -n "$on" ]; then arm "$(stamp)"; else rm -f "$ARMED" "$TRIES"; fi
     if [ "$1" = 0 ] && [ -n "$on" ] && [ "$HIDE_COLUMNS" = 1 ]; then
         cols=$(columns_on)
     else
@@ -261,23 +404,21 @@ if [ -z "$on" ]; then
     finish 0 "$off"
 fi
 
+# In place since --early: the app and the service may still be starting
+if [ -e "$ENVF" ]; then
+    i=0
+    while [ $i -lt 20 ] && ! { patched && crop_loaded; }; do sleep 1; i=$((i + 1)); done
+fi
 if [ "$(cat "$F" 2>/dev/null)" = "$DROPIN" ] && mounted && [ "$(cat "$R/home/cfg" 2>/dev/null)" = "$CFG" ] &&
    patched && crop_loaded; then
     finish 0 "on: AndroidAutoApp pid $(app_pid) patched (firmware $FW), 1080p cfg mounted, $(crop_state)"
 fi
 
 # --- switch it on ---
-if ! mounted; then
-    rm -rf "$R/home"
-    mkdir -p "$R/home" && cp -a "$H/." "$R/home/"
-fi
-printf '%s\n' "$CFG" > "$R/home/cfg"
-if ! mounted && ! mount --bind "$R/home" "$H"; then
-    rm -rf "$R/home"
+if ! prepare; then
     on=""
     finish 1 "error: mounting the cfg over $H failed"
 fi
-mkdir -p "$D" && printf '%s\n' "$DROPIN" > "$F.new" && mv -f "$F.new" "$F"
 restart_all
 
 # AndroidAutoApp must stay up patched, with the same pid

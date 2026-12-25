@@ -28,6 +28,7 @@ START = "/Data/mnt-wt/custom/start.d/65-aanav.sh"
 CONF = "/Data/mnt-wt/custom/etc/aanav.conf"
 DESCRIPTION = "/Data/mnt-wt/custom/share/aanav/settings"
 CLASH = "/Data/mnt-wt/custom/share/aanav/clash"  # run by the start script and nac-appserver
+EARLY_UNIT = "/Data/mnt-wt/custom/share/aanav/nac-aanav.service"  # the step before the first start
 FAILED = "/Data/mnt-wt/custom/etc/aanav.failed"
 DROPIN = "/run/systemd/system/oip-pi-androidauto.service.d/50-aanav.conf"
 STATE = "/tmp/nac-aanav.state"
@@ -255,7 +256,7 @@ def remove_command(keep_settings: bool = True) -> str:
             "p=$(pidof conn_AndroidAutoProjection.out | cut -d' ' -f1); "
             '[ -n "$p" ] && grep -q libnac-aanav /proc/$p/maps 2>/dev/null && echo AN_RESTARTED; '
             f"sh {shell_quote(START)} > {shell_quote(LOG)} 2>&1; "
-            f"else rm -f {shell_quote(DROPIN)}; systemctl daemon-reload; "
+            f"else sh {shell_quote(START)} --unhook; rm -f {shell_quote(DROPIN)} {shell_quote(EARLY_UNIT)}; systemctl daemon-reload; "
             "p=$(pidof conn_AndroidAutoProjection.out | cut -d' ' -f1); "
             '[ -n "$p" ] && grep -q libnac-aanav /proc/$p/maps 2>/dev/null && '
             f"systemctl restart {UNIT} && echo AN_RESTARTED; "

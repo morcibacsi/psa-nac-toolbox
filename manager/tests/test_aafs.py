@@ -72,7 +72,7 @@ def test_files():
     data = rf.read(af.START)
     assert data.startswith(b"#!/bin/sh\n") and b"\r" not in data
     assert set(uu.files_of("aafs")) == {"bin/libnac-aafs.so", "start.d/64-aafs.sh", "etc/aafs.conf",
-                                        "share/aafs/settings", "share/aafs/clash"}
+                                        "share/aafs/settings", "share/aafs/clash", "share/aafs/nac-aafs.service"}
 
 
 def test_settings_description():
@@ -238,6 +238,11 @@ esac
 case "$1" in is-active) exit 0 ;; esac
 exit 0
 """
+# only the early step's own time limit is really waited for
+FAKE_SLEEP = """#!/bin/sh
+[ "$1" = 12 ] && exec /usr/bin/sleep "${EARLY_LIMIT:-12}"
+exit 0
+"""
 FAKE_MOUNT = r"""#!/bin/sh
 echo "mount $*" >> "$T/calls"
 echo "tmpfs $3 tmpfs rw 0 0" >> "$T/proc/mounts"
@@ -254,11 +259,12 @@ class Nac:
         b = tmp / "bin"
         b.mkdir()
         for name, body in (("systemctl", FAKE_SYSTEMCTL), ("mount", FAKE_MOUNT), ("umount", FAKE_UMOUNT),
-                           ("pidof", '#!/bin/sh\ncat "$T/pid"\n'), ("sleep", "#!/bin/sh\nexit 0\n"),
+                           ("pidof", '#!/bin/sh\ncat "$T/pid"\n'), ("sleep", FAKE_SLEEP),
                            ("flock", "#!/bin/sh\nexit 0\n")):
             (b / name).write_text(body, newline="\n")
             (b / name).chmod(0o755)
         (tmp / "pid").write_text("100\n")
+        (tmp / "systemd").mkdir()
         (tmp / "proc" / "100").mkdir(parents=True)
         (tmp / "proc" / "100" / "maps").write_text("")
         (tmp / "proc" / "mounts").write_text("ubi0_51 / ubifs ro 0 0\n")
@@ -298,6 +304,14 @@ class Nac:
                          ("STATE=/tmp/nac-aafs.state", f"STATE={p(self.state)}"),
                          ("LOG=/tmp/nac-aafs.log", f"LOG={p(tmp / 'log')}"),
                          ("LOCK=/run/nac-aa.lock", f"LOCK={p(tmp / 'lock')}"),
+                         ("/Data/mnt-wt/custom/var/aafs.armed", p(tmp / "var" / "armed")),
+                         ("/Data/mnt-wt/custom/var/aafs.tries", p(tmp / "var" / "tries")),
+                         ("ENVF=/run/nac-aafs.env", f"ENVF={p(tmp / 'env')}"),
+                         ("EARLY_LOG=/run/nac-aafs.early.log", f"EARLY_LOG={p(tmp / 'early.log')}"),
+                         ("EARLY_UNIT=/Data/mnt-wt/custom/share/aafs/", f"EARLY_UNIT={p(NAC_SRC / 'apps/aafs/share/aafs')}/"),
+                         ("SYSTEMD=/etc/systemd/system", f"SYSTEMD={p(tmp / 'systemd')}"),
+                         ("OSRELEASE=/etc/os-release", f"OSRELEASE={p(tmp / 'os-release')}"),
+                         ("TURN=/run/nac-aafs.turn", f"TURN={p(tmp / 'turn')}"),
                          ("PROC=/proc", f"PROC={p(tmp / 'proc')}"),
                          ("QD=/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/"
                           "HMIInternalApplication/qml/StatusBar", f"QD={p(self.qml)}")):
@@ -306,12 +320,30 @@ class Nac:
         self.script = script
         self.env = {"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)}
 
-    def run(self) -> subprocess.CompletedProcess:
+    def run(self, *args: str) -> subprocess.CompletedProcess:
         (self.t / "calls").write_text("")
         # from a file: Windows mangles quotes in a long "sh -c" argument
         f = self.t / "64-aafs.sh"
         f.write_text(self.script, newline="\n")
-        return subprocess.run([SH, f.as_posix()], capture_output=True, text=True, env=self.env)
+        return subprocess.run([SH, f.as_posix(), *args], capture_output=True, text=True, env=self.env)
+
+    def reboot(self) -> None:
+        """Power off and on: /run, /tmp and the mounts are gone, and nothing has started yet."""
+        for name in ("run", "dropin"):
+            shutil.rmtree(self.t / name, ignore_errors=True)
+        for name in ("turn", "env", "state", "log", "early.log"):
+            (self.t / name).unlink(missing_ok=True)
+        (self.t / "proc" / "mounts").write_text("ubi0_51 / ubifs ro 0 0\n")
+        (self.t / "pid").write_text("\n")
+
+    def first_start(self) -> None:
+        """The app starts, with what systemd reads from the early step's file."""
+        (self.t / "pid").write_text("500\n")
+        d = self.t / "proc" / "500"
+        d.mkdir(exist_ok=True)
+        early = (self.t / "env").exists()
+        (d / "maps").write_text("2ef00000 r-xp /x/libnac-aafs.so\n" if early else "")
+        (self.t / "log").write_text("pid=500 patched 0x2ef49ab4 fallbacks=patched\n" if early else "")
 
     def calls(self) -> list[str]:
         return (self.t / "calls").read_text().splitlines()
@@ -390,6 +422,134 @@ def test_64_on_then_off(tmp_path, firmware):
     assert not (tmp_path / "run" / "home").exists() and nac.state.read_text().startswith("off:")
     nac.run()
     assert nac.restarts() == []
+
+
+@needs_sh
+def test_64_restarts_cannot_leave_the_app_connecting(tmp_path):
+    """The app is stopped before the service, and the service stays down until the new app and
+    Bluetooth are up (2026-12-25: a restart while connecting left the app stuck)."""
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.run()
+    app, bt, service = ALL_THREE
+    calls = [c for c in nac.calls() if c.split()[1] in ("stop", "restart")]
+    assert calls == [f"systemctl stop {app}", f"systemctl stop {service}", f"systemctl restart {app}",
+                     f"systemctl restart {bt}", f"systemctl restart {service}"]
+    assert (tmp_path / "turn").exists()  # 65 and 66 may take the lock now
+
+
+@needs_sh
+def test_64_early_needs_no_restart(tmp_path):
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=1\n")
+    armed, tries = tmp_path / "var" / "armed", tmp_path / "var" / "tries"
+
+    nac.reboot()
+    nac.run("--early")  # nothing was seen working yet
+    assert nac.calls() == [] and not nac.mounted() and not nac.dropin.exists() and not (tmp_path / "env").exists()
+
+    nac.first_start()
+    nac.run()  # the normal run switches it on, sees it work, and installs the step
+    assert nac.restarts() == ALL_THREE + [COLUMNS] and armed.exists()
+    unit = tmp_path / "systemd" / "nac-aafs.service"
+    assert unit.read_bytes() == rf.read("/Data/mnt-wt/custom/share/aafs/nac-aafs.service")
+    conf = tmp_path / "systemd" / f"{ALL_THREE[0]}.d" / "50-nac-aafs.service.conf"
+    assert conf.read_text() == f"[Service]\nEnvironmentFile=-{(tmp_path / 'env').as_posix()}\n"
+
+    nac.reboot()
+    nac.run("--early")
+    assert not [c for c in nac.calls() if c.startswith("systemctl")]  # nothing (re)started, no reload
+    assert nac.mounted() and nac.columns() == 0 and nac.dropin.exists() and tries.read_text() == "1\n"
+    assert (tmp_path / "env").read_text() == f"LD_PRELOAD={nac.lib.as_posix()}\n"
+
+    nac.first_start()
+    nac.run()
+    assert nac.restarts() == [COLUMNS]  # Android Auto and Bluetooth are left alone
+    assert nac.state.read_text().startswith("on:") and "columns away" in nac.state.read_text()
+    assert not tries.exists() and armed.exists()
+
+    # the app is restarted later by something else: --early is run again then, and does nothing
+    nac.run("--early")
+    assert nac.calls() == [] and "too late" in (tmp_path / "early.log").read_text()
+
+    # switched off while running: undone with restarts, and not early at the next start
+    nac.conf.write_text("FULLSCREEN=0\n")
+    nac.run()
+    assert nac.restarts() == ALL_THREE + [COLUMNS] and not (tmp_path / "env").exists() and not armed.exists()
+
+    r = nac.run("--unhook")
+    assert r.returncode == 0 and not unit.exists() and not conf.exists()
+
+
+@needs_sh
+@pytest.mark.parametrize("change", ["library", "firmware"])
+def test_64_early_only_with_what_was_seen_working(tmp_path, change):
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    (tmp_path / "os-release").write_text('BUILD_ID="42.01"\n')
+    nac.run()
+    nac.reboot()
+    if change == "library":
+        nac.lib.write_bytes(b"\x7fELF another build")
+    else:
+        (tmp_path / "os-release").write_text('BUILD_ID="42.03"\n')
+    nac.run("--early")
+    assert not nac.mounted() and not (tmp_path / "env").exists()
+
+
+@needs_sh
+def test_64_early_gives_up_after_three_starts_that_went_wrong(tmp_path):
+    """The NAC restarted before the normal run saw it work, three times in a row."""
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.run()
+    for early in (True, True, True, False, False):
+        nac.reboot()
+        nac.run("--early")
+        assert nac.mounted() == early and (tmp_path / "env").exists() == early
+    nac.first_start()
+    nac.run()  # with restarts, as before; then early again
+    assert nac.restarts() == ALL_THREE and (tmp_path / "var" / "armed").exists()
+
+
+@needs_sh
+def test_64_early_stops_itself(tmp_path):
+    """Left to systemd's time limit, Android Auto would wait 30 s more (its crash dump)."""
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.run()
+    nac.reboot()
+    good = nac.script
+    nac.script = good.replace("prepare || {", "while :; do :; done; prepare || {")
+    assert nac.script != good
+    nac.env["EARLY_LIMIT"] = "4"
+    assert nac.run("--early").returncode == 0
+    assert "stopped after" in (tmp_path / "early.log").read_text() and not (tmp_path / "env").exists()
+    nac.script = good
+    nac.first_start()
+    nac.run()  # the normal run puts it right
+    assert nac.restarts() == ALL_THREE and nac.state.read_text().startswith("on:")
+
+
+@needs_sh
+def test_64_early_app_that_does_not_come_up_is_put_right(tmp_path):
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.run()
+    nac.reboot()
+    nac.run("--early")
+    nac.run()  # no app running
+    assert nac.restarts() == ALL_THREE and nac.state.read_text().startswith("on:")
+
+
+def test_early_units_never_hold_the_nac_up():
+    for app, script in (("aafs", "64-aafs.sh"), ("aanav", "65-aanav.sh")):
+        unit = rf.read(f"/Data/mnt-wt/custom/share/{app}/nac-{app}.service").decode()
+        assert "\r" not in unit and "TimeoutStartSec=30\n" in unit and "OnFailure" not in unit
+        before = next(line for line in unit.splitlines() if line.startswith("Before="))
+        assert "androidauto" in before and "hmi" not in before  # the interface never waits for it
+        assert "ConditionPathExists=!/Data/mnt-wt/custom/disabled\n" in unit
+        assert f"ExecStart=/bin/sh /Data/mnt-wt/custom/start.d/{script} --early\n" in unit
 
 
 @needs_sh

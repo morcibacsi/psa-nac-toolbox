@@ -13,6 +13,7 @@
 #   aawifi-helper.sh client-restore       at boot: AutoConnect back where a client-off
 #                                         before the reboot took it
 #   aawifi-helper.sh client-check         the client on a network? if not, a saved one in range
+#                                         (and AutoConnect back on it, if it was off)
 #   aawifi-helper.sh event TEXT           a line in the event log (below)
 #
 # The event log, /Data/mnt-wt/custom/var/aawifi-events.log, keeps what went on
@@ -55,7 +56,32 @@ bss_failed() {
     journalctl -q --no-pager --since -$(( $(date +%s) - $1 + 1 ))s 2>/dev/null |
         grep -qE "BSS-START FAIL|'BSS-START' command timed out"
 }
-autoconnect() { $CM "$1" net.connman.Service.SetProperty string:AutoConnect variant:boolean:"$2" > /dev/null 2>&1; }
+autoconnect_is() { $CM "$1" net.connman.Service.GetProperties 2>/dev/null | grep -A1 '"AutoConnect"' | grep -q "boolean $2"; }
+# 0 only when connman has it: a network it hasn't found (yet) can't be changed
+autoconnect() {
+    $CM "$1" net.connman.Service.SetProperty string:AutoConnect variant:boolean:"$2" > /dev/null 2>&1
+    autoconnect_is "$1" "$2"
+}
+# The networks in KEEP get AutoConnect back; those where that failed stay in it for
+# the next time. Without AutoConnect connman never joins them by itself, at any start
+# (2026-12-26: the file went although it had failed, and a bench NAC needed
+# client-check at nearly every start). $1: who asks, for the event log.
+give_back() {
+    [ -f "$KEEP" ] || return 0
+    left=""
+    for s in $(cat "$KEEP"); do
+        if autoconnect "$s" true; then
+            event "$1: AutoConnect back on $s"
+        else
+            left="$left $s"
+        fi
+    done
+    if [ -n "$left" ]; then
+        printf '%s\n' $left > "$KEEP.new" && mv -f "$KEEP.new" "$KEEP"
+    else
+        rm -f "$KEEP"
+    fi
+}
 service_state() {
     $CM "$1" net.connman.Service.GetProperties 2>/dev/null |
         grep -A1 '"State"' | sed -n 's/.*string "\([a-z]*\)".*/\1/p' | tail -n 1
@@ -152,12 +178,8 @@ client-off)
 client-restore)
     # At boot: networks a client-off before the reboot left without AutoConnect
     # get it back (connman then joins them itself)
-    [ -f "$KEEP" ] || exit 0
-    for s in $(cat "$KEEP"); do
-        autoconnect "$s" true
-        event "client-restore: $s"
-    done
-    rm -f "$KEEP"
+    give_back client-restore
+    [ -f "$KEEP" ] && event "client-restore: not in range yet, client-check tries again: $(tr '\n' ' ' < "$KEEP")"
     exit 0
     ;;
 client-on)
@@ -177,7 +199,8 @@ client-on)
         event "client-on: $s $st"
         case "$st" in online|ready) ;; *) rc=1 ;; esac
     done
-    rm -f "$R/client.services" "$KEEP"
+    rm -f "$R/client.services"
+    give_back client-on   # again: a network connman hadn't listed above
     exit $rc
     ;;
 client-check)
@@ -187,6 +210,7 @@ client-check)
     # once; 0 when it came online, 1 when not. No saved network in range (the
     # usual case in a car): 2, nothing done. On the bench (2026-12-09) the
     # client stayed off its network for an hour without anyone noticing.
+    give_back client-check
     favorite=""
     for s in $($CM / net.connman.Manager.GetServices 2>/dev/null |
                sed -n 's/.*object path "\(\/net\/connman\/service\/wifi_[^"]*\)".*/\1/p'); do
@@ -203,6 +227,10 @@ client-check)
     done
     st=$(service_state "$favorite")
     event "client-check: not on a network; connected ${favorite##*/}: $st"
+    # Off on a saved network: the next start would wait for this check again
+    if autoconnect_is "$favorite" false && autoconnect "$favorite" true; then
+        event "client-check: AutoConnect was off on ${favorite##*/}, back on"
+    fi
     case "$st" in online|ready) exit 0 ;; esac
     exit 1
     ;;

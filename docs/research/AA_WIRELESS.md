@@ -840,6 +840,25 @@ daemon`) and `66-aawifi.sh` now do about them:
    with that, a wireless session stayed up (owner, 15:5x), and SSH is gone
    while the hotspot is on, as intended.
 
+9. **AutoConnect left off for good** (found 2026-12-26). After most starts the bench NAC
+   stayed off its home network until `client-check` connected it at about 240 s (or at
+   about 540 s, when that first try failed), or until the next restart. Its scans found the
+   network (strength 60), but wpa_supplicant logged "no enabled networks": connman had
+   `AutoConnect=false` for it, so it never tried. In recorded starts: 0 of 11 connected
+   within 95-170 s with it off, 9 of 9 were connected by 55 s with it on.
+
+   Very likely ours: `client-off` takes `AutoConnect` away, and connman refuses to change a
+   network it doesn't list at that moment (`UnknownObject`, checked on the bench).
+   `client-on` and `client-restore` ignored that and deleted the record all the same. The
+   event log has such a case: `client-on` on 2026-12-09 at 15:57 with an empty state. The
+   log doesn't show the moment the setting was lost. **Now** both read the setting back and
+   keep the network in `aawifi-client.off` until it is on again; `client-check` tries again,
+   and also switches `AutoConnect` back on for a saved network it had to connect itself. That
+   repairs a NAC already in this state, about 4 minutes into one start. It also means that
+   with `RESCUE=1` `AutoConnect` doesn't stay off when someone switched it off on purpose.
+
+   Not explained: a few starts that night were on the network early without `client-check`.
+
 **The event log** (2026-12-09): `/Data/mnt-wt/custom/var/aawifi-events.log`
 (at 64 KB it moves to `.1`), because the journal here keeps about 2 minutes
 and `/tmp` goes with every reboot, so the morning's failures above could only

@@ -291,7 +291,8 @@ def test_ap_lost_leaves_the_nacs_own_hotspot_alone(tmp_path):
 
 
 # connman: $T/services lists the services in range (the best first); $T/svc/NAME holds its
-# State, $T/svc/NAME.fav marks it saved, $T/svc/NAME.ok makes a Connect bring it online
+# State, $T/svc/NAME.fav marks it saved, $T/svc/NAME.ok makes a Connect bring it online,
+# $T/svc/NAME.noauto has AutoConnect off. A service not in range can't be asked or changed.
 FAKE_CONNMAN = r"""#!/bin/sh
 m=""; path=""; val=""
 for a in "$@"; do
@@ -307,11 +308,14 @@ if [ "${m##*.}" = SetProperty ]; then
 else
   echo "${m##*.} ${path##*/}" >> "$T/calls"
 fi
+case "$m" in *.Service.*) grep -qx "${path##*/}" "$T/services" || exit 1 ;; esac
 case "$m" in
+  *.SetProperty) [ "$val" = true ] && rm -f "$T/svc/${path##*/}.noauto" || : > "$T/svc/${path##*/}.noauto" ;;
   *.GetServices) for s in $(cat "$T/services"); do echo "  object path \"/net/connman/service/$s\""; done ;;
   *.GetProperties)
     n=${path##*/}
     echo '  string "State"'; echo "  variant string \"$(cat "$T/svc/$n")\""
+    echo '  string "AutoConnect"'; [ -f "$T/svc/$n.noauto" ] && echo '  variant boolean false' || echo '  variant boolean true'
     echo '  string "Favorite"'; [ -f "$T/svc/$n.fav" ] && echo '  variant boolean true' || echo '  variant boolean false' ;;
   *.Connect) n=${path##*/}; [ -f "$T/svc/$n.ok" ] && echo online > "$T/svc/$n" || echo failure > "$T/svc/$n" ;;
   *.Disconnect) echo idle > "$T/svc/${path##*/}" ;;
@@ -401,6 +405,34 @@ def test_client_restore_gives_autoconnect_back_after_a_reboot(tmp_path):
     assert not (tmp_path / "var" / "aawifi-client.off").exists()
     rc, calls = run_client_check(tmp_path, services, "client-restore")
     assert rc == 0 and calls == []
+
+
+@needs_sh
+def test_autoconnect_is_given_back_once_the_network_is_in_range(tmp_path):
+    """connman can't change a network it hasn't found. The record went anyway, AutoConnect
+    stayed off, and the NAC no longer joined its network at a start (2026-12-26)."""
+    home = {"wifi_home": ("online", True, True)}
+    keep, noauto = tmp_path / "var" / "aawifi-client.off", tmp_path / "svc" / "wifi_home.noauto"
+    run_client_check(tmp_path, home, "client-off")
+    assert noauto.exists()
+    for command in ("client-on", "client-restore", "client-check"):  # not in range
+        run_client_check(tmp_path, {"wifi_neighbour": ("idle", False, True)}, command)
+        assert keep.read_text().split() == ["/net/connman/service/wifi_home"] and noauto.exists()
+    rc, calls = run_client_check(tmp_path, home, "client-check")
+    assert rc == 0 and calls == ["SetProperty wifi_home AutoConnect=true"]
+    assert not keep.exists() and not noauto.exists()
+
+
+@needs_sh
+@pytest.mark.parametrize("works", [True, False])
+def test_client_check_repairs_autoconnect_without_a_record(tmp_path, works):
+    (tmp_path / "svc").mkdir()
+    (tmp_path / "svc" / "wifi_home.noauto").write_text("")
+    rc, calls = run_client_check(tmp_path, {"wifi_home": ("idle", True, works)})
+    assert rc == (0 if works else 1)
+    assert calls == ["Connect wifi_home", "SetProperty wifi_home AutoConnect=true"]
+    assert events(tmp_path)[-1] == "client-check: AutoConnect was off on wifi_home, back on"
+    assert not (tmp_path / "svc" / "wifi_home.noauto").exists()
 
 
 def test_66_restores_the_client_after_a_reboot():

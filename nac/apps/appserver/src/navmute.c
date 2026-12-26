@@ -22,6 +22,14 @@ const struct navmute_lib navmute_libs[NAVMUTE_LIBS] = {
     {{{0x1688c, 0xebffbd27}, {0x0e6e8, 0xebffdd90}, {0x0db88, 0xebffe068}, {0x102b0, 0xebffd69e}}, 0x1701c},
 };
 
+/* ExportController: the CAN thread's call of the frame builder */
+const struct exportmute_build exportmute_builds[EXPORTMUTE_BUILDS] = {
+    {0x1f4b4, 0xebffff42},  /* 42.01.72.32 */
+    {0x1f534, 0xebffff42},  /* 42.03.31.32, 42.03.33.42 */
+    {0x1f528, 0xebffff3e},  /* 44.02.13.12, 44.02.16.52, 44.06.44.22 */
+    {0x1f524, 0xebffff3e},  /* 44.07.05.22, 44.07.33.32 */
+};
+
 /* around the call, the same in all four */
 static const struct { unsigned offset, word; } around[] = {
     {0x00, 0xe92d41f0},  /* push {r4-r8, lr} */
@@ -41,24 +49,57 @@ static const struct { unsigned offset, word; } speed_around[] = {
     {0xe0, 0xe7c87103},  /* strb r7, [r8, r3, lsl #2] */
 };
 
+/* around ExportController's call */
+static const struct { int offset; unsigned word; } export_around[] = {
+    {-0x2c, 0xe5901044},  /* ldr r1, [r0, #0x44]: the source */
+    {-0x10, 0xe1a02005},  /* mov r2, r5: the list to fill */
+    {0x04, 0xe3500000},   /* cmp r0, #0 */
+    {0x08, 0xba000004},   /* blt: nothing to send */
+    {0x18, 0xe5923020},   /* ldr r3, [r2, #0x20] */
+    {0x1c, 0xe12fff33},   /* blx r3: send it */
+};
+
+/* in the function it calls */
+static const struct { unsigned offset, word; } export_builder[] = {
+    {0x04, 0xe92d43f0},  /* push {r4-r9, lr} */
+    {0x18, 0xe1a05001},  /* mov r5, r1 */
+    {0x50, 0xe2450009},  /* sub r0, r5, #9 */
+    {0x54, 0xe3500007},  /* cmp r0, #7 */
+};
+
+/* The programs changed: the process name (its file's too, if given), and the
+ * mapped file the offsets are in */
+struct program { const char *comm, *exe, *mapped; };
+static const struct program navigation = {NAVMUTE_PROCESS, NULL, NAVMUTE_LIBRARY};
+static const struct program exporter = {EXPORTMUTE_PROCESS, EXPORTMUTE_PROGRAM, EXPORTMUTE_PROGRAM};
+
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int ended;
 #define UNKNOWN "this firmware isn't in navmute.c's table"
 
-static int is_navigation(const char *pid)
+static int is_program(const char *pid, const struct program *program)
 {
-    char path[64], name[32] = {0};
+    char path[64], name[32] = {0}, exe[256];
+    if (program->exe) {  /* a thread may have been given another name */
+        snprintf(path, sizeof path, "/proc/%.20s/exe", pid);
+        ssize_t len = readlink(path, exe, sizeof exe - 1);
+        size_t end = strlen(program->exe);
+        if (len >= (ssize_t)end && !memcmp(exe + len - end, program->exe, end))
+            return 1;
+    }
     snprintf(path, sizeof path, "/proc/%.20s/comm", pid);
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
         return 0;
     ssize_t n = read(fd, name, sizeof name - 1);
     close(fd);
-    return n > 0 && !strcmp(name, NAVMUTE_PROCESS "\n");
+    if (n > 0 && name[n - 1] == '\n')
+        name[n - 1] = 0;
+    return n > 0 && !strcmp(name, program->comm);
 }
 
-/* Where the library's code starts in the process, 0 when it isn't there */
-static uint64_t library_base(const char *pid)
+/* Where the mapped file's code starts in the process, 0 when it isn't there */
+static uint64_t code_base(const char *pid, const char *mapped)
 {
     char path[64], line[512];
     uint64_t base = 0;
@@ -67,7 +108,7 @@ static uint64_t library_base(const char *pid)
     while (f && !base && fgets(line, sizeof line, f)) {
         unsigned long long from, to, offset;
         char perms[8];
-        if (strstr(line, NAVMUTE_LIBRARY) &&
+        if (strstr(line, mapped) &&
             sscanf(line, "%llx-%llx %7s %llx", &from, &to, perms, &offset) == 4 && perms[2] == 'x' && offset == 0)
             base = from;
     }
@@ -81,13 +122,13 @@ static int get_word(int mem, uint64_t at, unsigned *word)
     return pread64(mem, word, sizeof *word, (off64_t)at) == (ssize_t)sizeof *word;
 }
 
-/* Its memory, with the library's base in *base; -1 with *why */
-static int open_memory(const char *pid, uint64_t *base, const char **why)
+/* Its memory, with the code's base in *base; -1 with *why */
+static int open_memory(const char *pid, const char *mapped, uint64_t *base, const char **why)
 {
     char path[64];
-    *base = library_base(pid);
+    *base = code_base(pid, mapped);
     if (!*base) {
-        *why = "its display library isn't loaded";
+        *why = "its display code isn't loaded";
         return -1;
     }
     snprintf(path, sizeof path, "/proc/%.20s/mem", pid);
@@ -127,7 +168,7 @@ static int calls_are(int mem, uint64_t base, const struct navmute_lib *lib, unsi
 static int set_speed(const char *pid, int value, const char **why)
 {
     uint64_t base;
-    int mem = open_memory(pid, &base, why);
+    int mem = open_memory(pid, NAVMUTE_LIBRARY, &base, why);
     if (mem < 0)
         return 0;
     unsigned now, want = value < 0 ? NAVSPEED_OWN : NAVSPEED_OURS | (unsigned)(value & 255);
@@ -152,7 +193,7 @@ static int set_speed(const char *pid, int value, const char **why)
 static int set_process(const char *pid, int on, const char **why)
 {
     uint64_t base;
-    int mem = open_memory(pid, &base, why);
+    int mem = open_memory(pid, NAVMUTE_LIBRARY, &base, why);
     if (mem < 0)
         return 0;
     /* everything checked before anything is written */
@@ -179,15 +220,83 @@ static int set_process(const char *pid, int on, const char **why)
     return result;
 }
 
-/* set (set_process or set_speed) on the running NavigationApp */
-static int set_locked(int (*set)(const char *, int, const char **), int value, const char **why)
+unsigned arm_branch(unsigned top, unsigned at, unsigned to)
+{
+    return top << 24 | ((to - at - 8) >> 2 & 0xffffff);
+}
+
+unsigned arm_target(unsigned at, unsigned word)
+{
+    unsigned distance = word & 0xffffff;
+    if (distance & 0x800000)
+        distance |= 0xff000000;
+    return at + 8 + (distance << 2);
+}
+
+/* The program is this build, with its own call or ours in *call */
+static int export_is(int mem, uint64_t base, const struct exportmute_build *build, unsigned *call)
+{
+    unsigned word;
+    uint64_t at = base + build->call, builder = base + arm_target(build->call, build->word);
+    for (size_t k = 0; k < sizeof export_around / sizeof *export_around; k++)
+        if (!get_word(mem, at + (uint64_t)(int64_t)export_around[k].offset, &word) || word != export_around[k].word)
+            return 0;
+    for (size_t k = 0; k < sizeof export_builder / sizeof *export_builder; k++)
+        if (!get_word(mem, builder + export_builder[k].offset, &word) || word != export_builder[k].word)
+            return 0;
+    return get_word(mem, at, call) &&
+           (*call == build->word || *call == arm_branch(0xeb, build->call, EXPORTMUTE_CHECK));
+}
+
+static int set_export(const char *pid, int on, const char **why)
+{
+    uint64_t base;
+    int mem = open_memory(pid, EXPORTMUTE_PROGRAM, &base, why);
+    if (mem < 0)
+        return 0;
+    unsigned now, word;
+    const struct exportmute_build *build = exportmute_builds, *end = exportmute_builds + EXPORTMUTE_BUILDS;
+    while (build < end && !export_is(mem, base, build, &now))
+        build++;
+    if (build == end) {
+        *why = UNKNOWN;
+        close(mem);
+        return 0;
+    }
+    const unsigned check[EXPORTMUTE_WORDS] = {
+        0xe351000a,  /* cmp r1, #10: Android Auto? */
+        0x03e00000,  /* mvneq r0, #0: -1 */
+        0x012fff1e,  /* bxeq lr */
+        arm_branch(0xea, EXPORTMUTE_CHECK + 12, arm_target(build->call, build->word)),
+    };
+    unsigned want = on ? arm_branch(0xeb, build->call, EXPORTMUTE_CHECK) : build->word;
+    int result = now == want ? 1 : 2;
+    for (unsigned i = 0; i < EXPORTMUTE_WORDS && on && result; i++) {  /* before anything calls them */
+        uint64_t at = base + EXPORTMUTE_CHECK + 4 * i;
+        if (get_word(mem, at, &word) && word == check[i])
+            continue;
+        if (pwrite64(mem, &check[i], sizeof word, (off64_t)at) != (ssize_t)sizeof word ||
+            !get_word(mem, at, &word) || word != check[i])
+            result = 0;
+    }
+    if (result == 2 && pwrite64(mem, &want, sizeof want, (off64_t)(base + build->call)) != (ssize_t)sizeof want)
+        result = 0;
+    if (!result)
+        *why = "writing its memory failed";
+    close(mem);
+    return result;
+}
+
+/* set (set_process, set_speed or set_export) on the running program */
+static int set_locked(const struct program *program, int (*set)(const char *, int, const char **), int value,
+                      const char **why)
 {
     DIR *proc = opendir("/proc");
     struct dirent *entry;
     int result = 0;
     *why = "it isn't running";
     while (proc && !result && (entry = readdir(proc)))
-        if (isdigit((unsigned char)entry->d_name[0]) && is_navigation(entry->d_name))
+        if (isdigit((unsigned char)entry->d_name[0]) && is_program(entry->d_name, program))
             result = set(entry->d_name, value, why);
     if (proc)
         closedir(proc);
@@ -204,7 +313,7 @@ int navmute_set(int on, const char **why)
     if (on && ended)
         *why = "the service is ending";
     else
-        result = set_locked(set_process, on, why);
+        result = set_locked(&navigation, set_process, on, why);
     pthread_mutex_unlock(&lock);
     return result;
 }
@@ -219,7 +328,22 @@ int navspeed_set(int value, const char **why)
     if (value >= 0 && ended)
         *why = "the service is ending";
     else
-        result = set_locked(set_speed, value, why);
+        result = set_locked(&navigation, set_speed, value, why);
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
+int exportmute_set(int on, const char **why)
+{
+    const char *ignored;
+    int result = 0;
+    if (!why)
+        why = &ignored;
+    pthread_mutex_lock(&lock);
+    if (on && ended)
+        *why = "the service is ending";
+    else
+        result = set_locked(&exporter, set_export, on, why);
     pthread_mutex_unlock(&lock);
     return result;
 }
@@ -229,7 +353,8 @@ void navmute_end(void)
     const char *why;
     pthread_mutex_lock(&lock);
     ended = 1;
-    set_locked(set_process, 0, &why);
-    set_locked(set_speed, -1, &why);
+    set_locked(&navigation, set_process, 0, &why);
+    set_locked(&navigation, set_speed, -1, &why);
+    set_locked(&exporter, set_export, 0, &why);
     pthread_mutex_unlock(&lock);
 }

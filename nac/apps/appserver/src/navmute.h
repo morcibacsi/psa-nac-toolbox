@@ -47,7 +47,34 @@ int navmute_set(int on, const char **why);
 #define NAVSPEED_OURS 0xe3a07000u       /* | the value */
 int navspeed_set(int value, const char **why);
 
-/* Undoes both, and refuses to do them from then on: the service is ending */
+/* Android Auto's own text in 0x328 (ANDROID_AUTO.md, "The NAC writes over the
+ * track"). ExportController, the program that sends it for every source, writes
+ * "Android Auto: <app>" at each track change, over our title. Its CAN thread
+ * calls the function that builds the frame with the source in r1, and sends
+ * nothing when that answers below 0.
+ *
+ * Muted, the call goes to four instructions of ours first: for source 10
+ * (Android Auto) they answer -1, for every other one they go on to that
+ * function. So the radio, USB and the phone's calls aren't touched at any time.
+ * They are in the unused end of the last page of the program's code, written
+ * before the call is changed (BL <-> BL, as above), and stay there after it is
+ * put back: the thread may be in them just then. */
+#define EXPORTMUTE_PROCESS "ExportControlle"    /* comm has 15 characters */
+#define EXPORTMUTE_PROGRAM "/ExportController"  /* its file */
+#define EXPORTMUTE_CHECK 0x28ff0u               /* where our instructions go, from the program's start */
+#define EXPORTMUTE_WORDS 4
+struct exportmute_build { unsigned call, word; };  /* where the call is, and the call */
+#define EXPORTMUTE_BUILDS 4
+extern const struct exportmute_build exportmute_builds[EXPORTMUTE_BUILDS];
+
+/* on: mute it, or unmute it. Same checks, same results as navmute_set. */
+int exportmute_set(int on, const char **why);
+
+/* A BL or B (top: 0xeb or 0xea) at at, to to; and where one goes */
+unsigned arm_branch(unsigned top, unsigned at, unsigned to);
+unsigned arm_target(unsigned at, unsigned word);
+
+/* Undoes all three, and refuses to do them from then on: the service is ending */
 void navmute_end(void);
 
 #endif

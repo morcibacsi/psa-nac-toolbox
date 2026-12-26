@@ -1,5 +1,6 @@
 /* navmute.c against a child process that looks like NavigationApp: its name, and
- * a mapped file with the library's name and the words navmute checks. */
+ * a mapped file with the library's name and the words navmute checks. Then the
+ * same with ExportController. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <signal.h>
@@ -109,12 +110,133 @@ static void other_build_tests(void)
     }
 }
 
+/* ---- ExportController ---------------------------------------------------- */
+
+#define PROGRAM_SIZE 0x29000
+static unsigned program[PROGRAM_SIZE / 4];
+
+static void fill_program(const struct exportmute_build *b)
+{
+    memset(program, 0x5a, sizeof program);
+    unsigned *call = program + b->call / 4, *builder = program + arm_target(b->call, b->word) / 4;
+    call[-11] = 0xe5901044; call[-4] = 0xe1a02005; call[0] = b->word; call[1] = 0xe3500000;
+    call[2] = 0xba000004; call[6] = 0xe5923020; call[7] = 0xe12fff33;
+    builder[1] = 0xe92d43f0; builder[6] = 0xe1a05001; builder[20] = 0xe2450009; builder[21] = 0xe3500007;
+}
+
+/* The child: answers each byte with its whole program as it is in its memory */
+static pid_t start_program(const char *path, const char *name, int *ask, int *answer)
+{
+    int in[2], out[2];
+    FILE *f = fopen(path, "w");
+    if (!f || fwrite(program, sizeof program, 1, f) != 1 || fclose(f) || pipe(in) || pipe(out))
+        exit(2);
+    pid_t pid = fork();
+    if (!pid) {
+        int fd = open(path, O_RDONLY);
+        const char *p = mmap(NULL, PROGRAM_SIZE, PROT_READ | PROT_EXEC, MAP_PRIVATE, fd, 0);
+        char c = 0;
+        prctl(PR_SET_NAME, name);
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (p == MAP_FAILED || write(out[1], &c, 1) != 1)
+            _exit(2);
+        while (read(in[0], &c, 1) == 1)
+            for (size_t done = 0; done < PROGRAM_SIZE;) {
+                ssize_t n = write(out[1], p + done, PROGRAM_SIZE - done);
+                if (n <= 0)
+                    _exit(2);
+                done += (size_t)n;
+            }
+        _exit(0);
+    }
+    char c;
+    if (read(out[0], &c, 1) != 1)
+        exit(2);
+    *ask = in[1];
+    *answer = out[0];
+    return pid;
+}
+
+static unsigned seen[PROGRAM_SIZE / 4];
+
+static int differing(int ask, int answer)  /* words that aren't as in the file */
+{
+    int n = 0;
+    if (write(ask, "?", 1) != 1)
+        return -1;
+    for (size_t done = 0; done < sizeof seen;) {
+        ssize_t got = read(answer, (char *)seen + done, sizeof seen - done);
+        if (got <= 0)
+            return -1;
+        done += (size_t)got;
+    }
+    for (size_t i = 0; i < PROGRAM_SIZE / 4; i++)
+        n += seen[i] != program[i];
+    return n;
+}
+
+static void export_tests(void)
+{
+    const char *why = "";
+    char path[64];
+    int ask, answer;
+    const unsigned at = EXPORTMUTE_CHECK / 4;
+    snprintf(path, sizeof path, "%s" EXPORTMUTE_PROGRAM, dir);
+    CHECK(arm_target(0x1f528, 0xebffff3e) == 0x1f228 && arm_branch(0xeb, 0x1f528, 0x1f228) == 0xebffff3e &&
+              arm_target(0x1f528, arm_branch(0xeb, 0x1f528, 0x28ff0)) == 0x28ff0, "branches, back and forward");
+    CHECK(exportmute_set(1, &why) == 0 && strstr(why, "running"), "no ExportController: %s", why);
+    for (int i = 0; i < EXPORTMUTE_BUILDS; i++) {
+        const struct exportmute_build *b = &exportmute_builds[i];
+        fill_program(b);
+        pid_t pid = start_program(path, EXPORTMUTE_PROCESS, &ask, &answer);
+        CHECK(exportmute_set(0, &why) == 1 && differing(ask, answer) == 0, "build %d: nothing to undo", i);
+        CHECK(exportmute_set(1, &why) == 2 && differing(ask, answer) == 1 + EXPORTMUTE_WORDS,
+              "build %d: muted, the call and our words only: %s", i, why);
+        CHECK(seen[b->call / 4] >> 24 == 0xeb && arm_target(b->call, seen[b->call / 4]) == EXPORTMUTE_CHECK,
+              "build %d: the call goes to our words: %08x", i, seen[b->call / 4]);
+        CHECK(seen[at] == 0xe351000a && seen[at + 1] == 0x03e00000 && seen[at + 2] == 0x012fff1e &&
+                  seen[at + 3] >> 24 == 0xea &&
+                  arm_target(EXPORTMUTE_CHECK + 12, seen[at + 3]) == arm_target(b->call, b->word),
+              "build %d: source 10 answers -1, the others go on to the builder", i);
+        CHECK(exportmute_set(1, &why) == 1, "build %d: again: already so", i);
+        CHECK(exportmute_set(0, &why) == 2 && differing(ask, answer) == EXPORTMUTE_WORDS &&
+                  seen[b->call / 4] == b->word, "build %d: the call is back, our words stay", i);
+        CHECK(exportmute_set(1, &why) == 2 && differing(ask, answer) == 1 + EXPORTMUTE_WORDS, "build %d: once more", i);
+        stop(pid);
+    }
+    program[exportmute_builds[EXPORTMUTE_BUILDS - 1].call / 4 + 7]++;
+    pid_t pid = start_program(path, EXPORTMUTE_PROCESS, &ask, &answer);
+    CHECK(exportmute_set(1, &why) == 0 && strstr(why, "firmware") && differing(ask, answer) == 0,
+          "another build is left alone: %s", why);
+    stop(pid);
+    fill_program(&exportmute_builds[0]);
+    pid = start_program(path, "SomethingElse", &ask, &answer);
+    CHECK(exportmute_set(1, &why) == 0 && differing(ask, answer) == 0, "another program is left alone");
+    stop(pid);
+    pid = start_program(path, EXPORTMUTE_PROCESS, &ask, &answer);
+    CHECK(exportmute_set(1, &why) == 2, "muted: %s", why);
+    navmute_end();
+    CHECK(differing(ask, answer) == EXPORTMUTE_WORDS && seen[exportmute_builds[0].call / 4] == exportmute_builds[0].word,
+          "the service's end puts the call back");
+    CHECK(exportmute_set(1, &why) == 0 && strstr(why, "ending"), "and it stays so: %s", why);
+    stop(pid);
+    unlink(path);
+}
+
 int main(void)
 {
     const char *why = "";
     int ask, answer;
     if (!mkdtemp(dir))
         return 2;
+    pid_t other = fork();  /* a process of its own: navmute_end() is for good */
+    int status = 0;
+    if (!other) {
+        export_tests();
+        fflush(stdout);
+        _exit(failures != 0);
+    }
+    CHECK(waitpid(other, &status, 0) == other && status == 0, "ExportController's tests: %x", (unsigned)status);
     snprintf(lib, sizeof lib, "%s" NAVMUTE_LIBRARY ".1.0.0", dir);
     other_build_tests();
     build = &navmute_libs[0];

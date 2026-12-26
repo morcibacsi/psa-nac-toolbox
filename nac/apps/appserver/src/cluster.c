@@ -30,6 +30,9 @@ enum {
     SIG_LANE_FIN_CONSIGNE, SIG_LANE_NOM_SORTIE, SIG_LANE_PANNEAU,
     /* 0x328's media layout, as ExportController's tables give it (frame type 2) */
     SIG_AUDIO_MEDIA_TYPE_SOURCE = 1069, SIG_AUDIO_MEDIA_TYPE, SIG_AUDIO_MEDIA_MUTE, SIG_AUDIO_MEDIA_TEXT = 1078,
+    /* and its projection layout (frame type 4): 1083 is 0 in the NAC's own */
+    SIG_AUDIO_PROJ_TYPE_SOURCE = 1080, SIG_AUDIO_PROJ_TYPE, SIG_AUDIO_PROJ_MUTE, SIG_AUDIO_PROJ_1083,
+    SIG_AUDIO_PROJ_TEXT,
 };
 
 /* The IDs above are those of firmware 42.01.72.32; put_signal() turns them
@@ -37,6 +40,8 @@ enum {
 static struct sigmap g_signals;
 
 #define AUDIO_TYPE_MEDIA 2
+#define AUDIO_TYPE_PROJECTION 4
+#define PROJECTION_ANDROID_AUTO 7
 #define TYPE_INFONAV_ZOOM 0x01    /* "export Z2 combine" */
 #define TYPE_INFONAV_STREET 0x02  /* "nom rue en cours" */
 #define TYPE_INFONAV_LANE 0x03    /* NavLaneMsg::init's value */
@@ -60,6 +65,11 @@ static struct sigmap g_signals;
 #define QUIET_CHECK_MS 2000u  /* NavigationApp may have been restarted */
 #define POPUP_REPEAT_MS 400u
 #define GUIDANCE_REPEAT_MS 900u
+/* The NAC's own text comes in a burst of up to 0.2 s at a track change (a
+ * user's 508, 2026-12-27): the title goes out once more this long after ours,
+ * and where that text can't be muted, then again and again. */
+#define TRACK_AGAIN_MS 500u
+#define TRACK_REPEAT_MS 5000u
 
 /* Android Auto's turn events (NavigationNextTurnEvent) and sides */
 enum { AA_LEFT = 1, AA_RIGHT = 2 };
@@ -579,6 +589,20 @@ void cluster_media_body(const unsigned char *text, size_t len, struct dbus_buffe
     dbus_set_u32(body, 0, (uint32_t)(body->size - start));
 }
 
+void cluster_projection_body(const unsigned char *text, size_t len, struct dbus_buffer *body)
+{
+    memset(body, 0, sizeof *body);
+    dbus_put_u32(body, 0);  /* the array's length, set below */
+    dbus_pad(body, 8);
+    size_t start = body->size;
+    put1(body, SIG_AUDIO_PROJ_TYPE_SOURCE, AUDIO_TYPE_PROJECTION);
+    put1(body, SIG_AUDIO_PROJ_TYPE, PROJECTION_ANDROID_AUTO);
+    put1(body, SIG_AUDIO_PROJ_MUTE, 0);
+    put1(body, SIG_AUDIO_PROJ_1083, 0);
+    put_signal(body, SIG_AUDIO_PROJ_TEXT, text, len);
+    dbus_set_u32(body, 0, (uint32_t)(body->size - start));
+}
+
 /* The instruction as the pop-up and 0x3A1 both have it, 27 signals from first:
  * FIN_CONSIGNE, DISTANCE_CONS, SEG_DEC_1-8, SEG_ANGLE_1-15, SEG_MQ_RP, NUM_PICTO_CONS */
 static void put_instruction(struct dbus_buffer *b, int first, const struct cluster_state *s, int end,
@@ -750,6 +774,11 @@ int cluster_lane_texts(const char *conf_path)
 int cluster_quiet_nav(const char *conf_path)
 {
     return read_switch(conf_path, "QUIET_NAV", 1);
+}
+
+int cluster_track_projection(const char *conf_path)
+{
+    return read_switch(conf_path, "TRACK_PROJECTION", 0);
 }
 
 int cluster_lane_test(const char *conf_path)
@@ -1128,36 +1157,92 @@ static int send_body(const struct cluster_state *s, int parts)
     return body.bad ? -1 : sink_file ? write_sink(&body) : send_signals(&body);
 }
 
-/* Android Auto's track on the MATT: the media layout of 0x328 while Android
- * Auto is the source, each time the text changes. Away from Android Auto the
- * NAC's own export has the MATT, and the next time back is sent again. */
-static void media_step(int enabled, int resend, uint32_t now)
+static int g_test_cant_mute;
+
+void cluster_test_sink(const char *path, int can_mute)
 {
-    static int shown, failing, fails;
+    sink_file = path;
+    g_test_cant_mute = !can_mute;
+}
+
+/* exportmute_set(); with the tests' sink only a line in it */
+static int quiet_export(int on, const char **why)
+{
+    static int sink_state;
+    if (!sink_file)
+        return exportmute_set(on, why);
+    *why = "a test";
+    if (g_test_cant_mute)
+        return 0;
+    if (sink_state == on)
+        return 1;
+    sink_state = on;
+    FILE *f = fopen(sink_file, "a");
+    if (f) {
+        fprintf(f, "exportmute %d\n", on);
+        fclose(f);
+    }
+    return 2;
+}
+
+/* Android Auto's track on the MATT: in 0x328 while Android Auto is the source,
+ * each time the text changes. Away from Android Auto the NAC's own export has
+ * the MATT, and the next time back is sent again.
+ *
+ * The NAC's own text for Android Auto would write over it, so that is muted
+ * (navmute.h), but only once ours went out: its first frame may be what tells
+ * the MATT the source. Ours follows once more, after what was on its way. */
+void cluster_track_step(int enabled, int projection, int resend, const struct media_now *m, uint32_t now)
+{
+    static int shown, failing, fails, last_projection, again;
+    static int quiet = -1;  /* -1 not tried since Android Auto is the source, 0 it can't be done, 1 muted */
+    static uint32_t quiet_at, again_at;
+    const char *why = "";
     static unsigned char last[CLUSTER_MEDIA_TEXT];
     static size_t last_len;
     static uint32_t retry_at;
-    struct media_now m;
-    if (resend) {  /* the offset changed: send again now, at the new IDs */
+    if (resend || projection != last_projection) {  /* other IDs or another layout: send again now */
         shown = fails = 0;
         retry_at = now;
+        last_projection = projection;
     }
-    media_now(&m);
-    if (!enabled || !m.android_auto) {
+    if (!enabled || !m->android_auto) {
         if (shown)
             fprintf(stderr, "cluster: track no longer sent (%s)\n", enabled ? "another source" : "off");
-        shown = failing = 0;
+        if (quiet == 1)
+            quiet_export(0, &why);
+        quiet = -1;
+        shown = failing = again = 0;
         return;
     }
     char song[MEDIA_TEXT], artist[MEDIA_TEXT];
-    cluster_apply_map(&map, m.song, song, sizeof song);
-    cluster_apply_map(&map, m.artist, artist, sizeof artist);
+    cluster_apply_map(&map, m->song, song, sizeof song);
+    cluster_apply_map(&map, m->artist, artist, sizeof artist);
     unsigned char text[CLUSTER_MEDIA_TEXT];
     size_t n = cluster_media_text(song, artist, text);
-    if ((shown && n == last_len && !memcmp(text, last, n)) || (int32_t)(now - retry_at) < 0)
+    int changed = !shown || n != last_len || memcmp(text, last, n);
+    /* looked at again all the time: the program may have been restarted */
+    if (!changed && !failing && (quiet < 0 || now - quiet_at >= QUIET_CHECK_MS)) {
+        int got = quiet_export(1, &why);
+        if (got == 2) {
+            fprintf(stderr, "cluster: the NAC's own text for Android Auto is kept off the MATT\n");
+        } else if (!got && quiet) {
+            fprintf(stderr, "cluster: the NAC's own text for Android Auto can't be kept off the MATT: %s\n", why);
+        }
+        if (got == 2 || (!got && quiet && !again)) {
+            again = 1;
+            again_at = now + TRACK_AGAIN_MS;
+        }
+        quiet = got > 0;
+        quiet_at = now;
+    }
+    if ((!changed && !(again && (int32_t)(now - again_at) >= 0)) || (int32_t)(now - retry_at) < 0)
         return;
     struct dbus_buffer body;
-    cluster_media_body(text, n, &body);
+    if (projection)
+        cluster_projection_body(text, n, &body);
+    else
+        cluster_media_body(text, n, &body);
     if (body.bad || (sink_file ? write_sink(&body) : send_signals(&body)) < 0) {
         if (!failing)
             fprintf(stderr, "cluster: setSignals failed for the track (%s)\n", last_error);
@@ -1166,6 +1251,9 @@ static void media_step(int enabled, int resend, uint32_t now)
             if (fails == 5)
                 fprintf(stderr, "cluster: the track is not accepted on this firmware's CAN "
                                 "catalogue; backing off (nav is unaffected). See SENSOR_INJECT_44.md\n");
+            if (quiet == 1)
+                quiet_export(0, &why);  /* better the NAC's text than an old title */
+            quiet = -1;
             retry_at = now + 60000;
             return;
         }
@@ -1179,6 +1267,8 @@ static void media_step(int enabled, int resend, uint32_t now)
     shown = 1;
     failing = 0;
     fails = 0;
+    again = quiet != 1 && (changed || !quiet);
+    again_at = now + (changed ? TRACK_AGAIN_MS : TRACK_REPEAT_MS);
 }
 
 /* The pop-up's instruction on the head-up display (0x3A1), when it changed and
@@ -1245,12 +1335,15 @@ static void *sender_thread(void *arg)
     int logging = 0, lane_text = 0, lane_test = 0, testing = 0;
     int info_valid = 0, detail_valid = 0, lane_shown = 0, enabled = -1, failing = 0;
     uint32_t retry_at = 0, repeat_at = 0, test_at = 0, quiet_at = 0;
+    int projection = 0;
     int quiet_wanted = 1, quiet = -1;  /* quiet: -1 not tried in this guidance, 0 it can't be done, 1 muted */
     int confirm = 0, hud_shown = 0;
     const char *why = "";
     struct stat seen = {0};
     if (!sink_file && navmute_set(0, NULL) == 2)
         fprintf(stderr, "cluster: the NAC's own navigation was still muted, unmuted\n");
+    if (!sink_file && exportmute_set(0, NULL) == 2)
+        fprintf(stderr, "cluster: the NAC's own text for Android Auto was still muted, unmuted\n");
     for (;;) {
         /* faster while the bar counts down: at 50 km/h a segment is 0.45 s */
         usleep(last_detail.zoom && (lane_shown ? last_lane.bar : last_detail.bar) < 8 ? 150 * 1000 : 500 * 1000);
@@ -1281,9 +1374,12 @@ static void *sender_thread(void *arg)
             logging = cluster_logging(conf_file);
             lane_text = cluster_lane_texts(conf_file);
             quiet_wanted = cluster_quiet_nav(conf_file);
+            projection = cluster_track_projection(conf_file);
             seen = st;
         }
-        media_step(enabled, resend, now);
+        struct media_now track;
+        media_now(&track);
+        cluster_track_step(enabled, projection, resend, &track, now);
 
         struct nav_state nav;
         char road[sizeof nav.road];

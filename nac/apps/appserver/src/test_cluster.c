@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "cluster.h"
+#include "media.h"
 #include "sigmap.h"
 
 static int failures;
@@ -197,6 +198,92 @@ static void popup_reason_tests(void)
     CHECK(!strcmp(reason_after(&popup, &nav, 250, 21000, open), "the phone ended the guidance"), "released");
 }
 
+/* The sink's lines since the last call: "media" / "projection" (the layout, with
+ * the text's first byte), "mute", "unmute" */
+static const char *sent(const char *path)
+{
+    static char out[512];
+    char line[1024];
+    FILE *f = fopen(path, "r");
+    out[0] = 0;
+    while (f && fgets(line, sizeof line, f)) {
+        const char *text = strstr(line, " 1078:"), *what = "media";
+        if (!text) {
+            text = strstr(line, " 1084:");
+            what = "projection";
+        }
+        size_t n = strlen(out);
+        if (strstr(line, "exportmute"))
+            snprintf(out + n, sizeof out - n, "%s ", strstr(line, "mute 1") ? "mute" : "unmute");
+        else
+            snprintf(out + n, sizeof out - n, "%s:%.2s ", what, text ? text + 6 : "??");
+    }
+    if (f)
+        fclose(f);
+    remove(path);
+    return out;
+}
+
+/* When the track goes out, and the NAC's own text is muted */
+static void track_tests(void)
+{
+    const char *sink = "test_cluster.sink", *got;
+    struct media_now m = {.android_auto = 1, .metadata = 1, .song = "One"}, radio = {0};
+#define STEP(track, projection, ms) cluster_track_step(1, projection, 0, &track, ms)
+#define SENT(want, what) do { got = sent(sink); CHECK(!strcmp(got, want), what ": %s", got); } while (0)
+    remove(sink);
+    cluster_test_sink(sink, 1);
+    STEP(m, 0, 10000);
+    SENT("media:4f ", "the title first, the NAC's text not muted yet");
+    STEP(m, 0, 10500);
+    SENT("mute ", "then muted");
+    STEP(m, 0, 10900);
+    SENT("", "not yet again");
+    STEP(m, 0, 11000);
+    SENT("media:4f ", "once more after it");
+    for (uint32_t t = 11500; t < 30000; t += 500)
+        STEP(m, 0, t);
+    SENT("", "muted: nothing is repeated");
+    strcpy(m.song, "Two");
+    STEP(m, 0, 30000);
+    STEP(m, 0, 30500);
+    STEP(m, 0, 31000);
+    SENT("media:54 ", "muted: the next title once");
+    STEP(m, 1, 31500);
+    STEP(m, 1, 32000);
+    SENT("projection:54 ", "TRACK_PROJECTION=1: at once in that layout");
+    STEP(radio, 1, 32500);
+    STEP(radio, 1, 33000);
+    SENT("unmute ", "another source: unmuted, nothing sent");
+    STEP(m, 0, 33500);
+    STEP(m, 0, 34000);
+    cluster_track_step(0, 0, 0, &m, 34500);
+    SENT("media:54 mute unmute ", "back, then CLUSTER=0");
+
+    cluster_test_sink(sink, 0);  /* it can't be muted: over and over */
+    STEP(m, 0, 40000);
+    STEP(m, 0, 40500);
+    SENT("media:54 media:54 ", "not muted: again after 0.5 s");
+    for (uint32_t t = 41000; t <= 50500; t += 500)
+        STEP(m, 0, t);
+    SENT("media:54 media:54 ", "then every 5 s");
+    strcpy(m.song, "Four");
+    STEP(m, 0, 51000);
+    STEP(m, 0, 51500);
+    SENT("media:46 media:46 ", "a new title: at once and after 0.5 s");
+    STEP(radio, 0, 52000);
+    SENT("", "another source: no more");
+    cluster_test_sink(NULL, 1);
+
+    struct dbus_buffer body;
+    cluster_projection_body((const unsigned char *)"x", 1, &body);
+    CHECK(!body.bad && !strcmp(ids(&body), "1080 1081 1082 1083 1084"), "the projection layout: %s", ids(&body));
+    CHECK(body.data[20] == 4 && body.data[36] == 7, "projection, Android Auto: %d %d", body.data[20], body.data[36]);
+    write_file(sink, "TRACK_PROJECTION=1\n");
+    CHECK(cluster_track_projection(sink) == 1 && cluster_track_projection("/nonexistent") == 0, "off by default");
+    remove(sink);
+}
+
 static void popup_tests(void)
 {
     popup_reason_tests();
@@ -277,6 +364,7 @@ static void popup_tests(void)
 int main(void)
 {
     media_tests();
+    track_tests();
     popup_tests();
     /* pictograms */
     CHECK(cluster_picto(4, 2) == 7 && cluster_picto(4, 1) == 6, "turn right/left");

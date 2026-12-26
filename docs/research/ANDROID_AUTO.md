@@ -1611,9 +1611,45 @@ knew `SINK_MAIN_INTERN` (1). With such an amplifier the sound goes to `SINK_MAIN
   text does come.
 - Both sinks have the same IDs on 42.01.72.32, 44.06.44.22 and 44.07.33.32 (`libprodDiranaDomainCfg.so`).
 
-Since then both count (`main_sinks` in media.c). Open: that MATT_C draws the projection
-layout (4), which the bench MATT ignores, so if the NAC sends its own text again without a
-new track, it may replace our title.
+Since then both count (`main_sinks` in media.c). The user confirmed the cause in the car
+(2026-12-27): `media.json` had the track but `source` null, the system log showed
+`SINK_MAIN_EXTERN(2)`, and with that name in the program the titles came.
+
+**The NAC writes over the track (2026-12-27, from the files, not tried on a NAC).** The same
+user's MATT_C draws the projection layout (4), which the bench MATT ignores: the title
+sometimes gave way to "Android Auto: YouTube Music". At each of three track changes the
+NAC sent four such `0x328` messages within 120-210 ms. Our title went out once, so it lost
+when it came before the last of them.
+
+Since then that text is muted (`exportmute_set`, `navmute.c`). ExportController's CAN thread
+calls the function that builds the frame with the source in `r1`, and sends nothing when it
+answers below 0. The call goes to four instructions of ours first:
+
+```
+cmp   r1, #10      ; Android Auto
+mvneq r0, #0       ; -1: nothing to send
+bxeq  lr
+b     <the builder>
+```
+
+- **Only Android Auto's text is kept back.** The radio, USB and the phone's calls are built as
+  before, also while it is muted, so a change of source can't lose their frame.
+- They are in the unused end of the last page of the program's code (`EXPORTMUTE_CHECK`),
+  written before the call is changed, and stay there after it is put back. Nothing on the disk
+  changes. The code is checked first; another build is left alone.
+- **Muted only once our title went out,** since the NAC's first frame may be what tells the
+  MATT the source. Our title goes out once more 0.5 s after the muting.
+- Looked at again every 2 s. Undone with another source, with `CLUSTER=0`, when the track can't
+  be sent, when the service ends, and at its next start if it was killed.
+- Where it can't be muted, our title is sent again after 0.5 s, then every 5 s.
+- The NAC's frame also says whether the sound is muted; ours always says it isn't.
+
+`TRACK_PROJECTION=1` in `etc/aanav.conf` (off by default, at once) sends the track in the
+projection layout: 1080 = 4, 1081 = 7, 1082 = 1083 = 0, 1084 the text. That MATT_C shows it with
+a music note. The bench MATT shows no title then.
+
+To try on a NAC: `0x328` on the bus at track changes (only ours), radio and USB after Android
+Auto, and whether the title still shows with the NAC's own text muted.
 
 ### The track on the MATT: 0x328 (2026-12-01)
 

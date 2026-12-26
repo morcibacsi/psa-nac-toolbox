@@ -4,7 +4,7 @@
 Four tables in the source hold what differs between the NAC's firmwares:
 
     sigmap.c   the display signals' numbers (tools/signal_numbers.py)
-    navmute.c  quieting TomTom, and its speed limit
+    navmute.c  quieting TomTom, and its speed limit; quieting Android Auto's text
     nmelib.c   lanes from Android Auto
     aawifi.c   Wireless Android Auto: the Bluetooth library (spp_libs)
 
@@ -149,6 +149,32 @@ def navmute_line(n: tuple[int, ...]) -> str:
     return f"    {{{{{sites}}}, 0x{n[8]:05x}}},"
 
 
+# ExportController's call of the frame builder and what is around it: ldr r1, [r0, #0x44] comes first
+EXPORT_WORDS = {0x00: 0xE5901044, 0x1C: 0xE1A02005, 0x30: 0xE3500000, 0x34: 0xBA000004, 0x44: 0xE5923020,
+                0x48: 0xE12FFF33}
+BUILDER_WORDS = {0x04: 0xE92D43F0, 0x18: 0xE1A05001, 0x50: 0xE2450009, 0x54: 0xE3500007}
+EXPORT_CHECK = 0x28FF0  # navmute.h's EXPORTMUTE_CHECK: 16 bytes after the code, in its last page
+
+
+def exportmute(d: bytes) -> tuple[int, int]:
+    """(call, the word there)"""
+    lib = Library(d)
+    base, size = next((start, size) for _, start, size, flags in lib.loaded if flags & 1)
+    call = one([a for a in lib.find([EXPORT_WORDS[0]])
+                if all(lib.word(a + o) == w for o, w in EXPORT_WORDS.items())], "ExportController's builder call") + 0x2C
+    word = lib.word(call) or 0
+    if word >> 24 != 0xEB:
+        raise NotFound("ExportController has other code: the patch has to be worked out again")
+    expect(lib, branch_target(call, word), BUILDER_WORDS, "ExportController's frame builder")
+    if not size <= EXPORT_CHECK <= (size + 0xFFF & ~0xFFF) - 16:
+        raise NotFound("no room for our instructions after ExportController's code: EXPORTMUTE_CHECK has to move")
+    return call - base, word
+
+
+def exportmute_line(n: tuple[int, ...]) -> str:
+    return f"    {{0x{n[0]:05x}, 0x{n[1]:08x}}},"
+
+
 # --- nmelib.c ----------------------------------------------------------------
 
 # the end of both version requests: minor = 5, major = 1 and the rest of the six bytes
@@ -239,6 +265,10 @@ def navmute_rows(text: str) -> list[tuple]:
     return [_hex(row) for row in _block(text, "navmute_libs").splitlines() if row.strip()]
 
 
+def exportmute_rows(text: str) -> list[tuple]:
+    return [_hex(row) for row in _block(text, "exportmute_builds").splitlines() if row.strip()]
+
+
 def nmelib_rows(text: str) -> list[tuple]:
     return [_hex(row) for row in _block(text, "table").splitlines() if row.strip()]
 
@@ -252,6 +282,7 @@ def spp_rows(text: str) -> list[tuple]:
 TABLES = [
     (NAVMUTE, "usr/lib/ovip/AppFwk/Domains/libAfwNavExport.so.1.0.0", navmute_rows, lambda d, _: navmute(d),
      navmute_line),
+    (NAVMUTE, "usr/bin/ExportController", exportmute_rows, lambda d, _: exportmute(d), exportmute_line),
     (NMELIB, "usr/lib/cinemo/libNmeAndroidAuto.so", nmelib_rows, lambda d, _: nmelib(d), nmelib_line),
     (SPP, "usr/lib/libbt-spp.so.1.0", spp_rows, spp, spp_line),
 ]

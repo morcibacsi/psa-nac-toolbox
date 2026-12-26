@@ -51,7 +51,7 @@ def load_settings_values(runner: Any) -> tuple[dict[str, Any] | None, str]:
     return ({"enabled": bool(s.ENABLED), "start": bool(s.START), "turn_image": bool(s.TURN_IMAGE),
              "cluster": bool(s.CLUSTER), "cluster_offset": s.CLUSTER_OFFSET,
              "street_map": bool(s.STREET_MAP), "lanes": bool(s.LANES), "lane_text": bool(s.LANE_TEXT),
-             "quiet_nav": bool(s.QUIET_NAV), "lane_test": bool(s.LANE_TEST), "log": bool(s.LOG),
+             "quiet_nav": bool(s.QUIET_NAV), "track_projection": bool(s.TRACK_PROJECTION), "lane_test": bool(s.LANE_TEST), "log": bool(s.LOG),
              "map": an.map_to_text(s.MAP)},
             f"loaded from the NAC ({an.CONF})")
 
@@ -180,6 +180,8 @@ SETTING_PARAMS = [
     ActionParam("lanes", f"LANES: {an.HELP['LANES']}", type="bool", required=False, default=False),
     ActionParam("lane_text", f"LANE_TEXT: {an.HELP['LANE_TEXT']}", type="bool", required=False, default=False),
     ActionParam("quiet_nav", f"QUIET_NAV: {an.HELP['QUIET_NAV']}", type="bool", required=False, default=True),
+    ActionParam("track_projection", f"TRACK_PROJECTION: {an.HELP['TRACK_PROJECTION']}", type="bool", required=False,
+                default=False),
     ActionParam("lane_test", f"LANE_TEST: {an.HELP['LANE_TEST']}", type="bool", required=False, default=False),
     ActionParam("log", f"LOG: {an.HELP['LOG']}", type="bool", required=False, default=False),
     ActionParam("map", "MAP: the replacements, from>to separated by spaces (UTF-8; empty = none)",
@@ -247,6 +249,7 @@ class AanavSettingsAction(Action):
                                if settings.LANES else "off",
             "texts in the lane picture": "on: street, distance left and arrival time" if settings.LANE_TEXT else "off",
             "the NAC's own navigation": "kept off the displays while Android Auto guides" if settings.QUIET_NAV else "may write to the displays",
+            "Android Auto's track": "in the cluster's Android Auto layout" if settings.TRACK_PROJECTION else "in the USB layout",
             "junction picture test": "on" if settings.LANE_TEST else "off",
             "logging": "on: /tmp/nac-aanav*.log, with the streets of the route" if settings.LOG else "off",
         }

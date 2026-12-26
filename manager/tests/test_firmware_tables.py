@@ -73,6 +73,28 @@ def test_bluetooth_library():
     assert ft.spp(none, [(hashlib.sha256(none).hexdigest(), 0, 0, 0, "")])[3] == 0
 
 
+def exporter() -> bytearray:
+    words = {0x100 + o: w for o, w in ft.EXPORT_WORDS.items()}
+    words |= {0x12C: 0xEB000000 | ((0x400 - 0x12C - 8) // 4 & 0xFFFFFF)}
+    words |= {0x400 + o: w for o, w in ft.BUILDER_WORDS.items()}
+    words |= {0x200: ft.EXPORT_WORDS[0]}  # the same instruction elsewhere
+    return elf(words)
+
+
+def test_finds_the_exporters_call(monkeypatch):
+    monkeypatch.setattr(ft, "EXPORT_CHECK", 0x6000)
+    with pytest.raises(ft.NotFound, match="no room"):  # the code fills its last page
+        ft.exportmute(bytes(exporter()))
+    d = exporter()
+    struct.pack_into("<I", d, 52 + 16, 0x5F00)
+    monkeypatch.setattr(ft, "EXPORT_CHECK", 0x5FF0)
+    n = ft.exportmute(bytes(d))
+    assert n[0] == 0x12C and ft.branch_target(*n) == 0x400
+    struct.pack_into("<I", d, 0x450, 0)
+    with pytest.raises(ft.NotFound, match="frame builder"):
+        ft.exportmute(bytes(d))
+
+
 def test_the_lines_are_written_as_in_the_source():
     for source, _, read, _, line in ft.TABLES:
         text = source.read_text(encoding="utf-8")
@@ -86,6 +108,9 @@ def test_table_sizes_agree():
     header = ft.NAVMUTE.with_suffix(".h").read_text(encoding="utf-8")
     assert int(re.search(r"#define NAVMUTE_LIBS (\d+)", header)[1]) == len(
         ft.navmute_rows(ft.NAVMUTE.read_text(encoding="utf-8")))
+    assert int(re.search(r"#define EXPORTMUTE_BUILDS (\d+)", header)[1]) == len(
+        ft.exportmute_rows(ft.NAVMUTE.read_text(encoding="utf-8")))
+    assert int(re.search(r"#define EXPORTMUTE_CHECK (0x\w+)u", header)[1], 16) == ft.EXPORT_CHECK
 
 
 @pytest.mark.skipif(not FIRMWARES.is_dir(), reason="the unpacked firmwares aren't on this PC")

@@ -42,6 +42,7 @@ HELP = {
     "LANES": "experiment: 1 = report Android Auto 1.6 so the phone may send lane guidance (next phone connect)",
     "LANE_TEXT": "1 = also put texts in the lane picture: the street in the large box, the distance left and the arrival time in the narrow one (at once)",
     "QUIET_NAV": "1 = keep the NAC's own navigation off the displays while Android Auto guides (at once); 0 = only write over it",
+    "TRACK_PROJECTION": "1 = send Android Auto's track to the cluster in its Android Auto layout instead of the USB one; some clusters show nothing then (at once)",
     "LANE_TEST": "experiment: 1 = show the display's junction pictures 1-9, 5 s each, twice, while nothing guides (off and on again to repeat)",
     "LOG": "1 = log the directions, with the streets of the route, to /tmp/nac-aanav*.log and why the turn "
            "pop-up opened and closed, and the NAC's system log to /tmp/nac-syslog (at once, nothing restarts)",
@@ -49,7 +50,8 @@ HELP = {
     "STREET_MAP": "1 = in street names for the displays, replace letters as the MAP lines say",
     "CLUSTER_OFFSET": "only for a firmware the App service doesn't know: added to the displays' signal IDs from 900 up (docs/research/SENSOR_INJECT_44.md)",
 }
-SWITCHES = ("ENABLED", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT", "QUIET_NAV", "LANE_TEST", "LOG")
+SWITCHES = ("ENABLED", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT", "QUIET_NAV",
+            "TRACK_PROJECTION", "LANE_TEST", "LOG")
 # CLUSTER_OFFSET's range: cluster.h's CLUSTER_OFFSET_MAX (docs/research/SENSOR_INJECT_44.md)
 OFFSET_MAX = 200
 
@@ -70,6 +72,7 @@ class AanavSettings:
     LANES: int = 0     # experiment, off by default
     LANE_TEXT: int = 0
     QUIET_NAV: int = 1
+    TRACK_PROJECTION: int = 0
     LANE_TEST: int = 0  # experiment, off by default
     LOG: int = 0       # the directions have the route in them: only when asked for
     CLUSTER_OFFSET: int = 0

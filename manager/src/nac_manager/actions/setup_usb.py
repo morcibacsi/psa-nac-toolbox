@@ -47,7 +47,7 @@ def _setting_param(app: str, key: str, description: str, current: Any,
 
 _BINARY_KEYS = {
     "ENABLED", "INVERT", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT",
-    "QUIET_NAV", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
+    "QUIET_NAV", "TRACK_PROJECTION", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
     "HIDE_COLUMNS", "PHONE",
 }
 

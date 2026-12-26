@@ -20,6 +20,7 @@ function Toggle({row, label, on, flip, changed, state}) {
 
 const guidanceGroups = [
     ['Directions', ['START', 'TURN_IMAGE', 'STREET_MAP', 'QUIET_NAV']],
+    ['Track title', ['TRACK_PROJECTION']],
     ['Lane guidance', ['LANES', 'LANE_TEXT']],
     ['Diagnostics', ['LANE_TEST', 'LOG', 'CLUSTER_OFFSET']],
     ['Other settings', []]

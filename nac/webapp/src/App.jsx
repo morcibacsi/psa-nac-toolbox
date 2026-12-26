@@ -32,6 +32,7 @@ const settingDescriptions = {
     'aanav/TURN_IMAGE': ['Turn images', 'Receive turn graphics from the phone on the next connection.'],
     'aanav/STREET_MAP': ['Street name characters', 'Replace letters the displays cannot show.'],
     'aanav/QUIET_NAV': ['Hide NAC guidance', 'Hide the NAC’s own directions while Android Auto guides.'],
+    'aanav/TRACK_PROJECTION': ['Android Auto track layout', 'Send the track title to the cluster as Android Auto instead of USB. Some clusters show no title then.'],
     'aanav/LANES': ['Request lane guidance', 'Experimental. Request lane data using Android Auto 1.6 on the next connection.'],
     'aanav/LANE_TEXT': ['Lane details', 'Add street, distance remaining and arrival time to the lane image.'],
     'aanav/LANE_TEST': ['Test junction images', 'Experimental. Only while parked with no route active. Cycles through nine images.'],

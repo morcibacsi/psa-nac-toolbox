@@ -17,7 +17,7 @@ Unpack it (the files listed below are enough) and run
 python tools/firmware_tables.py <folder of the unpacked firmware>
 ```
 
-The places that differ between firmwares are in four tables, one line per version of the
+The places that differ between firmwares are in five tables, one line per version of the
 file. The script finds them in the firmware's files, says for each table whether it has
 them already, and prints the line to add:
 
@@ -25,11 +25,13 @@ them already, and prints the line to add:
 |---|---|---|
 | `nac/apps/appserver/src/sigmap.c` | display signal numbers | the version in `/etc/os-release` |
 | `nac/apps/appserver/src/navmute.c` (`navmute_libs`) | quieting TomTom, its speed limit | the code at those places |
+| the same (`exportmute_builds`) | quieting the NAC's own text for Android Auto | the code at those places |
 | `nac/apps/aanav/src/nmelib.c` | lanes | the code at those places |
 | `nac/apps/aawifi/src/aawifi.c` (`spp_libs`) | Wireless: the Bluetooth library | the file's SHA-256 |
 
 When one is chosen by the code or the file, a firmware with the same one works without a new
-line. With a line added to `navmute_libs`, raise `NAVMUTE_LIBS` in `navmute.h`; `test_nmelib.c`
+line. With a line added to `navmute_libs` or `exportmute_builds`, raise `NAVMUTE_LIBS` or
+`EXPORTMUTE_BUILDS` in `navmute.h`; `test_nmelib.c`
 has the numbers of `nmelib.c` again. Then run the tests and rebuild.
 
 When the script says that something can't be found, the code itself changed there, and the
@@ -216,6 +218,23 @@ its distance changed. It has its own line in `navmute_libs`:
 | `NavZoomMsg::send` | 0x0db88 | 0xebffe068 |
 | `NavLaneMsg::send` | 0x102b0 | 0xebffd69e |
 | `InfoNav2Msg::setAdvisedSpeed` | 0x1701c | the word changed is at 0x17034, same value |
+
+### Quieting the NAC's own text for Android Auto
+
+Source: `nac/apps/appserver/src/navmute.c` (`exportmute_builds`). Notes: [ANDROID_AUTO.md](ANDROID_AUTO.md),
+"The NAC writes over the track".
+
+In `/usr/bin/ExportController`, offsets from the start of the program (loaded at 0x8000):
+
+| Firmware | The call | Its word | The frame builder |
+|---|---|---|---|
+| 42.01.72.32 | 0x1f4b4 | 0xebffff42 | 0x1f1c4 |
+| 42.03.31.32, 42.03.33.42 | 0x1f534 | 0xebffff42 | 0x1f244 |
+| 44.02.13.12, 44.02.16.52, 44.06.44.22 | 0x1f528 | 0xebffff3e | 0x1f228 |
+| 44.07.05.22, 44.07.33.32 | 0x1f524 | 0xebffff3e | 0x1f224 |
+
+Our four instructions go to 0x28ff0 in all of them: the code ends at 0x28178-0x28200 and its
+last page at 0x29000. Android Auto is source 10 in all eight. Not run on a NAC yet.
 
 ### Wireless Android Auto
 

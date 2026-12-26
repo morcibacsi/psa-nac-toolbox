@@ -207,6 +207,10 @@ int cluster_lane_texts(const char *conf_path);
  * displays while Android Auto guides (navmute.h). Missing: 1. */
 int cluster_quiet_nav(const char *conf_path);
 
+/* TRACK_PROJECTION=1, read the same way: Android Auto's track in 0x328's
+ * projection layout instead of the media one (cluster_projection_body) */
+int cluster_track_projection(const char *conf_path);
+
 /* LANE_TEST=1, read the same way: switched on while nothing guides, the sender
  * shows the MATT's junction pictures 1-9 one after the other, twice, each with
  * its number in the texts, to find out what the car's MATT draws for each.
@@ -281,13 +285,27 @@ void cluster_apply_map(const struct cluster_map *map, const char *in, char *out,
  * artist, cut to CLUSTER_MEDIA_ARTIST characters, still shows. At most
  * CLUSTER_MEDIA_TEXT bytes, cut at a character boundary. Sent when it
  * changes; the NAC's own export takes the MATT back with the next source.
- * Under the same CLUSTER=1 switch. */
+ * Under the same CLUSTER=1 switch.
+ *
+ * Another MATT (a user's MATT_C) draws the projection layout too, and shows the
+ * NAC's "Android Auto: <app>" over the title. So that text is muted while ours
+ * shows (exportmute_set in navmute.h); where it can't be, ours is repeated.
+ * With TRACK_PROJECTION=1 ours goes in that layout, for such a MATT:
+ *   1080 type 4 (projection), 1081 7 (Android Auto), 1082 mute 0, 1083 0,
+ *   1084 the text. The bench MATT ignores it and would show no title. */
 #define CLUSTER_MEDIA_TEXT 90
 #define CLUSTER_MEDIA_SHOWN 46
 #define CLUSTER_MEDIA_ARTIST 20
 #define CLUSTER_MEDIA_USB 3
 size_t cluster_media_text(const char *song, const char *artist, unsigned char *out);
 void cluster_media_body(const unsigned char *text, size_t len, struct dbus_buffer *body);
+void cluster_projection_body(const unsigned char *text, size_t len, struct dbus_buffer *body);
+
+/* One step of the sender for the track; the tests call it with their own times */
+struct media_now;
+void cluster_track_step(int enabled, int projection, int resend, const struct media_now *m, uint32_t now);
+/* Tests: the calls go to this file, and whether the NAC's own text can be muted */
+void cluster_test_sink(const char *path, int can_mute);
 
 /* Testing (nac-clustertest): send one 0x328 media frame at a chosen signal-ID
  * offset (the media base 1069 + offset, the text at 1078 + offset),

@@ -83,6 +83,9 @@ static void signal_number_tests(const char *conf)
           sigmap_id(sigmap_find("44.02.16.52"), 154) == 154 && sigmap_id(sigmap_find("42.01.72.32"), 154) == 154,
           "the speed limit's number");
     CHECK(sigmap_id(sigmap_find("44.02.13.12"), 943) == 957, "44.02.13.12 street");
+    CHECK(sigmap_id(sigmap_find("44.02.13.12"), 296) == 301 && sigmap_id(sigmap_find("44.07.05.22"), 322) == 328 &&
+          sigmap_id(sigmap_find("44.06.44.22"), 296) == 296, "the head-up display's numbers");
+    CHECK(sigmap_guess(0).hud == 0 && sigmap_guess(3).hud == SIGMAP_NONE, "unknown on an unknown firmware that moved");
 
     write_file(os, "VERSION_ID=\"NAC_SOC_SYS_99.01.02.03_NAC\"\n");
     cluster_signals(conf, os);
@@ -432,6 +435,29 @@ int main(void)
     CHECK(strstr(got, "b303000000000000010000000000") && strstr(got, "b403000000000000010000001b") &&
           strstr(got, "cc030000000000000100000000") && strstr(got, "ce030000000000000100000000"),
           "the end: FIN_CONSIGNE 0, distance invalid, no roundabout, no name: %s", got);
+
+    /* the head-up display's 0x3A1: the pop-up's instruction, without its type and street */
+    st.bar = 6;
+    for (int takeover = 0; takeover < 2; takeover++) {  /* it keeps its bar while the MATT shows lanes */
+        st.lane_takeover = (unsigned char)takeover;
+        cluster_body(&st, CLUSTER_HUD, &body);
+        hex(&body, got);
+        for (int i = 0; i < 27; i++) {
+            char sig[40];
+            unsigned want = i >= 2 && i < 10 ? i >= 4 : want_zoom[i + 1];
+            sprintf(sig, "%02x0100000000000001000000%02x", (296 + i) & 0xff, want);
+            CHECK(strstr(got, sig), "head-up display signal %d = %u", 296 + i, want);
+        }
+    }
+    CHECK(!strcmp(ids(&body), "296 297 298 299 300 301 302 303 304 305 306 307 308 309 310 311 312 313 314 315 316 "
+                              "317 318 319 320 321 322"), "0x3A1's signals: %s", ids(&body));
+    st.lane_takeover = 0;
+    st.bar = 0;
+    cluster_body(&st, CLUSTER_HUD_END, &body);
+    hex(&body, got);
+    CHECK(strstr(got, "280100000000000001000000""00") && strstr(got, "290100000000000001000000""1a") &&
+          strstr(got, "310100000000000001000000""00") && strstr(got, "420100000000000001000000""00"),
+          "its end: 1A 00 00 00 00 00 00, as at rest: %s", got);
 
     /* lanes (Android Auto 1.6): codes, centred in the 8 slots */
     unsigned char ln[CLUSTER_LANES];

@@ -6,15 +6,15 @@
 
 /* One line per firmware, as tools/firmware_tables.py prints it */
 static const struct sigmap table[] = {
-    /* firmware      info limit high */
-    {"42.01.72.32",  0,   0,    0},
-    {"42.03.31.32",  0,   0,    0},
-    {"42.03.33.42",  0,   0,    0},
-    {"44.02.13.12",  1,   1,    14},
-    {"44.02.16.52",  0,   0,    0},
-    {"44.06.44.22",  0,   0,    0},
-    {"44.07.05.22",  1,   1,    15},
-    {"44.07.33.32",  1,   1,    15},
+    /* firmware      info limit high hud */
+    {"42.01.72.32",  0,   0,    0,   0},
+    {"42.03.31.32",  0,   0,    0,   0},
+    {"42.03.33.42",  0,   0,    0,   0},
+    {"44.02.13.12",  1,   1,    14,  5},
+    {"44.02.16.52",  0,   0,    0,   0},
+    {"44.06.44.22",  0,   0,    0,   0},
+    {"44.07.05.22",  1,   1,    15,  6},
+    {"44.07.33.32",  1,   1,    15,  6},
 };
 
 int sigmap_firmware(const char *path, char *out, size_t size)
@@ -49,7 +49,7 @@ const struct sigmap *sigmap_find(const char *firmware)
 
 struct sigmap sigmap_guess(int high)
 {
-    struct sigmap map = {"", high > 0, high > 0, high};
+    struct sigmap map = {"", high > 0, high > 0, high, high > 0 ? SIGMAP_NONE : 0};
     return map;
 }
 
@@ -59,6 +59,8 @@ int sigmap_id(const struct sigmap *map, int id)
         return id + map->info;
     if (id >= 153 && id <= 159)
         return id + map->limit;
+    if (id >= 296 && id <= 322)
+        return id + map->hud;
     if (id >= 900)
         return id + map->high;
     return id;

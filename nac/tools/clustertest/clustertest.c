@@ -12,7 +12,7 @@
  * The second form sends a next turn instead, as the Android Auto sender does
  * (0x169 with pictogram P and the distance, then the street name in 0x229);
  * --bar B shows the zoom pop-up instead of the street, with B of its 8
- * countdown segments lit; --junction S (1-15) draws it from the segments as
+ * countdown segments lit, also on the head-up display (0x3A1); --junction S (1-15) draws it from the segments as
  * TomTom does (S an arrow, 4 right, 12 left; straight on plain) instead of
  * the fixed pictogram. --lanes L adds the lane message (0x229
  * ID_EXPORT_NAV_LANE) after it, L as the hook writes lanes: left to right,

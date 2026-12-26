@@ -28,6 +28,8 @@ TABLE = Path(__file__).resolve().parents[1] / "nac" / "apps" / "appserver" / "sr
 # Below 900: each signal's (width, first bit); the first number.
 INFO = (0x169, 90, [(1, 0), (1, 1), (6, 2), (14, 10), (1, 24), (1, 25), (14, 26), (13, 40), (5, 53), (6, 58)])
 LIMIT = (0x1E9, 153, [(8, 0), (8, 8)])
+HUD = (0x3A1, 296, [(1, 2), (5, 3)] + [(1, 8 + i) for i in range(8)] + [(2, 16 + 2 * i) for i in range(15)]
+       + [(1, 46), (6, 50)])
 # From 900 up: (frame, number of signals, first number) of each group.
 HIGH = [(0x229, 24, 919), (0x229, 3, 943), (0x229, 29, 946),
         (0x328, 10, 1055), (0x328, 4, 1065), (0x328, 10, 1069), (0x328, 1, 1079), (0x328, 5, 1080)]
@@ -84,20 +86,20 @@ def high_number(d: bytes) -> int:
     return moved[0]
 
 
-def numbers(d: bytes) -> tuple[int, int, int]:
-    """(info, limit, high), as in sigmap.c, from the SensorFramework file"""
-    return low_number(d, *INFO), low_number(d, *LIMIT), high_number(d)
+def numbers(d: bytes) -> tuple[int, int, int, int]:
+    """(info, limit, high, hud), as in sigmap.c, from the SensorFramework file"""
+    return low_number(d, *INFO), low_number(d, *LIMIT), high_number(d), low_number(d, *HUD)
 
 
-def table(text: str) -> dict[str, tuple[int, int, int]]:
+def table(text: str) -> dict[str, tuple[int, int, int, int]]:
     """The lines of sigmap.c"""
-    rows = re.findall(r'^\s*\{"([\d.]+)",\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\},', text, re.M)
-    return {v: (int(a), int(b), int(c)) for v, a, b, c in rows}
+    rows = re.findall(r'^\s*\{"([\d.]+)",\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\},', text, re.M)
+    return {v: (int(a), int(b), int(c), int(h)) for v, a, b, c, h in rows}
 
 
-def line(version: str, n: tuple[int, int, int]) -> str:
+def line(version: str, n: tuple[int, int, int, int]) -> str:
     first = f'    {{"{version}",'
-    return f"{first:<21}{n[0]},   {n[1]},    {n[2]}}},"
+    return f"{first:<21}{n[0]},   {n[1]},    {f'{n[2]},':<5}{n[3]}}},"
 
 
 def main(argv: list[str] | None = None) -> int:

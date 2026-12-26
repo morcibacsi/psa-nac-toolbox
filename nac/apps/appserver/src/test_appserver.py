@@ -930,13 +930,26 @@ def test_navigation():
 
 # --- the turns on the car's displays (cluster.c), through the -y sink ------------
 
+HUD = {str(i) for i in range(296, 323)}  # 0x3A1
+
+
+def hud_calls(path):
+    """The calls for the head-up display, each as (FIN_CONSIGNE, distance, bar segments lit)"""
+    with open(path) as f:
+        calls = [dict(item.split(":", 1) for item in line.split()[1:]) for line in f if " 296:" in line]
+    check(all(call.keys() == HUD for call in calls), "the head-up display's signals go in a call of their own")
+    return [(call["296"], call["297"], sum(call[str(298 + i)] == "01" for i in range(8))) for call in calls]
+
+
 def sink_calls(path, repeats=False):
-    """The sender's calls; its repeats (the same as the last of that message) only when asked for"""
+    """The sender's calls, without the head-up display's (hud_calls); its repeats (the same
+    as the last of that message) only when asked for"""
     try:
         with open(path) as f:
             calls = [dict(item.split(":", 1) for item in line.split()[1:]) for line in f if line.startswith("setSignals")]
     except FileNotFoundError:
         return []
+    calls = [call for call in calls if not HUD & call.keys()]
     if repeats:
         return calls
     out, last = [], {}
@@ -2024,6 +2037,9 @@ def test_cluster_popup_sender():
                   f"0x169 and the street repeated about once a second: {again}")
             nav_send(sock, {"type": "focus", "mode": 1})
             check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
+            # the head-up display: with the pop-up, only changes, although the rest is repeated here
+            check(hud_calls(sink) == [("01", "13", 8), ("00", "1a", 0), ("01", "10", 8), ("01", "02", 3),
+                                      ("00", "1a", 0)], f"the head-up display: {hud_calls(sink)}")
             before = len(sink_calls(sink, repeats=True))
             time.sleep(1.5)
             check(len(sink_calls(sink, repeats=True)) == before, "after the end nothing is repeated")
@@ -2101,6 +2117,8 @@ def test_cluster_lane_sender():
             check(wait_for(lambda: lanes()[-1].get("938") == "0a"), f"closer: the lanes' distance {lanes()[-1]}")
             check(len([c for c in sink_calls(sink, repeats=True) if "946" in c]) == zooms,
                   "and no zoom, which would take their place on the MATT")
+            check(wait_for(lambda: hud_calls(sink)[-1] == ("01", "0a", 8)),
+                  f"the head-up display goes on with the turn: {hud_calls(sink)}")
             nav_send(sock, dict(turn, lanes=""))
             check(wait_for(lambda: sink_calls(sink)[-1].get("940") == "00" and
                            [c for c in sink_calls(sink) if "946" in c][-1].get("948") == "0a"),

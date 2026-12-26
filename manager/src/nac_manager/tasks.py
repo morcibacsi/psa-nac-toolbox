@@ -529,7 +529,7 @@ TASKS: list[Task] = [
             "(a connected phone reconnects). Saving also retries a hook build that was taken out "
             "after the service failed with it. CLUSTER also shows Android Auto's next turn (arrow, "
             "distance, street name) on the car's displays: nac-appserver sends it on the CAN bus "
-            "(0x169, 0x229, 0x0A9) through the NAC's own sensor service while Android Auto guides, "
+            "(0x169, 0x229, 0x3A1) through the NAC's own sensor service while Android Auto guides, "
             "and ends it when guidance ends; it needs the App service with this feature and takes "
             "effect without a restart. CLUSTER_OFFSET is only for a "
             "firmware nac-appserver doesn't know: it has the signal numbers of the known ones itself. STREET_MAP replaces letters a display can't draw in the "

@@ -20,8 +20,11 @@ struct sigmap {
     int info;              /* added to 90-99, the turn (0x169) */
     int limit;             /* added to 153-159, the speed limit's frame (0x1E9) */
     int high;              /* added from 900 up: street, pop-up, lanes (0x229), media (0x328) */
+    int hud;               /* added to 296-322, the turn on the head-up display (0x3A1);
+                            * SIGMAP_NONE: not known, so it isn't sent */
 };
 
+#define SIGMAP_NONE (-1)
 #define SIGMAP_OS_RELEASE "/etc/os-release"
 
 /* The firmware's version, "42.01.72.32", from its os-release file. 1, or 0
@@ -33,7 +36,7 @@ const struct sigmap *sigmap_find(const char *firmware);
 
 /* For a firmware that isn't in the table: from the offset of the signals from
  * 900 up alone. Every firmware seen so far that moves those also moves the
- * lower ones by one. */
+ * lower ones by one. 0x3A1 moved by 5 on one and 6 on others: not known then. */
 struct sigmap sigmap_guess(int high);
 
 /* A 42.01.72.32 signal number on the map's firmware */

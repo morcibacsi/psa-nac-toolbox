@@ -252,6 +252,7 @@ follow the version number: 44.02.16.52 and 44.06.44.22 have the 42.x one.
 |---|---|---|---|---|
 | Turn: arrow, distance and the rest | 0x169 | 90-99 | **91-100** | **91-100** |
 | Speed limit (`VITESSE_CONSEIL`) | 0x1E9 | 154 | **155** | **155** |
+| Turn on the head-up display | 0x3A1 | 296-322 | **301-327** (+5) | **302-328** (+6) |
 | Lanes, street, pop-up | 0x229 | 919, 943, 946 | 933, 957, 960 (+14) | 934, 958, 961 (+15) |
 | Media text's frame | 0x328 | 1055-1084 | 1069-1098 (+14) | 1070-1099 (+15) |
 
@@ -264,7 +265,7 @@ their 42.01.72.32 numbers. `tools/firmware_tables.py` gets the numbers from
 `tools/signal_numbers.py`, which stops with an error when the frames look different from
 the ones our apps know. A firmware without a line uses `CLUSTER_OFFSET` from
 `etc/aanav.conf` (0 unless set) for the signals from 900 up, and one more for the lower ones
-when that is above 0.
+when that is above 0. The head-up display's aren't known then, and nothing is sent for it.
 
 Until 2026-12-17 the turn and the speed limit went out one too low on 44.02.13.12 and both
 44.07. The corrected numbers are read from the files; not tried on a NAC yet.

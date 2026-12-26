@@ -15,6 +15,8 @@
  *                                shown briefly near 1 km and from 400 m until
  *                                the maneuver changes. FIN_CONSIGNE = 0
  *                                ends it and returns the display to its page.
+ *   0x3A1 ID_EXPORT_NAV_ROSACE   296-322: the same instruction for the head-up
+ *                                display, which doesn't get 0x229
  * (Not 0x0A9 ID_EXPORT_NAV2_NOMRUE: SensorFramework rejects its signals here.)
  *
  * Only changes are sent; when guidance ends, once the "inactive" values the
@@ -221,9 +223,10 @@ const char *cluster_popup_reason(const struct cluster_popup *popup, const struct
 /* The setSignals body, a(iiay), with the parts asked for: the 0x169 signals,
  * the street name (NOMRUE), the detailed instruction (ZOOM), or its end, the
  * lanes (LANE, with the pop-up's distance and bar), or their end (no lanes,
- * FIN_CONSIGNE 0). */
+ * FIN_CONSIGNE 0), and the instruction on the head-up display (0x3A1), or its
+ * end. That one keeps its bar while the lanes show: it doesn't get them. */
 enum { CLUSTER_INFO = 1, CLUSTER_STREET = 2, CLUSTER_ZOOM = 4, CLUSTER_ZOOM_END = 8,
-       CLUSTER_LANE = 16, CLUSTER_LANE_END = 32 };
+       CLUSTER_LANE = 16, CLUSTER_LANE_END = 32, CLUSTER_HUD = 64, CLUSTER_HUD_END = 128 };
 void cluster_body(const struct cluster_state *s, int parts, struct dbus_buffer *body);
 
 /* CLUSTER=0|1 from a settings file (the last one wins; missing: 0) */

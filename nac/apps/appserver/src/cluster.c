@@ -20,11 +20,10 @@ enum {
     SIG_ETAT_NAV = 90, SIG_ETAT_CALCUL, SIG_NUM_PICTO_PRECONS, SIG_ALT, SIG_PICTO_DRAP_ARRIVEE,
     SIG_PICTO_HEURE_ARRIVEE, SIG_ARRIVEE, SIG_DISTANCE_PRECONS, SIG_HEURE, SIG_MINUTE,
     SIG_NAV_NOMRUE_TYPE = 943, SIG_NAV_NOMRUE_ZONE = 944, SIG_NAV_NOMRUE_NOM = 945,
-    /* ID_EXPORT_NAV_ZOOM (0x229): TYPE_INFONAV, FIN_CONSIGNE, DISTANCE_CONS,
-     * SEG_DEC_1-8, SEG_ANGLE_1-15, SEG_MQ_RP, NUM_PICTO_CONS, NOM_RUE */
-    SIG_ZOOM_TYPE = 946, SIG_ZOOM_FIN_CONSIGNE, SIG_ZOOM_DISTANCE, SIG_ZOOM_SEG_DEC_1,
-    SIG_ZOOM_SEG_ANGLE_1 = SIG_ZOOM_SEG_DEC_1 + 8, SIG_ZOOM_SEG_MQ_RP = SIG_ZOOM_SEG_ANGLE_1 + 15,
-    SIG_ZOOM_PICTO, SIG_ZOOM_NOM,
+    /* ID_EXPORT_NAV_ZOOM (0x229): TYPE_INFONAV, put_instruction()'s 27, NOM_RUE */
+    SIG_ZOOM_TYPE = 946, SIG_ZOOM_FIN_CONSIGNE, SIG_ZOOM_NOM = SIG_ZOOM_FIN_CONSIGNE + 27,
+    /* ID_EXPORT_NAV_ROSACE (0x3A1), for the head-up display: the same 27 */
+    SIG_HUD_FIN_CONSIGNE = 296,
     /* ID_EXPORT_NAV_LANE (0x229): NavLaneMsg's 24 signals, in order */
     SIG_LANE_TYPE = 919, SIG_LANE_GUID_1 = 920, SIG_LANE_CARREFOUR = 928, SIG_LANE_JUNCTION_VIEW,
     SIG_LANE_SEG_DEC_1, SIG_LANE_DISTANCE = SIG_LANE_SEG_DEC_1 + 8, SIG_LANE_PICTO_BIFURCATION,
@@ -44,6 +43,7 @@ static struct sigmap g_signals;
 #define DISTANCE_UNKNOWN 0x1FFF
 #define ZOOM_DISTANCE_MAX 26      /* DISTANCE_CONS: PSA's table up to 2.4 km, as DISTANCE_PRECONS */
 #define ZOOM_DISTANCE_INVALID 0x1B
+#define HUD_DISTANCE_END 0x1A     /* NavRosaceMsg::init's value: 0x3A1 is 1A 00 00 00 00 00 00 at rest */
 #define LANE_DISTANCE_INVALID 0x1F  /* what TomTom ends its lanes with (capture 2026-12-11) */
 #define SEGMENT_BASIC 0x01
 #define SEGMENT_ARROW 0x02       /* SEG_ANGLE_n: 0 off, 1 basic, 2 arrow, 3 one way */
@@ -579,20 +579,27 @@ void cluster_media_body(const unsigned char *text, size_t len, struct dbus_buffe
     dbus_set_u32(body, 0, (uint32_t)(body->size - start));
 }
 
+/* The instruction as the pop-up and 0x3A1 both have it, 27 signals from first:
+ * FIN_CONSIGNE, DISTANCE_CONS, SEG_DEC_1-8, SEG_ANGLE_1-15, SEG_MQ_RP, NUM_PICTO_CONS */
+static void put_instruction(struct dbus_buffer *b, int first, const struct cluster_state *s, int end,
+                            unsigned end_distance, int bar)
+{
+    put1(b, first++, end ? 0 : 1);  /* 0: end of instruction, 1: ongoing */
+    put1(b, first++, end ? end_distance : s->distance);
+    for (int i = 0; i < 8; i++)  /* the countdown bar goes out from SEG_DEC_1 */
+        put1(b, first++, !end && i >= 8 - bar);
+    for (int i = 1; i <= 15; i++)  /* a junction: the road straight on as a plain segment */
+        put1(b, first++, end ? 0 : i == s->segment ? SEGMENT_ARROW : s->junction && i == 8 ? SEGMENT_BASIC : 0);
+    put1(b, first++, !end && s->segment != 0 && !s->junction);
+    /* A fixed pictogram for an ordinary turn, or an exit drawn from the
+     * segments for a roundabout. */
+    put1(b, first, end || s->segment ? 0 : s->picto);
+}
+
 static void put_zoom(struct dbus_buffer *b, const struct cluster_state *s, int end)
 {
     put1(b, SIG_ZOOM_TYPE, TYPE_INFONAV_ZOOM);
-    put1(b, SIG_ZOOM_FIN_CONSIGNE, end ? 0 : 1);  /* 0: end of instruction, 1: ongoing */
-    put1(b, SIG_ZOOM_DISTANCE, end ? ZOOM_DISTANCE_INVALID : s->distance);
-    for (int i = 0; i < 8; i++)  /* the countdown bar goes out from SEG_DEC_1 */
-        put1(b, SIG_ZOOM_SEG_DEC_1 + i, !end && !s->lane_takeover && i >= 8 - s->bar);
-    for (int i = 1; i <= 15; i++)  /* a junction: the road straight on as a plain segment */
-        put1(b, SIG_ZOOM_SEG_ANGLE_1 + i - 1,
-             end ? 0 : i == s->segment ? SEGMENT_ARROW : s->junction && i == 8 ? SEGMENT_BASIC : 0);
-    put1(b, SIG_ZOOM_SEG_MQ_RP, !end && s->segment != 0 && !s->junction);
-    /* A fixed pictogram for an ordinary turn, or an exit drawn from the
-     * segments for a roundabout. */
-    put1(b, SIG_ZOOM_PICTO, end || s->segment ? 0 : s->picto);
+    put_instruction(b, SIG_ZOOM_FIN_CONSIGNE, s, end, ZOOM_DISTANCE_INVALID, s->lane_takeover ? 0 : s->bar);
     if (end) {
         unsigned char none = 0;
         put_signal(b, SIG_ZOOM_NOM, &none, 1);
@@ -654,6 +661,8 @@ void cluster_body(const struct cluster_state *s, int parts, struct dbus_buffer *
         put_zoom(body, s, !(parts & CLUSTER_ZOOM));
     if (parts & (CLUSTER_LANE | CLUSTER_LANE_END))
         put_lane(body, s, !(parts & CLUSTER_LANE));
+    if (parts & (CLUSTER_HUD | CLUSTER_HUD_END))
+        put_instruction(body, SIG_HUD_FIN_CONSIGNE, s, !(parts & CLUSTER_HUD), HUD_DISTANCE_END, s->bar);
     dbus_set_u32(body, 0, (uint32_t)(body->size - start));
 }
 
@@ -795,13 +804,16 @@ int cluster_signals(const char *conf_path, const char *os_release)
     sigmap_firmware(os_release, firmware, sizeof firmware);
     const struct sigmap *found = sigmap_find(firmware);
     struct sigmap now = found ? *found : sigmap_guess(cluster_offset(conf_path));
-    if (known && now.info == g_signals.info && now.limit == g_signals.limit && now.high == g_signals.high)
+    if (known && now.info == g_signals.info && now.limit == g_signals.limit && now.high == g_signals.high &&
+        now.hud == g_signals.hud)
         return 0;
     known = 1;
     g_signals = now;
     fprintf(stderr, "cluster: signal numbers for firmware %s%s: turn +%d, speed limit +%d, from 900 up +%d\n",
             *firmware ? firmware : "(unknown)", found ? "" : ", which isn't in sigmap.c, from CLUSTER_OFFSET",
             now.info, now.limit, now.high);
+    if (now.hud == SIGMAP_NONE)
+        fprintf(stderr, "cluster: no turns on the head-up display (0x3A1): its numbers aren't known here\n");
     return 1;
 }
 
@@ -1045,7 +1057,7 @@ int cluster_test_nav(int offset, int picto, int meters, const char *street, int 
         s.lane_count = 1;  /* the junction view without lanes */
     s.lane_takeover = s.active && s.lane_count && g_test_takeover;
     /* separate calls, as the sender makes them: the street, zoom or lanes go out only alone */
-    int parts[4] = {CLUSTER_INFO, CLUSTER_STREET, 0, 0}, n = 2;
+    int parts[5] = {CLUSTER_INFO, CLUSTER_STREET, 0, 0, 0}, n = 2;
     if (!s.active) {
         parts[1] = CLUSTER_ZOOM_END;
         parts[2] = CLUSTER_LANE_END;
@@ -1062,6 +1074,8 @@ int cluster_test_nav(int offset, int picto, int meters, const char *street, int 
     }
     if (s.active && s.lane_count)
         parts[n++] = CLUSTER_LANE;
+    if ((!s.active || s.zoom) && g_signals.hud != SIGMAP_NONE)
+        parts[n++] = s.active ? CLUSTER_HUD : CLUSTER_HUD_END;
     for (int i = 0; i < n; i++) {
         struct dbus_buffer body;
         cluster_body(&s, parts[i], &body);
@@ -1167,6 +1181,43 @@ static void media_step(int enabled, int resend, uint32_t now)
     fails = 0;
 }
 
+/* The pop-up's instruction on the head-up display (0x3A1), when it changed and
+ * once when it's over, as TomTom does. NavigationApp leaves this message alone
+ * without a route of its own, so it isn't repeated. A failure stays here: the
+ * other displays go on. 1 while an instruction shows. */
+static int hud_step(const struct cluster_state *want, int resend, uint32_t now)
+{
+    static struct cluster_state last;
+    static int shown, fails;
+    static uint32_t retry_at;
+    if (g_signals.hud == SIGMAP_NONE)
+        return shown = 0;
+    if (resend) {
+        fails = 0;
+        last.zoom = 0;  /* again, at the new IDs */
+    }
+    int on = want->zoom != 0;
+    if (on ? shown && want->zoom == last.zoom && want->distance == last.distance && want->picto == last.picto &&
+                 want->segment == last.segment && want->junction == last.junction && want->bar == last.bar
+           : !shown)
+        return shown;
+    if (fails && (int32_t)(now - retry_at) < 0)
+        return shown;
+    if (send_body(want, on ? CLUSTER_HUD : CLUSTER_HUD_END) < 0) {
+        if (++fails == 1)
+            fprintf(stderr, "cluster: setSignals failed for the head-up display (%s)\n", last_error);
+        if (!on && fails >= 5)
+            shown = 0;  /* give up, so that the guidance can end */
+        retry_at = now + (fails < 5 ? 2000 : 60000);
+        return shown;
+    }
+    if (fails)
+        fprintf(stderr, "cluster: the head-up display works again\n");
+    fails = 0;
+    last = *want;
+    return shown = on;
+}
+
 /* navmute_set(); with the tests' sink only a line in it */
 static int quiet_nav(int on, const char **why)
 {
@@ -1195,7 +1246,7 @@ static void *sender_thread(void *arg)
     int info_valid = 0, detail_valid = 0, lane_shown = 0, enabled = -1, failing = 0;
     uint32_t retry_at = 0, repeat_at = 0, test_at = 0, quiet_at = 0;
     int quiet_wanted = 1, quiet = -1;  /* quiet: -1 not tried in this guidance, 0 it can't be done, 1 muted */
-    int confirm = 0;
+    int confirm = 0, hud_shown = 0;
     const char *why = "";
     struct stat seen = {0};
     if (!sink_file && navmute_set(0, NULL) == 2)
@@ -1254,7 +1305,7 @@ static void *sender_thread(void *arg)
         }
         if (testing && (!enabled || !cluster_picture_test(now - test_at, &want)))
             testing = 0;
-        int over = !want.active && !last_info.active && !last_detail.active && !lane_shown;
+        int over = !want.active && !last_info.active && !last_detail.active && !lane_shown && !hud_shown;
         if (quiet == 1 && (over || !quiet_wanted)) {
             quiet_nav(0, &why);
             fprintf(stderr, "cluster: the NAC's own navigation may write to the displays again\n");
@@ -1275,6 +1326,9 @@ static void *sender_thread(void *arg)
             quiet = got > 0;
             quiet_at = now;
         }
+
+        if (!failing)
+            hud_shown = hud_step(&want, resend, now);
 
         /* The lanes (Android Auto 1.6) go with the pop-up, in a call of their
          * own. While they show, as TomTom: 0x169 without arrow and distance,

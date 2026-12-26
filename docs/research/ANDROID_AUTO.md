@@ -1157,6 +1157,8 @@ a second and sending changes at once (and everything shown again regularly, see
   944 ZONE_CARTO = 1, 945 NOM_RUE): Android Auto's road of the next turn, UTF-8
   as PSA's document asks (`NOM_RUE`: "Unicode field over 72 bytes max, UTF8"),
   cut at a character boundary, with its 0.
+- **The head-up display, `0x3A1`:** the pop-up's instruction once more ("The head-up
+  display: 0x3A1").
 - When guidance ends (focus released or 5 s without a turn), or `CLUSTER` is
   switched off while guiding: the "inactive" values once, and an empty name.
   Nothing is sent while it isn't guiding, so the NAC's own navigation is left
@@ -1388,6 +1390,35 @@ ARRIVEE, HEURE and MINUTE. At 1.5 it doesn't, and they stay invalid.
   arrow away, both as in TomTom's `BF 3F FF 00 01 FF FC CA` (1 km, 19:10; bus
   capture of 2026-12-03).
 - To try it by hand: `nac-clustertest --picto 7 --meters 300 --dest 21736 --eta 12:21`.
+
+### The head-up display: 0x3A1 (2026-12-26, not tried on a NAC or a car yet)
+
+A user with a 508 RXH (44.06.44.22, MATT_C and head-up display, the VTH) reported that
+Android Auto's turns show on the MATT but not on the head-up display, while TomTom's show
+on both. By PSA-RE the VTH receives `0x169` and `0x3A1` (ID_EXPORT_NAV_ROSACE), but not
+`0x229`, and we didn't send `0x3A1`. Since then the sender does.
+
+- **The message:** 27 signals, 296-322 on 42.01.72.32: FIN_CONSIGNE, DISTANCE_CONS,
+  SEG_DEC_1-8, SEG_ANGLE_1-15, SEG_MQ_RP, NUM_PICTO_CONS. That is the pop-up of `0x229`
+  without its type and street, and it gets the same values. The numbers were read from
+  SensorFramework's table, and `NavRosaceMsg`'s constructor in `libAfwNavExport.so` has the
+  same ones ([other firmwares](FIRMWARE_FILES.md#display-signal-numbers)).
+- **TomTom fills both the same way:** NavigationApp hands each detailed instruction to the
+  pop-up and to this message, and sends it when a value changed. So ours goes with the
+  pop-up: for 4 s at 1 km, and from 400 m to the turn.
+- **The end** is `1A 00 00 00 00 00 00`, as `NavRosaceMsg::init` sets it and as the bus
+  capture of 2026-12-03 has it at rest.
+- **While the lanes show** it goes on with its distance and bar: the head-up display doesn't
+  get the lanes. That is our choice, TomTom's behaviour there wasn't seen.
+- It isn't muted (`navmute.c`) or repeated: only a detailed instruction changes it, and
+  without a route of its own NavigationApp has none.
+- A call of its own, and a failure in it doesn't stop the other displays. On an unknown
+  firmware with `CLUSTER_OFFSET` above 0 it isn't sent, as its numbers aren't known.
+- To try it by hand: `nac-clustertest --picto 7 --meters 100 --bar 8 --junction 4`, then
+  `--picto -1`.
+
+Open: whether SensorFramework accepts it from us (it rejects `0x0A9`), and what the head-up
+display draws.
 
 ### Far turns: TomTom vs Android Auto (bench, 2026-12-09)
 

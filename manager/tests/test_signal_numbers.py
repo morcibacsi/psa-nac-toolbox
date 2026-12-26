@@ -14,14 +14,14 @@ sn = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sn)
 
 
-def program(info: int, limit: int, high: int) -> bytes:
-    """A file with the two tables as SensorFramework has them, at 0x8000"""
+def program(info: int, limit: int, high: int, hud: int = 0) -> bytes:
+    """A file with the tables as SensorFramework has them, at 0x8000"""
     head = bytearray(b"\x7fELF\x01\x01".ljust(52, b"\0"))
     struct.pack_into("<I", head, 28, 52)
     struct.pack_into("<HH", head, 42, 32, 1)
     d = head + bytes(32)
     lists = {}
-    for (frame, first, layout), moved in ((sn.INFO, info), (sn.LIMIT, limit)):
+    for (frame, first, layout), moved in ((sn.INFO, info), (sn.LIMIT, limit), (sn.HUD, hud)):
         lists[frame] = 0x8000 + len(d)
         for k, (width, bit) in enumerate(layout):
             d += struct.pack("<BBHH", width, bit, first + moved + k, 4)
@@ -44,8 +44,8 @@ def firmware(folder: Path, version: str, data: bytes) -> Path:
 
 
 def test_reads_the_numbers():
-    assert sn.numbers(program(0, 0, 0)) == (0, 0, 0)
-    assert sn.numbers(program(1, 2, 14)) == (1, 2, 14)
+    assert sn.numbers(program(0, 0, 0)) == (0, 0, 0, 0)
+    assert sn.numbers(program(1, 2, 14, 5)) == (1, 2, 14, 5)
     with pytest.raises(sn.SignalError):
         sn.numbers(b"#!/bin/sh\n" + bytes(100))
     other = bytearray(program(1, 1, 15))
@@ -55,11 +55,11 @@ def test_reads_the_numbers():
 
 
 def test_says_what_to_add(tmp_path, capsys):
-    new = firmware(tmp_path / "new", "99.01.02.03", program(2, 3, 21))
+    new = firmware(tmp_path / "new", "99.01.02.03", program(2, 3, 21, 9))
     assert sn.main([str(new)]) == 1
     out = capsys.readouterr().out
     assert "99.01.02.03: not in the table" in out
-    assert sn.table(out) == {"99.01.02.03": (2, 3, 21)}  # a line the table's reader takes
+    assert sn.table(out) == {"99.01.02.03": (2, 3, 21, 9)}  # a line the table's reader takes
     wrong = firmware(tmp_path / "wrong", "42.01.72.32", program(1, 1, 15))
     assert sn.main([str(wrong)]) == 1 and "42.01.72.32: WRONG in the table" in capsys.readouterr().out
     right = firmware(tmp_path / "right", "42.01.72.32", program(0, 0, 0))
@@ -69,7 +69,7 @@ def test_says_what_to_add(tmp_path, capsys):
 
 def test_the_table_is_read():
     rows = sn.table(sn.TABLE.read_text(encoding="utf-8"))
-    assert rows["42.01.72.32"] == (0, 0, 0) and rows["44.07.05.22"] == (1, 1, 15)
+    assert rows["42.01.72.32"] == (0, 0, 0, 0) and rows["44.07.05.22"] == (1, 1, 15, 6)
     text = sn.TABLE.read_text(encoding="utf-8")
     for version, n in rows.items():
         assert sn.line(version, n) in text  # printed as it is written there

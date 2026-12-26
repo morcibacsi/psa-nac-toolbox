@@ -43,6 +43,7 @@ It has two parts:
 
 The turns show on the **MATT**, the display in the instrument cluster, and the car's MATT has to
 support them. What it draws depends on the type: one MATT we tried shows the turns but no lanes.
+The app also sends the turns to a **head-up display**, but that hasn't been tried in a car yet.
 
 ### Which firmware they work on
 

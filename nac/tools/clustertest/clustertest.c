@@ -7,7 +7,7 @@
  *
  *   nac-clustertest --offset N --text "Title" [--artist "Artist"]
  *   nac-clustertest --offset N --picto P --meters M [--street "Name"] [--bar B]
- *                   [--junction S] [--lanes L]
+ *                   [--junction S] [--lanes L] [--dest M] [--eta HH:MM]
  *
  * The second form sends a next turn instead, as the Android Auto sender does
  * (0x169 with pictogram P and the distance, then the street name in 0x229);
@@ -23,7 +23,8 @@
  * (the MATT's junction view picture). --takeover sends them as TomTom does while its
  * motorway junction view shows: 0x169 with no arrow or distance, the bar only in the
  * lanes. --lane-text also puts the street in the lane message's two text fields, as
- * LANE_TEXT=1 does (cluster_lane_text). --picto -1 sends "guidance ended" (and ends the lanes).
+ * LANE_TEXT=1 does (cluster_lane_text). --dest M and --eta HH:MM fill in 0x169's
+ * distance to the destination (metres) and arrival time. --picto -1 sends "guidance ended" (and ends the lanes).
  * For trying what the MATT shows, e.g. a far turn. Don't use it while Android Auto guides (the sender would
  * overwrite it at the next change).
  *
@@ -53,6 +54,7 @@ static void usage(const char *prog)
                     "       %s [--offset N] --picto P --meters M [--street \"name\"] [--bar 0-8]\n"
                     "                 [--junction 1-15] [--lanes \"4*,1\"]   (P -1: guidance ended)\n"
                     "                 [--view V] [--crossroad C] [--jpicto J] [--takeover] [--lane-text]\n"
+                    "                 [--dest M] [--eta HH:MM]\n"
                     "       %s --sig ID=HEX[,ID=HEX...]   (raw signals, decimal IDs, no offset)\n",
             prog, prog, prog);
 }
@@ -60,7 +62,8 @@ static void usage(const char *prog)
 int main(int argc, char **argv)
 {
     int offset = -1, picto = -2, meters = -1, bar = -1, junction = 0, view = 0, crossroad = 0, jpicto = 0, takeover = 0;
-    const char *text = NULL, *artist = "", *street = "", *lanes = "", *sig = NULL;
+    int dest = -1;
+    const char *text = NULL, *artist = "", *street = "", *lanes = "", *sig = NULL, *eta = "";
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--offset") && i + 1 < argc)
             offset = atoi(argv[++i]);
@@ -86,6 +89,10 @@ int main(int argc, char **argv)
             crossroad = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--jpicto") && i + 1 < argc)
             jpicto = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--dest") && i + 1 < argc)
+            dest = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--eta") && i + 1 < argc)
+            eta = argv[++i];
         else if (!strcmp(argv[i], "--takeover"))
             takeover = 1;
         else if (!strcmp(argv[i], "--lane-text"))
@@ -105,7 +112,12 @@ int main(int argc, char **argv)
                rc == 0 ? "" : ": ", rc == 0 ? "" : cluster_last_error());
         return rc == 0 ? 0 : 1;
     }
+    if (*eta && cluster_arrival_minutes(eta) < 0) {
+        fprintf(stderr, "nac-clustertest: --eta \"%s\" isn't a time\n", eta);
+        return 2;
+    }
     if (picto >= -1 && !text) {
+        cluster_test_arrival(dest, eta);
         cluster_test_lane_view(crossroad, view, jpicto, takeover);
         int rc = cluster_test_nav(offset, picto, meters, street, bar, junction, lanes);
         if (picto < 0) {
@@ -126,6 +138,10 @@ int main(int argc, char **argv)
             }
             if (view || crossroad || jpicto)
                 printf(", junction view %d, crossroad %d, junction picto %d", view, crossroad, jpicto);
+            if (dest >= 0)
+                printf(", %d m to the destination (ARRIVEE 0x%04X)", dest, cluster_arrival_distance(dest));
+            if (*eta)
+                printf(", arrival %s", eta);
             if (takeover)
                 printf(", as TomTom's junction view (0x169 arrow and distance off, bar only in the lanes)");
         }

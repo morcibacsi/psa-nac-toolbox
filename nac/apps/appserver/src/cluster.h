@@ -57,6 +57,15 @@ int cluster_junction(int event, int side);
  * 0.2 km steps, 4 ... 8 km, then 1 km steps); 0x1FFF for "unknown" (< 0) */
 unsigned cluster_distance_code(int meters);
 
+/* ARRIVEE (14 bits), what is left to the destination: the nearest value of its
+ * table (0 km, 1.2 ... 1.8 and 2.2 ... 2.8 km and 10 ... 800 m at 0x2710 up,
+ * whole km otherwise); 0x3FFF for "unknown" (< 0) */
+unsigned cluster_arrival_distance(int meters);
+
+/* The phone's arrival time text as minutes since midnight: "12:21", "3:09",
+ * "1:09 PM", also with a no-break space or "p.m."; -1 when it isn't one */
+int cluster_arrival_minutes(const char *eta);
+
 /* A street name as NOM_RUE: UTF-8, cut at a character boundary, with its 0,
  * at most 72 bytes. Returns the length written. */
 size_t cluster_street(const char *road, unsigned char *out);
@@ -149,6 +158,10 @@ struct cluster_state {
     unsigned char lane_takeover;
     int lane_text;  /* the lane message with its texts: cluster_lane_text() */
     char trip[CLUSTER_EXIT_TEXT];  /* cluster_trip_text() */
+    /* 0x169's ARRIVEE and HEURE/MINUTE, each + 1; 0 = unknown, sent as invalid.
+     * Known only with Android Auto 1.6 (LANES=1) */
+    unsigned arrival_distance;  /* cluster_arrival_distance() + 1 */
+    unsigned arrival_time;      /* cluster_arrival_minutes() + 1 */
 };
 
 /* The pop-up's countdown bar for the metres to the turn: all 8 segments lit
@@ -297,6 +310,9 @@ int cluster_test_nav(int offset, int picto, int meters, const char *street, int 
 void cluster_test_lane_view(int crossroad, int view, int picto, int takeover);
 /* For nac-clustertest --lane-text: the street in the lane message's texts too */
 void cluster_test_lane_text(int on);
+/* For nac-clustertest --dest and --eta: what is left to the destination (-1:
+ * unknown) and the arrival time in the next cluster_test_nav's 0x169 */
+void cluster_test_arrival(int meters, const char *eta);
 /* For nac-clustertest --sig: one setSignals call with the given signals,
  * "ID=HEX[,ID=HEX...]" (decimal IDs, no offset), e.g. "21=000000,28=02" */
 int cluster_test_raw(const char *spec);

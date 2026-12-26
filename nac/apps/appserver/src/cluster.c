@@ -132,6 +132,64 @@ unsigned cluster_distance_code(int meters)
     return (unsigned)best;
 }
 
+/* PSA's ARRIVEE table: whole km are their own number, the rest starts at 0x2710 */
+#define ARRIVAL_UNKNOWN 0x3FFF
+#define ARRIVAL_KM_MAX 9999
+unsigned cluster_arrival_distance(int meters)
+{
+    static const struct { int meters; unsigned code; } table[] = {
+        {0, 0}, {10, 0x2710}, {20, 0x2711}, {30, 0x2712}, {40, 0x2713}, {50, 0x2714}, {60, 0x2715},
+        {70, 0x2716}, {80, 0x2717}, {90, 0x2718}, {100, 0x2719}, {150, 0x271A}, {200, 0x271B},
+        {250, 0x271C}, {300, 0x271D}, {350, 0x271E}, {400, 0x271F}, {600, 0x2720}, {800, 0x2721},
+        {1000, 1}, {1200, 0x2722}, {1400, 0x2723}, {1600, 0x2724}, {1800, 0x2725}, {2000, 2},
+        {2200, 0x2726}, {2400, 0x2727}, {2600, 0x2728}, {2800, 0x2729}, {3000, 3},
+    };
+    if (meters < 0)
+        return ARRIVAL_UNKNOWN;
+    if (meters > 3000) {
+        int km = meters / 1000 + (meters % 1000 >= 500);
+        return km > ARRIVAL_KM_MAX ? ARRIVAL_KM_MAX : (unsigned)km;
+    }
+    size_t best = 0;
+    for (size_t i = 1; i < sizeof table / sizeof table[0]; i++)
+        if (abs(table[i].meters - meters) < abs(table[best].meters - meters))
+            best = i;
+    return table[best].code;
+}
+
+int cluster_arrival_minutes(const char *eta)
+{
+    const unsigned char *p = (const unsigned char *)eta;
+    int part[2];
+    for (int i = 0; i < 2; i++) {
+        int digits = 0;
+        for (part[i] = 0; *p >= '0' && *p <= '9' && digits < 3; p++, digits++)
+            part[i] = part[i] * 10 + (*p - '0');
+        if (i == 0 ? digits < 1 || digits > 2 : digits != 2)
+            return -1;
+        if (i == 0 && *p++ != ':')
+            return -1;
+    }
+    /* a space, or Android's no-break ones: U+00A0, U+202F */
+    while (*p == ' ' || (p[0] == 0xc2 && p[1] == 0xa0) || (p[0] == 0xe2 && p[1] == 0x80 && p[2] == 0xaf))
+        p += *p == ' ' ? 1 : *p == 0xc2 ? 2 : 3;
+    int hour = part[0], half = *p | 0x20;
+    if (*p) {
+        if (half != 'a' && half != 'p')
+            return -1;
+        p += p[1] == '.' ? 2 : 1;
+        if ((*p | 0x20) != 'm' || hour < 1 || hour > 12)
+            return -1;
+        p++;
+        if (*p == '.')
+            p++;
+        if (*p)
+            return -1;
+        hour = hour % 12 + (half == 'p' ? 12 : 0);
+    }
+    return hour > 23 || part[1] > 59 ? -1 : hour * 60 + part[1];
+}
+
 size_t cluster_street(const char *road, unsigned char *out)
 {
     size_t n = strlen(road);
@@ -286,6 +344,9 @@ void cluster_state_from(const struct nav_state *nav, struct cluster_state *out)
         out->picto = cluster_picto(nav->event, nav->side);
         out->distance = cluster_distance_code(nav->meters);
         out->street_len = cluster_street(nav->road, out->street);
+        if (nav->dest_meters >= 0)
+            out->arrival_distance = cluster_arrival_distance(nav->dest_meters) + 1;
+        out->arrival_time = (unsigned)(cluster_arrival_minutes(nav->eta) + 1);
         if (out->distance <= ZOOM_DISTANCE_MAX) {
             out->segment = cluster_segment(nav->event, nav->side, nav->angle);
             if (!out->segment) {
@@ -577,10 +638,10 @@ void cluster_body(const struct cluster_state *s, int parts, struct dbus_buffer *
         put2(body, SIG_ALT, 0x3FFF);               /* invalid */
         put1(body, SIG_PICTO_DRAP_ARRIVEE, 0);
         put1(body, SIG_PICTO_HEURE_ARRIVEE, 0);
-        put2(body, SIG_ARRIVEE, 0x3FFF);           /* invalid: Android Auto 1.5 doesn't say */
+        put2(body, SIG_ARRIVEE, s->arrival_distance ? s->arrival_distance - 1 : ARRIVAL_UNKNOWN);
         put2(body, SIG_DISTANCE_PRECONS, s->lane_takeover ? 0x1FFFu : s->distance);
-        put1(body, SIG_HEURE, 0x1F);               /* invalid */
-        put1(body, SIG_MINUTE, 0x3F);              /* invalid */
+        put1(body, SIG_HEURE, s->arrival_time ? (s->arrival_time - 1) / 60 : 0x1F);    /* or invalid */
+        put1(body, SIG_MINUTE, s->arrival_time ? (s->arrival_time - 1) % 60 : 0x3F);  /* or invalid */
     }
     if (parts & CLUSTER_STREET) {
         put1(body, SIG_NAV_NOMRUE_TYPE, TYPE_INFONAV_STREET);
@@ -944,6 +1005,14 @@ void cluster_test_lane_text(int on)
     g_test_lane_text = on;
 }
 
+static unsigned g_test_arrival_distance, g_test_arrival_time;
+
+void cluster_test_arrival(int meters, const char *eta)
+{
+    g_test_arrival_distance = meters < 0 ? 0 : cluster_arrival_distance(meters) + 1;
+    g_test_arrival_time = (unsigned)(cluster_arrival_minutes(eta) + 1);
+}
+
 void cluster_test_lane_view(int crossroad, int view, int picto, int takeover)
 {
     g_test_takeover = takeover;
@@ -965,6 +1034,8 @@ int cluster_test_nav(int offset, int picto, int meters, const char *street, int 
     s.street_len = cluster_street(s.active ? street : "", s.street);
     s.lane_count = cluster_lanes(lanes, s.lanes);
     s.lane_text = g_test_lane_text;
+    s.arrival_distance = s.active ? g_test_arrival_distance : 0;
+    s.arrival_time = s.active ? g_test_arrival_time : 0;
     if (g_test_lane_text)
         cluster_trip_text(1500, "13:55", s.trip);
     s.lane_crossroad = (unsigned char)(g_test_crossroad & 15);
@@ -1221,7 +1292,8 @@ static void *sender_thread(void *arg)
                              : lane_shown;
 
         int info = !info_valid || want.active != last_info.active || want.picto != last_info.picto ||
-                   want.distance != last_info.distance || want.lane_takeover != last_info.lane_takeover;
+                   want.distance != last_info.distance || want.lane_takeover != last_info.lane_takeover ||
+                   want.arrival_distance != last_info.arrival_distance || want.arrival_time != last_info.arrival_time;
         int detail = !detail_valid || want.active != last_detail.active || want.zoom != last_detail.zoom ||
                      !same_street(&want, &last_detail) ||
                      (want.zoom && (want.distance != last_detail.distance ||

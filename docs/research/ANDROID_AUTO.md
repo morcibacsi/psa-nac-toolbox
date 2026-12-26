@@ -1033,7 +1033,7 @@ also `ID_EXPORT_NAV_LANE(0x229).TYPE_INFONAV(919)`, `LANE_GUID_1..8(920-927)`,
 
 ### Sending Android Auto's turns in them
 
-Only `0x169` has something to carry: Android Auto 1.5 has no speed limit,
+At Android Auto 1.5 only `0x169` has something to carry: it has no speed limit,
 destination distance, ETA, country, lanes or cameras (see the list above), so
 `0x1E9` and `0x129` stay unsent (or invalid). For `0x169`, from
 `navigation.json`:
@@ -1044,7 +1044,8 @@ destination distance, ETA, country, lanes or cameras (see the list above), so
 | ETAT_CALCUL | 0 |
 | NUM_PICTO_PRECONS | event + side: depart/straight/name change -> 0 (straight road); turn, slight turn, sharp turn -> 6 left / 7 right; U-turn -> 3 left / 4 right; fork, on-ramp, off-ramp, merge -> 1 left / 2 right; roundabout enter/exit -> 5; destination -> 24 (flag) |
 | DISTANCE_PRECONS | metres -> the document's code (0x00 = 0 m, 10 m steps to 100 m, then 150, 200 ... 800 m, 1 km, 1.2 ... 3.0 km, 4 ... 8 km, then 1 km steps) |
-| ALT, ARRIVEE, HEURE, MINUTE, arrival pictos | invalid / not asked (0x3FFF, 0x3FFF, 0x1F, 0x3F, 0, 0) |
+| ARRIVEE, HEURE, MINUTE | with `LANES=1` (Android Auto 1.6) the distance to the destination and the arrival time (see "The arrival in 0x169"), else invalid (0x3FFF, 0x1F, 0x3F) |
+| ALT, arrival pictos | invalid / not asked (0x3FFF, 0, 0) |
 
 **How:** a small sender, best inside nac-appserver next to `nav.c` (it already
 has the turns and a D-Bus implementation for the ELM327 work), that opens its
@@ -1150,7 +1151,8 @@ a second and sending changes at once (and everything shown again regularly, see
 
 - **`0x169`** (90-99): ETAT_NAV 1, the pictogram from Android Auto's event and
   side (table above), DISTANCE_PRECONS from the metres (the nearest value of
-  PSA's table, `cluster_distance_code`), the rest invalid.
+  PSA's table, `cluster_distance_code`), at Android Auto 1.6 the arrival ("The arrival in
+  0x169"), the rest invalid.
 - **The street name, `0x229` ID_EXPORT_NAV_NOMRUE** (943 TYPE_INFONAV = 02,
   944 ZONE_CARTO = 1, 945 NOM_RUE): Android Auto's road of the next turn, UTF-8
   as PSA's document asks (`NOM_RUE`: "Unicode field over 72 bytes max, UTF8"),
@@ -1370,6 +1372,22 @@ A side note from the tests: the peer address `getSockAddress` hands out
 sometimes refuses the next connection ("auth: REJECTED EXTERNAL ...") and the
 one after works; nac-appserver keeps its connection and reconnects on a
 failure, so it isn't affected.
+
+### The arrival in 0x169 (2026-12-26, not tried on a MATT yet)
+
+At Android Auto 1.6 (`LANES=1`) the phone also sends the distance to the
+destination and the arrival time (`destMeters`, `eta`), and the sender fills in
+ARRIVEE, HEURE and MINUTE. At 1.5 it doesn't, and they stay invalid.
+
+- **ARRIVEE has its own table** (`cluster_arrival_distance`): whole kilometres are
+  their own number, and 10 ... 800 m, 1.2 ... 1.8 km and 2.2 ... 2.8 km start at
+  0x2710. So above 3 km it shows whole kilometres.
+- **The arrival time** is the phone's text (`cluster_arrival_minutes`): "12:21" or
+  "1:09 PM". Anything else is sent as unknown.
+- The arrival pictograms' bits stay 0, and the values stay while the lanes take the
+  arrow away, both as in TomTom's `BF 3F FF 00 01 FF FC CA` (1 km, 19:10; bus
+  capture of 2026-12-03).
+- To try it by hand: `nac-clustertest --picto 7 --meters 300 --dest 21736 --eta 12:21`.
 
 ### Far turns: TomTom vs Android Auto (bench, 2026-12-09)
 

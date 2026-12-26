@@ -293,6 +293,27 @@ int main(void)
         CHECK(cluster_distance_code(d[i].m) == d[i].code, "%d m -> 0x%x, not 0x%x", d[i].m, d[i].code,
               cluster_distance_code(d[i].m));
 
+    /* the distance to the destination: another table, whole km are their own number */
+    struct { int m; unsigned code; } left[] = {
+        {-1, 0x3FFF}, {0, 0}, {4, 0}, {10, 0x2710}, {100, 0x2719}, {130, 0x271A}, {400, 0x271F}, {820, 0x2721},
+        {990, 1}, {1190, 0x2722}, {1800, 0x2725}, {2000, 2}, {2200, 0x2726}, {2800, 0x2729}, {2950, 3}, {3400, 3},
+        {3600, 4}, {21736, 22}, {184497, 184}, {9999499, 9999}, {100000000, 9999}, {2147483647, 9999},
+    };
+    for (size_t i = 0; i < sizeof left / sizeof left[0]; i++)
+        CHECK(cluster_arrival_distance(left[i].m) == left[i].code, "%d m left -> 0x%x, not 0x%x", left[i].m,
+              cluster_arrival_distance(left[i].m), left[i].code);
+
+    /* the arrival time as the phone writes it */
+    struct { const char *eta; int minutes; } times[] = {
+        {"12:21", 741}, {"3:09", 189}, {"0:00", 0}, {"00:05", 5}, {"23:59", 1439}, {"1:09 PM", 789},
+        {"11:09\xe2\x80\xafPM", 1389}, {"1:09\xc2\xa0""am", 69}, {"12:30 AM", 30}, {"12:30 p.m.", 750}, {"", -1},
+        {"24:00", -1}, {"12:60", -1}, {"13:00 PM", -1}, {"0:10 AM", -1}, {"12", -1}, {"12:", -1}, {"12:5", -1},
+        {"123:45", -1}, {"12:345", -1}, {"12:21 h", -1}, {"1:09 P", -1}, {"1:09 PMx", -1}, {"2 h", -1},
+    };
+    for (size_t i = 0; i < sizeof times / sizeof times[0]; i++)
+        CHECK(cluster_arrival_minutes(times[i].eta) == times[i].minutes, "arrival \"%s\": %d, not %d", times[i].eta,
+              cluster_arrival_minutes(times[i].eta), times[i].minutes);
+
     /* street names: UTF-8 as it is, cut at a character boundary, 72 bytes with the 0 */
     unsigned char s[72];
     CHECK(cluster_street("Ihász u.", s) == 10 && !memcmp(s, "Ih\xc3\xa1sz u.\0", 10), "UTF-8 kept, 0 added");
@@ -304,7 +325,7 @@ int main(void)
     CHECK(cluster_street("", s) == 1 && s[0] == 0, "empty name");
 
     /* the body: exactly the one the bench test sent */
-    struct nav_state nav = {.active = 1, .event = 4, .side = 2, .meters = 100};
+    struct nav_state nav = {.active = 1, .event = 4, .side = 2, .meters = 100, .dest_meters = -1};
     strcpy(nav.road, "Green Lane");
     struct cluster_state st;
     cluster_state_from(&nav, &st);
@@ -313,6 +334,24 @@ int main(void)
     cluster_body(&st, CLUSTER_INFO, &body);
     hex(&body, got);
     CHECK(!strcmp(got, bench_body), "0x169 body\n got  %s\n want %s", got, bench_body);
+
+    /* with Android Auto 1.6 also the distance left (96) and the arrival time (98, 99),
+     * kept while the lanes take the arrow away, as TomTom does (BF 3F FF 00 01 FF FC CA) */
+    struct nav_state trip = nav;
+    struct cluster_state tst;
+    trip.dest_meters = 1100;
+    strcpy(trip.eta, "19:10");
+    cluster_state_from(&trip, &tst);
+    for (int i = 0; i < 2; i++) {
+        tst.lane_takeover = (unsigned char)i;
+        cluster_body(&tst, CLUSTER_INFO, &body);
+        hex(&body, got);
+        CHECK(strstr(got, "6000000000000000020000000001") && strstr(got, "62000000000000000100000013") &&
+                  strstr(got, "6300000000000000010000000a"), "1 km left, arrival 19:10: %s", got);
+    }
+    trip.active = 0;
+    cluster_state_from(&trip, &tst);
+    CHECK(!tst.arrival_distance && !tst.arrival_time, "nothing left over when the guidance ends");
 
     cluster_body(&st, CLUSTER_ZOOM, &body);
     hex(&body, got);

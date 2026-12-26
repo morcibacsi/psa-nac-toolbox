@@ -1863,7 +1863,8 @@ def test_cluster_sender():
             calls = sink_calls(sink) + [{}, {}]
             first, street = calls[0], calls[1]
             check(first.get("90") == "01" and first.get("92") == "07" and first.get("97") == "00,14" and
-                  first.get("93") == "3f,ff" and first.get("99") == "3f" and "945" not in first,
+                  first.get("93") == "3f,ff" and first.get("99") == "3f" and "945" not in first and
+                  first.get("96") == "3f,ff" and first.get("98") == "1f",
                   f"0x169 signals alone: {first}")
             name = "49,68,c3,a1,73,7a,20,75,2e,00"  # "Ihász u." in UTF-8, with its 0
             check(set(street) == {"943", "944", "945"} and street["945"] == name and street["943"] == "02" and
@@ -2082,11 +2083,18 @@ def test_cluster_lane_sender():
                   lane.get("940") == "01", f"CARREFOUR 2 (exit right), no junction view type, exit by right, ongoing: {lane}")
             check(wait_for(lambda: any(call.get("92") == "3f" for call in sink_calls(sink))),
                   "0x169 without its arrow while the lanes show")
+            info = [call for call in sink_calls(sink) if "92" in call][-1]
+            check(info.get("96") == "00,b8" and info.get("98") == "03" and info.get("99") == "09",
+                  f"0x169: 184 km left, arrival 3:09: {info}")
             before = len(sink_calls(sink, repeats=True))
             time.sleep(3.2)
             again = sink_calls(sink, repeats=True)[before:]
             check(len(again) >= 8 and all(call == lane or call.get("92") == "3f" for call in again),
                   f"lanes: their frame and 0x169 are repeated, no zoom: {again}")
+            nav_send(sock, turn)
+            nav_send(sock, dict(dist, meters=300, eta="3:10"))
+            check(wait_for(lambda: [c for c in sink_calls(sink) if "92" in c][-1].get("99") == "0a"),
+                  "a later arrival alone: 0x169 again")
             zooms = len([c for c in sink_calls(sink, repeats=True) if "946" in c])
             nav_send(sock, turn)
             nav_send(sock, dict(dist, meters=100))

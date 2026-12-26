@@ -50,7 +50,7 @@ support them. What it draws depends on the type: one MATT we tried shows the tur
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Wireless Android Auto | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | 🟡 |
 | Android Auto full screen | ✅ | 🟡² | 🟡² | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Android Auto turns | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡¹ | 🟡 |
+| Android Auto turns | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | 🟡¹ | 🟡 |
 | Swipe volume | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Speed limits | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Texts³ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |

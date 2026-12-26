@@ -200,6 +200,9 @@ project: the manager downloads the author's release from GitHub and runs the
 author's installers on the NAC. Problems with a feature belong on that project's
 page. Its licence allows noncommercial use only.
 
+**Mixing features from different sources can have unwanted side effects.** The page
+refuses the clashes we know of (below), but not every combination has been checked.
+
 1. Connect over SSH, open the page and press **Download newest**. Releases stay in
    `~/.nac-manager/external/`, so installing works without internet. Without
    internet on this PC, enter the path of a source zip downloaded from GitHub's

@@ -23,8 +23,11 @@ from nac_manager.app import NACManager
 from nac_manager.models import ActionStatus
 from nac_manager.tui.worker_errors import WorkerErrorMixin
 
+MIXING = "Mixing features from different sources can have unwanted side effects."
+# Shown as markup
 ABOUT = (f"{un.NAME} is made by other people, not by this project. The manager downloads their release from GitHub "
          "and runs their own installers on the NAC, as root. Use it at your own risk.\n"
+         f"[$warning]Warning: {MIXING}[/]\n"
          f"{un.URL}\nLicence: {un.LICENSE}")
 
 
@@ -65,6 +68,7 @@ class ExternalPatches(WorkerErrorMixin, ModalScreen[None]):
     #ext-box { width: 96%; height: 96%; border: round $primary; background: $surface; padding: 0 1; overflow-y: auto; }
     #ext-title { text-style: bold; color: $accent; }
     #ext-about { height: auto; color: $text-muted; }
+    #ext-mixing { height: auto; color: $warning; }
     #ext-source { height: 3; }
     #ext-source Select { width: 30; }
     #ext-source Input { width: 1fr; }
@@ -91,6 +95,7 @@ class ExternalPatches(WorkerErrorMixin, ModalScreen[None]):
         with Vertical(id="ext-box"):
             yield Static(f"External patches: {un.NAME}", id="ext-title")
             yield Static(f"Made by other people, not by this project: {un.URL}", id="ext-about", markup=False)
+            yield Static(f"Warning: {MIXING}", id="ext-mixing", markup=False)
             with Horizontal(id="ext-source"):
                 yield Select([], prompt="No release downloaded yet", id="ext-release")
                 yield Button("Download newest", id="ext-download", variant="primary")

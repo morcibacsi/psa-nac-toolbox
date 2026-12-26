@@ -349,7 +349,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
     async def _show_external(self, entry: str) -> None:
         await self._show_overview(None)
         self.query_one("#task-title", Static).update(escape(EXTERNAL[entry]))
-        self.query_one("#task-desc", Static).update(escape(EXTERNAL_ABOUT))
+        self.query_one("#task-desc", Static).update(EXTERNAL_ABOUT)
         await self.query_one("#task-form", Vertical).mount(
             Horizontal(Button("Open", id="open-external", variant="primary"), id="task-app-actions"))
 

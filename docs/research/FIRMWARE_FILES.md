@@ -300,6 +300,8 @@ scripts removes them. Only these change stored files outside our own folder
   `oip-cpi-mandatory.target.wants` and the drop-ins `50-nac-aafs.service.conf`,
   `50-nac-aanav.service.conf` of the two Android Auto services: added once full screen or
   turns ran well, set them up before Android Auto first starts (`AA_FULLSCREEN.md`)
+- `/etc/systemd/system/nac-aafs-columns.service` and its link in the same folder: the same
+  for the side columns
 - `/etc/systemd/system/nac-custom.service` and its link in `lazy.target.wants`: added, starts
   our scripts.
 - `/Data/mnt-wt/ssh`: the SSH server, added.

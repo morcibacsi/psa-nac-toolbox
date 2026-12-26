@@ -72,7 +72,8 @@ def test_files():
     data = rf.read(af.START)
     assert data.startswith(b"#!/bin/sh\n") and b"\r" not in data
     assert set(uu.files_of("aafs")) == {"bin/libnac-aafs.so", "start.d/64-aafs.sh", "etc/aafs.conf",
-                                        "share/aafs/settings", "share/aafs/clash", "share/aafs/nac-aafs.service"}
+                                        "share/aafs/settings", "share/aafs/clash", "share/aafs/nac-aafs.service",
+                                        "share/aafs/nac-aafs-columns.service", "share/aafs/columns-early.sh"}
 
 
 def test_settings_description():
@@ -309,6 +310,8 @@ class Nac:
                          ("ENVF=/run/nac-aafs.env", f"ENVF={p(tmp / 'env')}"),
                          ("EARLY_LOG=/run/nac-aafs.early.log", f"EARLY_LOG={p(tmp / 'early.log')}"),
                          ("EARLY_UNIT=/Data/mnt-wt/custom/share/aafs/", f"EARLY_UNIT={p(NAC_SRC / 'apps/aafs/share/aafs')}/"),
+                         ("COL_UNIT=/Data/mnt-wt/custom/share/aafs/", f"COL_UNIT={p(NAC_SRC / 'apps/aafs/share/aafs')}/"),
+                         ("COL_STORE=/Data/mnt-wt/custom/var/aafs-columns", f"COL_STORE={p(tmp / 'store')}"),
                          ("SYSTEMD=/etc/systemd/system", f"SYSTEMD={p(tmp / 'systemd')}"),
                          ("OSRELEASE=/etc/os-release", f"OSRELEASE={p(tmp / 'os-release')}"),
                          ("TURN=/run/nac-aafs.turn", f"TURN={p(tmp / 'turn')}"),
@@ -318,6 +321,18 @@ class Nac:
             assert script.count(old) == 1, f"the script's paths changed: update the test ({old})"
             script = script.replace(old, new)
         self.script = script
+        early = rf.read(af.COLUMNS_EARLY).decode()
+        for old, new in (("S=/Data/mnt-wt/custom/var/aafs-columns", f"S={p(tmp / 'store')}"),
+                         ("R=/run/nac-aafs", f"R={p(tmp / 'run')}"),
+                         ("QM=/mnt/mmc_ovip/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/"
+                          "HMIInternalApplication/qml/StatusBar", f"QM={p(self.qml)}"),
+                         ("READY=/run/emmc_mounted_ro", f"READY={p(tmp / 'pid')}"),
+                         ("OSRELEASE=/etc/os-release", f"OSRELEASE={p(tmp / 'os-release')}"),
+                         ("PROC=/proc", f"PROC={p(tmp / 'proc')}"),
+                         ("exec > /run/nac-aafs-columns.log", f"exec > {p(tmp / 'columns.log')}")):
+            assert len(re.findall("(?m)^" + re.escape(old), early)) == 1, f"columns-early.sh changed: update the test ({old})"
+            early = re.sub("(?m)^" + re.escape(old), lambda m: new, early)
+        self.columns_script = early
         self.env = {"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)}
 
     def run(self, *args: str) -> subprocess.CompletedProcess:
@@ -326,6 +341,21 @@ class Nac:
         f = self.t / "64-aafs.sh"
         f.write_text(self.script, newline="\n")
         return subprocess.run([SH, f.as_posix(), *args], capture_output=True, text=True, env=self.env)
+
+    def columns_early(self, uptime: str = "4.75") -> str:
+        """nac-aafs-columns.service, done at *uptime*; returns what it logged."""
+        (self.t / "calls").write_text("")
+        (self.t / "proc" / "uptime").write_text(f"{uptime} 3.00\n")
+        f = self.t / "columns-early.sh"
+        f.write_text(self.columns_script, newline="\n")
+        r = subprocess.run([SH, f.as_posix()], capture_output=True, text=True, env=self.env)
+        assert r.returncode == 0
+        return (self.t / "columns.log").read_text()
+
+    def columns_start(self, ticks: int) -> None:
+        """Their process started *ticks* 1/100 s after power-on."""
+        stat = f"500 (HMIInternal App) S {' '.join(['0'] * 18)} {ticks} 0 0\n"
+        (self.t / "proc" / "500" / "stat").write_text(stat)
 
     def reboot(self) -> None:
         """Power off and on: /run, /tmp and the mounts are gone, and nothing has started yet."""
@@ -529,6 +559,102 @@ def test_64_early_stops_itself(tmp_path):
     nac.first_start()
     nac.run()  # the normal run puts it right
     assert nac.restarts() == ALL_THREE and nac.state.read_text().startswith("on:")
+
+
+def armed_columns(tmp_path) -> Nac:
+    """A NAC whose normal run saw the changed side columns work, just powered on."""
+    nac = Nac(tmp_path)
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=1\n")
+    (tmp_path / "os-release").write_text('NAME="x"\nBUILD_ID="NAC_42.01#1-2"\n', newline="\n")
+    assert "another firmware" in nac.columns_early() and nac.columns() == 0  # nothing seen working yet
+    nac.run()
+    assert (tmp_path / "store" / "armed").read_text() == "NAC_42.01#1-2\n"
+    nac.reboot()
+    return nac
+
+
+@needs_sh
+def test_64_columns_in_time_need_no_restart(tmp_path):
+    nac = armed_columns(tmp_path)
+    unit = tmp_path / "systemd" / "nac-aafs-columns.service"
+    assert unit.read_bytes() == rf.read(af.COLUMNS_UNIT)
+    nac.run("--early")
+    assert "in place at 4.75 s" in nac.columns_early() and nac.columns() == 2
+    assert not [c for c in nac.calls() if c.startswith("systemctl")]
+    assert (tmp_path / "store" / "tries").read_text() == "1\n"
+    nac.first_start()
+    nac.columns_start(476)
+    nac.run()
+    assert nac.restarts() == [] and nac.columns() == 2 and "columns away" in nac.state.read_text()
+    assert not (tmp_path / "store" / "tries").exists()
+
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")  # off: undone, and not early again
+    nac.run()
+    assert nac.restarts() == [COLUMNS] and nac.columns() == 0
+    nac.reboot()
+    nac.columns_early()
+    assert nac.columns() == 0
+    assert nac.run("--unhook").returncode == 0 and not unit.exists() and not (tmp_path / "store").exists()
+
+
+@needs_sh
+def test_64_columns_too_late_restart_their_process_once(tmp_path):
+    nac = armed_columns(tmp_path)
+    nac.run("--early")
+    nac.columns_early("5.30")
+    nac.first_start()
+    nac.columns_start(490)
+    nac.run()
+    assert nac.restarts() == [COLUMNS] and nac.columns() == 2 and "columns away" in nac.state.read_text()
+    nac.run()
+    assert nac.restarts() == []
+    nac.reboot()  # the next start tries again
+    assert "in place" in nac.columns_early()
+
+
+@needs_sh
+@pytest.mark.parametrize("change", ["update", "damage"])
+def test_64_columns_of_an_older_version_are_made_again(tmp_path, change):
+    nac = armed_columns(tmp_path)
+    if change == "update":
+        old = nac.script
+        nac.script = old.replace("opacity: aafsHide ? 0 : 1", "opacity: aafsHide ? 0 : 0.9")
+        assert nac.script != old
+    else:
+        with open(tmp_path / "store" / "RWHDScreenUILogicZ5.qml", "a", newline="\n") as f:
+            f.write("damaged\n")
+    nac.run("--early")
+    nac.columns_early()
+    nac.first_start()
+    nac.columns_start(476)
+    nac.run()
+    assert set(nac.restarts()) == {COLUMNS} and nac.columns() == 2
+    kept = (tmp_path / "store" / "RWHDScreenUILogicZ5.qml").read_text()
+    assert ("0.9" in kept) == (change == "update") and "damaged" not in kept
+    assert (tmp_path / "store" / "armed").exists()
+
+
+@needs_sh
+def test_64_columns_early_gives_up_after_three_starts_or_on_another_firmware(tmp_path):
+    nac = armed_columns(tmp_path)
+    for early in (True, True, True, False):
+        nac.reboot()
+        nac.columns_early()
+        assert (nac.columns() == 2) == early
+    nac.first_start()
+    nac.run()  # the old way, and early again after it
+    assert COLUMNS in nac.restarts() and nac.columns() == 2 and not (tmp_path / "store" / "tries").exists()
+    nac.reboot()
+    (tmp_path / "os-release").write_text('BUILD_ID="NAC_42.03"\n', newline="\n")
+    assert "another firmware" in nac.columns_early() and nac.columns() == 0
+
+
+def test_columns_unit_never_holds_the_interface_up():
+    lines = rf.read(af.COLUMNS_UNIT).decode().splitlines()
+    assert not [x for x in lines if x.startswith(("Before=", "RequiredBy=", "WantedBy="))]
+    for path in (af.COLUMNS_UNIT, af.COLUMNS_EARLY):
+        assert b"\r" not in rf.read(path)
+        assert path in af.remove_command()
 
 
 @needs_sh

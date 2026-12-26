@@ -335,7 +335,8 @@ Removing an app with a USB stick leaves the unit, which does nothing without its
 Bench, 42.01.72.32, no phone, five clean starts (two of them with the final
 files): step at 3.1-7.2 s and 6.5-10.7 s, `AndroidAutoApp` first
 started at 29-31 s, the service at 34-36 s, both hooked; neither they nor Bluetooth
-restarted. The side columns' process is still restarted, at 45-55 s.
+restarted. The side columns' process was still restarted, at 45-55 s; it has a step of
+its own now, below.
 
 Two traps:
 
@@ -374,6 +375,36 @@ and the phone's logcat.
 Android Auto during the fallback's restarts. Not tried either: a library that crashes
 the app at an early start (the NAC's `recovery@` would act before the normal run).
 Wireless Android Auto's Bluetooth patch (66) has no early step.
+
+### The side columns early (2026-12-26)
+
+The columns' process starts with the interface at 4.2-5.7 s, and the interface must not
+wait for us. So this step is a race, with the work done one start ahead:
+
+- When a normal run of 64 has seen the changed QML work, it keeps the two files in
+  `custom/var/aafs-columns/`, with `armed` (the firmware) and `made` (a checksum of the
+  lines it adds and of both files), and installs `nac-aafs-columns.service`.
+- That unit has no `Before=`. It runs `share/aafs/columns-early.sh` at 3.2 s, which only
+  copies the files to `/run` and mounts them, and notes the time in
+  `/run/nac-aafs/columns.at`. Log: `/run/nac-aafs-columns.log`.
+- The normal run compares that time with the start of the process
+  (`/proc/<pid>/stat`). In time: nothing is restarted. Too late, or no step: it restarts
+  the process once, as before. Files from an older version of the script, or damaged:
+  it makes them again (two restarts of the process, once).
+- After 3 starts in a row that no normal run confirmed, or on another firmware, the step
+  does nothing.
+
+Bench, 42.01.72.32, no phone: in time in all 15 starts that had the unchanged step
+(mounted at 3.7-4.3 s, 0.4-1.8 s before the process started), and the process was not
+restarted in any of them, except once to make files again that had no `made` yet. The
+interface was ready at 14.8 s on average (10 starts), without the step at 14.6 s (6 starts).
+A test copy that always hides the columns showed the screen without them, with no restart,
+so the process does read the early files. Failures tried: 6 s too late, and hanging (systemd
+ends it at 33 s): the interface came up at 14.5-15.0 s, and the normal run restarted the
+process once. With the hanging step Android Auto started at 32 s, about 2 s later than usual.
+
+**Not checked:** Android Auto in front with the early files (no phone was attached), other
+firmwares, and QML that crashes the process at an early start.
 
 Bench (2026-12-09): off cleaned up the hand-made setup; on: patched, cfg
 mounted, a second run restarted nothing; after a clean reboot it came on by

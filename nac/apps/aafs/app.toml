@@ -7,4 +7,6 @@ files = [
     "share/aafs/settings",
     "share/aafs/clash",
     "share/aafs/nac-aafs.service",
+    "share/aafs/nac-aafs-columns.service",
+    "share/aafs/columns-early.sh",
 ]

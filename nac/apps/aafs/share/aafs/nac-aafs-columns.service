@@ -1,0 +1,23 @@
+# Android Auto full screen, the side columns: their changed files put in place
+# before the columns' process first starts, so it needs no restart later. Copied to
+# /etc/systemd/system by /Data/mnt-wt/custom/start.d/64-aafs.sh once that ran well
+# with these files, and pulled in by a link in oip-cpi-mandatory.target.wants.
+#
+# A race on purpose: no Before=, so the interface never waits for it, whatever goes
+# wrong here. When it comes too late, 64-aafs.sh restarts the columns' process.
+# Must keep LF line endings.
+[Unit]
+Description=Android Auto side columns before their first start (nac-uart-manager)
+ConditionPathExists=!/run/prohibit_service_start
+ConditionPathExists=!/Data/mnt-wt/custom/disabled
+ConditionPathExists=/Data/mnt-wt/custom/var/aafs-columns/armed
+ConditionPathExists=/Data/mnt-wt/custom/share/aafs/columns-early.sh
+DefaultDependencies=no
+After=Data-mnt-wt.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Nice=-10
+TimeoutStartSec=30
+ExecStart=/bin/sh /Data/mnt-wt/custom/share/aafs/columns-early.sh

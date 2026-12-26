@@ -29,6 +29,8 @@ FAILED = f"{CUSTOM}/etc/aafs.failed"
 DESCRIPTION = f"{CUSTOM}/share/aafs/settings"
 CLASH = f"{CUSTOM}/share/aafs/clash"  # run by the start script and nac-appserver
 EARLY_UNIT = "/Data/mnt-wt/custom/share/aafs/nac-aafs.service"  # the step before the first start
+COLUMNS_UNIT = f"{CUSTOM}/share/aafs/nac-aafs-columns.service"  # the same for the side columns
+COLUMNS_EARLY = f"{CUSTOM}/share/aafs/columns-early.sh"
 DROPIN = "/run/systemd/system/ovip-sys-connsrv-androidauto.service.d/50-aafs.conf"
 HOME = "/home/root"
 COLUMNS_DIR = "/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar"
@@ -154,7 +156,8 @@ def apply_command(retry_failed: bool = True) -> str:
 def remove_command(keep_settings: bool = True) -> str:
     """Switch it off (64 with FULLSCREEN=0 undoes everything) and delete the files."""
     c, s = shell_quote(CONF), shell_quote(START)
-    files = [LIB, START, FAILED, DESCRIPTION, CLASH, EARLY_UNIT] + ([] if keep_settings else [CONF])
+    files = [LIB, START, FAILED, DESCRIPTION, CLASH, EARLY_UNIT, COLUMNS_UNIT, COLUMNS_EARLY]
+    files += [] if keep_settings else [CONF]
     return (f"if [ -f {s} ]; then [ -f {c} ] && cp {c} {c}.keep; "
             f"printf 'FULLSCREEN=0\\n' > {c}; sh {s} > {shell_quote(START_LOG)} 2>&1; "
             f"sh {s} --unhook; [ -f {c}.keep ] && mv -f {c}.keep {c} || rm -f {c}; fi; "

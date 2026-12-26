@@ -58,8 +58,10 @@
 # the app first starts. It puts the cfg and the library in place without restarting
 # anything, and only what a normal run saw working (ARMED). The normal run then
 # finds them as asked. "64-aafs.sh --unhook" deletes that step.
-# Not the side columns: their process starts with the interface, when the CPU is so
-# busy that the step takes 4 s, and the interface must never wait for it.
+# The side columns have a step of their own (nac-aafs-columns.service,
+# share/aafs/columns-early.sh). Their process starts with the interface, which must
+# never wait for us, so that step is a race: this script restarts the process only
+# when the files came too late for it.
 #
 # Installed by nac-uart-manager from
 # nac/apps/aafs/start.d/64-aafs.sh; the
@@ -110,6 +112,8 @@ OSRELEASE=/etc/os-release
 EARLY_LOG=/run/nac-aafs.early.log
 EARLY_MAX=12   # seconds
 MAX_TRIES=3
+COL_UNIT=/Data/mnt-wt/custom/share/aafs/nac-aafs-columns.service
+COL_STORE=/Data/mnt-wt/custom/var/aafs-columns   # what columns-early.sh puts in place
 
 CFG="readFromFile=true
 screenWidth=1920
@@ -189,7 +193,56 @@ install_early() {
     return $rc
 }
 
+# The side columns' step: one unit and its link
+install_columns() {
+    u=$SYSTEMD/${COL_UNIT##*/}
+    w=$SYSTEMD/$WANTED_BY.wants/${COL_UNIT##*/}
+    cmp -s "$COL_UNIT" "$u" && [ -L "$w" ] && return 0
+    [ -f "$COL_UNIT" ] && mount -o remount,rw / || return 1
+    cp "$COL_UNIT" "$u.tmp" && chmod 644 "$u.tmp" && mv -f "$u.tmp" "$u" && mkdir -p "${w%/*}" && ln -sf "$u" "$w"
+    rc=$?
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return $rc
+}
+
+remove_columns() {
+    rm -rf "$COL_STORE"
+    u=$SYSTEMD/${COL_UNIT##*/}
+    w=$SYSTEMD/$WANTED_BY.wants/${COL_UNIT##*/}
+    [ -e "$u" ] || [ -L "$w" ] || return 0
+    mount -o remount,rw / || return 1
+    rm -f "$w" "$u" "$u.tmp"
+    sync
+    mount -o remount,ro / || echo "the root filesystem is still writable until the next start"
+    return 0
+}
+
+# What the copies are made of, and the copies themselves
+COL_INSERT='    // nac-uart-manager (Android Auto full screen): off the screen while a projection is in front
+    property bool aafsHide: StatusLineApi.statusBarState === "SMALL"
+    y: aafsHide ? ScreenInfo.height : 0
+    opacity: aafsHide ? 0 : 1'
+columns_sum() { { echo "$COL_INSERT"; cat "$R/qml/$QL" "$R/qml/$QR"; } 2>/dev/null | sha256sum | cut -d' ' -f1; }
+
+# The mounted files work: keep them for the next start ("armed" last)
+arm_columns() {
+    b=$(build_id)
+    [ -n "$b" ] || return 0
+    if [ "$(cat "$COL_STORE/armed" 2>/dev/null)" != "$b" ] || ! cmp -s "$R/qml/$QL" "$COL_STORE/$QL" ||
+       ! cmp -s "$R/qml/$QR" "$COL_STORE/$QR" || [ ! -f "$COL_STORE/made" ]; then
+        rm -rf "$COL_STORE"
+        mkdir -p "$COL_STORE" && cp "$R/qml/$QL" "$R/qml/$QR" "$COL_STORE/" || return
+        columns_sum > "$COL_STORE/made"
+        sync
+        put "$COL_STORE/armed" "$b"
+    fi
+    rm -f "$COL_STORE/tries"
+    install_columns || echo "can't write the side columns' early step to $SYSTEMD" >&2
+}
+
 remove_early() {
+    remove_columns
     rm -f "$ARMED" "$TRIES" "$ENVF"
     u=$SYSTEMD/${EARLY_UNIT##*/}
     c=$SYSTEMD/$1.d/50-${u##*/}.conf
@@ -265,32 +318,67 @@ columns_off() {
             was=1
         fi
     done
-    rm -rf "$R/qml"
+    rm -rf "$R/qml" "$R/columns.at"
+    rm -f "$COL_STORE/armed" "$COL_STORE/tries" "$COL_STORE/made"
     if [ -n "$was" ]; then
         systemctl reset-failed "$COLUMNS" 2>/dev/null
         systemctl restart "$COLUMNS"
     fi
 }
 
-# Prints what the columns are like afterwards
-columns_on() {
-    if column_mounted $QL && column_mounted $QR && grep -q aafsHide "$R/qml/$QL" 2>/dev/null &&
-       grep -q aafsHide "$R/qml/$QR" 2>/dev/null; then
+# Restart their process with the mounted files; it must stay up
+columns_restart() {
+    systemctl reset-failed "$COLUMNS" 2>/dev/null
+    systemctl restart "$COLUMNS"
+    first=$(columns_pid)
+    sleep "$COLUMNS_SETTLE"
+    if [ -n "$first" ] && [ "$(columns_pid)" = "$first" ] && systemctl is-active "$COLUMNS" > /dev/null 2>&1; then
+        arm_columns
         echo "side columns away while Android Auto is in front"
         return 0
     fi
-    columns_off > /dev/null   # half of it (one mounted): start again
+    columns_off > /dev/null
+    echo "side columns left as they are: their process didn't stay up with the copies; undone"
+    return 1
+}
+
+# Were the files of columns-early.sh in place before the process started?
+columns_in_time() {
+    p=$(columns_pid)
+    [ -n "$p" ] && systemctl is-active "$COLUMNS" > /dev/null 2>&1 || return 1
+    s=$(sed 's/.*) //' "$PROC/$p/stat" 2>/dev/null | cut -d' ' -f20)   # its start, 1/100 s
+    at=$(cat "$R/columns.at")
+    [ -n "$s" ] && [ -n "$at" ] && [ "$at" -lt "$s" ]
+}
+
+# Put there by columns-early.sh: from this version of the script, and undamaged?
+columns_current() {
+    [ ! -e "$R/columns.at" ] || [ "$(cat "$COL_STORE/made" 2>/dev/null)" = "$(columns_sum)" ]
+}
+
+# Prints what the columns are like afterwards
+columns_on() {
+    if column_mounted $QL && column_mounted $QR && grep -q aafsHide "$R/qml/$QL" 2>/dev/null &&
+       grep -q aafsHide "$R/qml/$QR" 2>/dev/null && columns_current; then
+        if [ -e "$R/columns.at" ]; then   # put there by columns-early.sh
+            if ! columns_in_time; then
+                rm -f "$R/columns.at"
+                columns_restart
+                return
+            fi
+            arm_columns
+        fi
+        echo "side columns away while Android Auto is in front"
+        return 0
+    fi
+    columns_off > /dev/null   # half of it (one mounted), or old copies: start again
     if [ "$(sha256sum "$QD/$QL" 2>/dev/null | cut -d' ' -f1)" != "$QL_SHA" ] ||
        [ "$(sha256sum "$QD/$QR" 2>/dev/null | cut -d' ' -f1)" != "$QR_SHA" ]; then
         echo "side columns left as they are: not the QML this was made for"
         return 1
     fi
     mkdir -p "$R/qml"
-    printf '%s\n' \
-        '    // nac-uart-manager (Android Auto full screen): off the screen while a projection is in front' \
-        '    property bool aafsHide: StatusLineApi.statusBarState === "SMALL"' \
-        '    y: aafsHide ? ScreenInfo.height : 0' \
-        '    opacity: aafsHide ? 0 : 1' > "$R/qml/insert"
+    echo "$COL_INSERT" > "$R/qml/insert"
     for q in $QL $QR; do
         sed '/^    width: 320$/r '"$R/qml/insert" "$QD/$q" > "$R/qml/$q"
         if [ "$(grep -c aafsHide "$R/qml/$q")" != 3 ]; then
@@ -306,17 +394,7 @@ columns_on() {
             return 1
         fi
     done
-    systemctl reset-failed "$COLUMNS" 2>/dev/null
-    systemctl restart "$COLUMNS"
-    first=$(columns_pid)
-    sleep "$COLUMNS_SETTLE"
-    if [ -n "$first" ] && [ "$(columns_pid)" = "$first" ] && systemctl is-active "$COLUMNS" > /dev/null 2>&1; then
-        echo "side columns away while Android Auto is in front"
-        return 0
-    fi
-    columns_off > /dev/null
-    echo "side columns left as they are: their process didn't stay up with the copies; undone"
-    return 1
+    columns_restart
 }
 
 FULLSCREEN=$(setting FULLSCREEN); FULLSCREEN=${FULLSCREEN:-0}

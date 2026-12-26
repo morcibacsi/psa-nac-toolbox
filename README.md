@@ -49,22 +49,21 @@ support them. What it draws depends on the type: one MATT we tried shows the tur
 | App | 42.01.<br>72.32 | 42.03.<br>31.32 | 42.03.<br>33.42 | 44.02.<br>13.12 | 44.02.<br>16.52 | 44.06.<br>44.22 | 44.07.<br>05.22 | 44.07.<br>33.32 |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
 | Wireless Android Auto | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | 🟡 |
-| Android Auto full screen | ✅ | 🟡³ | 🟡³ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Android Auto full screen | ✅ | 🟡² | 🟡² | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Android Auto turns | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡¹ | 🟡 |
 | Swipe volume | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| Speed limits | 🟡² | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| Texts⁴ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Speed limits | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Texts³ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | App service | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | USB updater | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| Update unlock⁵ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
+| Update unlock⁴ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 
 ✅ tried on a NAC · 🟡 should work, not tried · ❌ doesn't work yet, stays off
 
 ¹ Receiving the turns was tried; showing them on the car's displays, and the lanes, were not.<br>
-² Not tried with real GPS yet.<br>
+² Needs a release newer than v26.<br>
 ³ Needs a release newer than v26.<br>
-⁴ Needs a release newer than v26.<br>
-⁵ The write was tried on one NAC; the verifier, keys and time service it uses are identical in all the firmwares above, so 🟡 here is more certain than usual.
+⁴ The write was tried on one NAC; the verifier, keys and time service it uses are identical in all the firmwares above, so 🟡 here is more certain than usual.
 
 🟡 means that nothing in that firmware's files speaks against it, but nobody has run the app
 there. This is least certain for Swipe volume: the touch and button drivers it uses differ

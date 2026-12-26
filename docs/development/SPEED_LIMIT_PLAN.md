@@ -1,12 +1,12 @@
-# Speed limits from OpenStreetMap (plan)
+# Speed limits from OpenStreetMap
 
 Android Auto doesn't send the speed limit (also not in newer versions, see
 [ANDROID_AUTO.md](../research/ANDROID_AUTO.md)). The NAC's own navigation sends
-one in `0x1E9`, but from its TomTom map, which gets old. The plan: look the
+one in `0x1E9`, but from its TomTom map, which gets old. So the app looks the
 limit up in a map file made from OpenStreetMap, which anyone can renew.
 
-**State (2026-12-16):** written and tested on the bench NAC; a drive is missing
-(see "Still to do"). For users: [SPEED_LIMITS.md](../guides/SPEED_LIMITS.md).
+**State (2026-12-18):** works in the car on 42.01.72.32 (see "Tried in the car");
+not tried on other firmwares. For users: [SPEED_LIMITS.md](../guides/SPEED_LIMITS.md).
 
 ## Making a map
 
@@ -47,6 +47,13 @@ the time, typically 2-3 m from its line. So:
   runaway position (81 km/h while parked).
 - TomTom's limit is only a fallback, and only while its position agrees.
 
+**In this car the cause was the VAN/CAN bridge**, found on 2026-12-17: it read the
+rear wheel counters of the AEE2004 message `0x0E6` wrongly and passed them on mixed
+with the battery voltage, so the NAC's dead reckoning counted movement that wasn't
+there. With the bridge fixed, TomTom's position stayed within 21 m of the satellite
+position on the drives of 2026-12-18 (352 m the day before). The app keeps reading the
+satellite position: it doesn't depend on the wheel counters.
+
 ## Coverage in Hungary
 
 Share of the road length that has a limit in OpenStreetMap:
@@ -83,9 +90,9 @@ data, the way the NAC's positioning app gets it:
 | `0x2001` position | 32 | u64 ms, double latitude, double longitude, float altitude, u32 valid (1 latitude, 2 longitude, 4 altitude) |
 | `0x2002` course | 24 | u64 ms, float speed (m/s), float climb, float heading (degrees), u32 valid (1 speed, 4 heading) |
 
-Both came once a second. The bench has no reception, so they held zeros with
-valid 0. The fields' order is from the matching `$GX` lines of the car's log and the
-structures' sizes: the first drive has to confirm it.
+Both came once a second. On the bench, without reception, they hold zeros with
+valid 0. The fields' order was worked out from the `$GX` lines of the car's log and the
+structures' sizes; the first drive confirmed it (the app's log has the same values).
 
 **The limit in `0x1E9`.** The car side reads `VITESSE_CONSEIL` (signal 154),
 which is also where TomTom's limit goes.
@@ -96,8 +103,8 @@ which is also where TomTom's limit goes.
   limit. `InfoNav2Msg::setAdvisedSpeed` in `libAfwNavExport.so` takes the value in
   `mov r7, r1` (offset `0x17040`, `0xe1a07001`). `mov r7, #N` (`0xe3a07000 | N`)
   there makes it send ours instead, and nothing else changes. Written and undone
-  in the running NavigationApp, as `navmute.c` does it. Not seen at work yet: without
-  a position NavigationApp doesn't send a limit.
+  in the running NavigationApp, as `navmute.c` does it. Seen at work in the car: the
+  system log has NavigationApp sending our limits.
 - TomTom's own limit stays readable: the signal `SpeedLimitChanged(d)` (m/s) of
   `com.tomtom.mapdataaccess.MapDataAccessControl`, `/com/tomtom/mapdataaccess`.
 
@@ -130,10 +137,24 @@ stopped. The service uses under 1% of the CPU for it.
 text goes to the same place, over the code behind the patch. It happened on the bench;
 the check of the surrounding words found it. Send dd's messages to `/dev/null`.
 
+## Tried in the car (2026-12-18, firmware 42.01.72.32)
+
+Two drives in and around Budapest, 2217 s moving, with the log on
+(`/tmp/nac-speedlimit.log`) and the wheel counters fixed:
+
+| | OpenStreetMap | TomTom on the NAC |
+|---|---|---|
+| Had a limit | 2194 s (99%) | 2050 s (92%) |
+
+- Both had one for 2034 s: the same for 1772 s (87%). Most of the rest is one street
+  with 40 in OpenStreetMap and 50 in TomTom (149 s), and roads with a 30 sign in
+  OpenStreetMap (54 s). The signs themselves weren't checked.
+- TomTom's limit filled in for 16 s where the map had none.
+- NavigationApp's own limit stayed replaced all the time.
+
 ## Still to do
 
-A drive with the log on (`/tmp/nac-speedlimit.log`):
-
-- the position's fields, with real reception;
-- NavigationApp sending our limit when its own changes;
-- TomTom's limit and position as the fallback.
+- **Motorway exits:** the matcher can stay on the motorway where the exit runs
+  beside it. Leaving the M5 (47.4298, 19.1498) it sent the motorway's 130 for 6 s
+  instead of the exit's 80; both lines were about 3 m away.
+- The other firmwares ([FIRMWARE_FILES.md](../research/FIRMWARE_FILES.md)).

@@ -16,7 +16,8 @@
 #define AAP_MEDIA AAP_NAME ".Media"
 #define AAP_SYNC AAP_NAME ".ResourceSynchronization"
 #define AAP_DEVICE AAP_NAME ".CEDevice"
-#define MAIN_SINK_NAME "SINK_MAIN_INTERN"
+#define MAIN_SINK_INTERN "SINK_MAIN_INTERN"  /* the NAC's own amplifier */
+#define MAIN_SINK_EXTERN "SINK_MAIN_EXTERN"  /* the car's: used instead with HiFi telecoding 2, 4, 5 or 6 */
 #define AM_CONNECTED 2       /* am_ConnectionState_e: 1 connecting, 2 connected, 3 disconnecting, 4 disconnected */
 #define AAP_STREAM_MEDIA 3   /* newAudioStatus: stream type, ..., 1 active / 2 not */
 #define AAP_PLAYING 1        /* newPlaybackStatus: 1 playing, 3 paused */
@@ -149,7 +150,9 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 static struct { int id; char name[64]; } sources[MAX_SOURCES];
 static int source_count;
-static int main_sink = -1;   /* SINK_MAIN_INTERN's ID, once known */
+/* The IDs of SINK_MAIN_INTERN and SINK_MAIN_EXTERN: 1 and 2 on every firmware
+ * we have, and what GetListMainSinks says once it answers */
+static int main_sinks[2] = {1, 2};
 static struct { int id, source, sink, state; } connections[MAX_CONNECTIONS];
 static int connection_count;
 
@@ -170,7 +173,8 @@ void media_reset(void)
 {
     pthread_mutex_lock(&lock);
     source_count = connection_count = 0;
-    main_sink = -1;
+    main_sinks[0] = 1;
+    main_sinks[1] = 2;
     memset(&aa, 0, sizeof aa);
     aa.connection_state = aa.audio_active = -1;
     pthread_mutex_unlock(&lock);
@@ -306,8 +310,12 @@ static void each_source(const struct val *v, int n)
 
 static void each_sink(const struct val *v, int n)
 {
-    if (n >= 2 && is_int(&v[0]) && is_str(&v[1]) && !strcmp(v[1].s, MAIN_SINK_NAME))
-        main_sink = (int)v[0].i;
+    if (n < 2 || !is_int(&v[0]) || !is_str(&v[1]))
+        return;
+    if (!strcmp(v[1].s, MAIN_SINK_INTERN))
+        main_sinks[0] = (int)v[0].i;
+    else if (!strcmp(v[1].s, MAIN_SINK_EXTERN))
+        main_sinks[1] = (int)v[0].i;
 }
 
 static void each_connection(const struct val *v, int n)
@@ -393,14 +401,14 @@ static void put_str(struct out *o, const char *s, int null_empty)
     put(o, "\"");
 }
 
-/* The source connected to the main sink (-1: none known) and its name ("" when
+/* The source connected to either main sink (-1: none known) and its name ("" when
  * unknown); with the lock held */
 static int main_source(const char **name)
 {
     int source = -1;
     for (int i = 0; i < connection_count; i++)
-        if (connections[i].state == AM_CONNECTED && (main_sink < 0 ? connections[i].sink == 1 :
-                                                     connections[i].sink == main_sink))
+        if (connections[i].state == AM_CONNECTED &&
+            (connections[i].sink == main_sinks[0] || connections[i].sink == main_sinks[1]))
             source = connections[i].source;
     *name = "";
     for (int i = 0; source >= 0 && i < source_count; i++)

@@ -214,6 +214,58 @@ int main(void)
     remove(other);
     rmdir(dir);
 
+    /* a car with an external amplifier: the sound is on SINK_MAIN_EXTERN, the internal sink
+     * is still listed; by the usual IDs before the sinks' list, then by the list's own */
+    static const struct { int listed, intern, ext; } cars[] = {{0, 1, 2}, {1, 1, 2}, {1, 7, 9}};
+    for (unsigned i = 0; i < sizeof cars / sizeof cars[0]; i++) {
+        struct media_now now;
+        media_reset();
+        at = list_start();
+        st(); q(1); s("SRC_RADIO"); st(); q(2); q(0); q(1);
+        st(); q(39); s("SRC_AAP_MEDIA"); st(); q(2); q(1); q(3);
+        list_end(at);
+        m = msg(AM, "GetListMainSources", "na(qs(nn)q)");
+        media_sources(&m);
+        if (cars[i].listed) {
+            at = list_start();
+            st(); q((unsigned)cars[i].intern); s("SINK_MAIN_INTERN"); st(); q(2); q(0); q(10); q(1); q(1);
+            st(); q((unsigned)cars[i].ext); s("SINK_MAIN_EXTERN"); st(); q(2); q(0); q(10); q(1); q(1);
+            st(); q(16); s("SINK_SOUNDGEN_MIX"); st(); q(2); q(0); q(10); q(1); q(1);
+            list_end(at);
+            m = msg(AM, "GetListMainSinks", "na(qs(nn)nnq)");
+            CHECK(media_sinks(&m) == 1, "car %u: sinks read", i);
+        }
+        /* another sink (guidance on the alternative mix) isn't the main one */
+        start(); st(); q(30); q(39); q(12); q(0); q(2);
+        m = msg(AM, "NewMainConnection", "(qqqnn)");
+        media_signal(&m, 8000);
+        media_now(&now);
+        CHECK(!now.android_auto, "car %u: sink 12 isn't a main sink", i);
+        start(); st(); q(31); q(39); q((unsigned)cars[i].ext); q(0); q(1);
+        m = msg(AM, "NewMainConnection", "(qqqnn)");
+        media_signal(&m, 8000);
+        media_now(&now);
+        CHECK(!now.android_auto, "car %u: only connecting", i);
+        start(); q(31); q(2);
+        m = msg(AM, "MainConnectionStateChanged", "qn");
+        media_signal(&m, 8000);
+        media_now(&now);
+        CHECK(now.android_auto, "car %u: Android Auto on the external amplifier", i);
+        r = media_reply(8000);
+        CHECK(r && strstr(r, "\"source\":{\"id\":39,\"name\":\"SRC_AAP_MEDIA\",\"androidAuto\":true}"),
+              "car %u: the source: %s", i, S(r));
+        free(r);
+        /* back to the radio */
+        start(); q(31);
+        m = msg(AM, "RemovedMainConnection", "q");
+        media_signal(&m, 8000);
+        start(); st(); q(32); q(1); q((unsigned)cars[i].ext); q(0); q(2);
+        m = msg(AM, "NewMainConnection", "(qqqnn)");
+        media_signal(&m, 8000);
+        media_now(&now);
+        CHECK(!now.android_auto, "car %u: the radio on the external amplifier", i);
+    }
+
     media_reset();
     r = media_art_reply(NULL);
     CHECK(r && !strcmp(r, "{\"ok\":true,\"data\":{\"art\":null,\"png\":null}}"), "no metadata: %s", S(r));

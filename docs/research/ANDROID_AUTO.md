@@ -1538,7 +1538,8 @@ was known. `-M` turns it off (tests).
   "art":"/tmp/androidauto/media/AAP_IMG_1796105348.png","metadataAgeMs":17525}}}
 ```
 
-`source` is what is connected (state 2) to the main sink; `androidAuto` is
+`source` is what is connected (state 2) to a main sink (see "Cars with an external
+amplifier" below); `androidAuto` is
 true for the `SRC_AAP*` sources. Unknown values are `null`. The track details
 are the service's latest, so after an appserver restart they come with the
 next track (the status within a second while playing); `statusAgeMs` and
@@ -1586,6 +1587,23 @@ directory; a non-PNG, a missing file, `/etc/passwd`, `..` and a subfolder
 refused), `test_media` in test_appserver.py (`mediaart.json` with nothing).
 
 **Still open:** using both in the web app (bridge repo).
+
+**Cars with an external amplifier (2026-12-26, from the files, not tried in a car).** A
+user with a 508 RXH (44.06.44.22, MATT_C, JBL amplifier) saw the NAC's own "Android Auto:
+YouTube Music" on the MATT instead of our title, while the manual test worked. We only
+knew `SINK_MAIN_INTERN` (1). With such an amplifier the sound goes to `SINK_MAIN_EXTERN` (2):
+
+- `libAudioServicesPlugin.so` reads the HiFi telecoding (`ERG_OVIP_BT6_BTEL_ATT_DG_HIFI_000`,
+  0x01008480). For 2, 4, 5 and 6 its `CCommandInterfaceExtAmpSinkDecorator` turns sink 1
+  into 2 in `Connect`, and back for the apps; for 0, 1 and 3 it stays 1. On the bus the
+  audio manager says 2.
+- ExportController takes sinks 1, 2, 3 and 19 (and 18, but for source 61) as main, so the NAC's own
+  text does come.
+- Both sinks have the same IDs on 42.01.72.32, 44.06.44.22 and 44.07.33.32 (`libprodDiranaDomainCfg.so`).
+
+Since then both count (`main_sinks` in media.c). Open: that MATT_C draws the projection
+layout (4), which the bench MATT ignores, so if the NAC sends its own text again without a
+new track, it may replace our title.
 
 ### The track on the MATT: 0x328 (2026-12-01)
 

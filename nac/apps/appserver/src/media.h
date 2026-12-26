@@ -6,7 +6,8 @@
  *   org.genivi.audiomanager.CommandInterface): which source plays on the
  *   main sink. At start GetListMainSources (the names: 1 SRC_RADIO,
  *   39 SRC_AAP_MEDIA, 50 SRC_BT_STREAMING_STEREO, ...), GetListMainSinks
- *   (SINK_MAIN_INTERN) and GetListMainConnections (the connections now), then
+ *   (SINK_MAIN_INTERN, or SINK_MAIN_EXTERN in a car with an external
+ *   amplifier) and GetListMainConnections (the connections now), then
  *   the signals NewMainConnection, MainConnectionStateChanged (2 connected)
  *   and RemovedMainConnection;
  *
@@ -25,7 +26,7 @@
  *      "song":"...","artist":"...","album":"...","playlist":"...",
  *      "durationSec":N,"art":"/tmp/androidauto/media/....png",
  *      "metadataAgeMs":N}}
- * source is the source connected to the main sink. The track details are
+ * source is the source connected to either main sink. The track details are
  * the Android Auto service's latest: after a restart of nac-appserver they
  * come with the next track (status: within a second while playing). */
 #ifndef APPSERVER_MEDIA_H

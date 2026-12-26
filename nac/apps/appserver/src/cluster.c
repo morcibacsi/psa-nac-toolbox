@@ -1327,7 +1327,10 @@ static void *sender_thread(void *arg)
             quiet_at = now;
         }
 
-        if (!failing)
+        /* The head-up display shows a turn only while 0x169 says guidance is active
+         * (a user's 508, 2026-12-27): when both start at once, 0x169 goes first and
+         * this follows in the next step */
+        if (!failing && (last_info.active || !want.zoom))
             hud_shown = hud_step(&want, resend, now);
 
         /* The lanes (Android Auto 1.6) go with the pop-up, in a call of their

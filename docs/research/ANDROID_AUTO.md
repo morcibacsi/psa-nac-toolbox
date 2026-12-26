@@ -1391,7 +1391,7 @@ ARRIVEE, HEURE and MINUTE. At 1.5 it doesn't, and they stay invalid.
   capture of 2026-12-03).
 - To try it by hand: `nac-clustertest --picto 7 --meters 300 --dest 21736 --eta 12:21`.
 
-### The head-up display: 0x3A1 (2026-12-26, not tried on a NAC or a car yet)
+### The head-up display: 0x3A1 (2026-12-26, the message tried in a car by hand)
 
 A user with a 508 RXH (44.06.44.22, MATT_C and head-up display, the VTH) reported that
 Android Auto's turns show on the MATT but not on the head-up display, while TomTom's show
@@ -1417,8 +1417,18 @@ on both. By PSA-RE the VTH receives `0x169` and `0x3A1` (ID_EXPORT_NAV_ROSACE), 
 - To try it by hand: `nac-clustertest --picto 7 --meters 100 --bar 8 --junction 4`, then
   `--picto -1`.
 
-Open: whether SensorFramework accepts it from us (it rejects `0x0A9`), and what the head-up
-display draws.
+**Tried in the same user's car (2026-12-27, release 26, standing still)**, by hand with
+`nac-clustertest --sig` while Android Auto guided:
+
+- `296=01,297=02,303=01,304=01,305=01,309=02,313=01,321=00,322=00` showed the right-turn
+  arrow, 20 m and the countdown bar on the head-up display. So SensorFramework accepts the
+  signals there. These are the values the sender has for a right turn at 20 m.
+- With 10 m sent only here, the MATT stayed at 20 m: the two are independent.
+- FIN_CONSIGNE 0 with distance `1F` cleared it. Ours ends with `1A`, as TomTom's.
+- **Without guidance it showed nothing.** So the display seems to need `0x169` with
+  ETAT_NAV 1; the sender sends this message only after that.
+
+Open: the sender itself in a car, other turns and roundabouts, and driving.
 
 ### Far turns: TomTom vs Android Auto (bench, 2026-12-09)
 

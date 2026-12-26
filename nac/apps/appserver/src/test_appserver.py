@@ -2093,6 +2093,11 @@ def test_cluster_lane_sender():
             lanes = lambda: [call for call in sink_calls(sink) if call.get("919") == "03"]
             check(wait_for(lambda: lanes()), "the lane message")
             lane = lanes()[0]
+            check(wait_for(lambda: hud_calls(sink)), "guidance starting near a turn: the head-up display too")
+            with open(sink) as f:
+                sent = f.read().splitlines()
+            first = lambda signal: next((i for i, line in enumerate(sent) if signal in line), -1)
+            check(0 <= first(" 90:01") < first(" 296:01"), f"after 0x169 says guidance is active: {sent[:4]}")
             check([lane.get(str(920 + i)) for i in range(8)] == ["01", "01", "0b", "0b", "08", "0d", "01", "01"],
                   f"TomTom's four lanes: {lane}")
             check(lane.get("928") == "02" and lane.get("929") == "00" and lane.get("939") == "01" and

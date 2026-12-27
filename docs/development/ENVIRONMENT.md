@@ -15,6 +15,7 @@ The local addresses below are the bench setup (a UniFi network,
 | **Windows PC** | — | — | Runs the Python manager, the browser pane, the editors; holds the repo and the firmware extract. |
 | **The NAC** (head unit) | `192.168.100.29` | `root`, SSH port **2222** (Dropbear), no password; also a UART root console | The target device. |
 | **Build VM** | `192.168.100.30` | `peti`, SSH, key `nac_buildvm_ed25519` | Ubuntu in VMware; cross-compiles the native ARM programs in `nac/`. |
+| **Emulator VM** | `192.168.100.104` | `nac`, SSH, key `nac_proxmox_ed25519` | Arch Linux on Proxmox; runs programs of the unpacked firmwares, see [The NAC emulator](#the-nac-emulator). |
 | **VAN/CAN bridge** (ESP32) | `192.168.100.15` | HTTP + WebSocket (no login) | Separate project (PSAVanCanBridgeNext); feeds the NAC's CAN bus and serves a web app into Connected Apps. |
 
 ## The NAC (target)
@@ -64,6 +65,7 @@ CLI entry points used in the session:
 | `python -m nac_manager.backup` | Back up `/Data` groups (also to USB). |
 | `python -m nac_manager.liveview` | Live screen view. |
 | `python tools/bridge_e2e.py` | Bridge ↔ NAC comparison from the command line. |
+| `python tools/emulator_signals.py --host USER@IP` | Our display signals on every firmware, in the emulator. |
 
 Run the PC tools from the repository root. The manager reads
 `manager/config.toml` when launched in `manager/`. Copy the example there. Key
@@ -110,6 +112,21 @@ Small static ARM binaries built on the VM and installed to
   WEBAPP_ROADMAP.md), `nac-urlpsa` (prints
   the NAC's start page URL_PSA; the one dynamically linked program, see
   BUILD.md), `hello` (template).
+
+## The NAC emulator
+
+psa-nac-emulator (a separate project, GPL-3.0) runs the NAC's own programs under QEMU with a
+simulated car. It has a VM of its own so the build VM stays clean. There:
+
+- `~/emulator`: the emulator, with its compiler in `data/venv-zig` (as its `setup.sh` makes it)
+- `~/firmware/<version>`: the eight unpacked firmwares, copied there by
+  `python tools/emulator_signals.py --add FOLDER`. A firmware unpacked on Windows has no links
+  and no execute permissions, and QEMU stops with "Exec format error"; `--add` puts both right.
+- `~/run/<version>`: the logs of the last run (`bsi.log` has every CAN frame the NAC sent)
+
+Without `--add` the tool tests all the firmwares there, about 20 seconds each. Set
+`NAC_EMULATOR` and `NAC_EMULATOR_KEY` to leave out `--host` and `--key`. Firmware files and the
+emulator's code don't belong in this repository.
 
 ## The VUC link (keys, CAN, injection)
 

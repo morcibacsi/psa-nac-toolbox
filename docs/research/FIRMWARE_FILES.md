@@ -38,6 +38,14 @@ When the script says that something can't be found, the code itself changed ther
 patch has to be worked out again. Until a line is there, that feature stays off on the
 firmware. Full screen isn't in this (see [What is left to fix](#what-is-left-to-fix)).
 
+The display signal numbers can then be tried without a NAC, on the firmware's own
+`SensorFramework` (see [Display signal numbers](#display-signal-numbers)). This one needs
+the whole unpacked firmware:
+
+```sh
+python tools/emulator_signals.py --host USER@IP --add <folder of the unpacked firmware>
+```
+
 ## The files to collect
 
 From every firmware to be supported, with their full paths:
@@ -288,6 +296,18 @@ when that is above 0. The head-up display's aren't known then, and nothing is se
 
 Until 2026-12-17 the turn and the speed limit went out one too low on 44.02.13.12 and both
 44.07. The corrected numbers are read from the files; not tried on a NAC yet.
+
+**Tried in the emulator (2026-12-27), all eight firmwares.** `tools/emulator_signals.py` starts
+each firmware's own `SensorFramework` with [psa-nac-emulator](../development/ENVIRONMENT.md#the-nac-emulator)'s simulated car,
+sends the media text, a turn, the pop-up, lanes, the end of guidance and speed limits with
+`nac-clustertest`, and compares the CAN frames. All eight make the same 0x169, 0x1E9, 0x229,
+0x328 and 0x3A1 as 42.01.72.32; with another table's numbers they don't. It shows that the
+numbers are right, not what a display draws, and it doesn't run the App service or the hooks.
+
+44.07.33.32 and 44.07.05.22 have one more signal in 0x1E9: 161, the two lowest bits of byte 4,
+which are 2 from the start (0 on the others). The functions in `libAfwNavExport.so` that fill
+this frame are the same as before and none is for it, so its meaning isn't known. We don't
+send it.
 
 How to read the table from a file: frames below 0x2A2 are 12-byte records
 `<u16 frame, u16 flags, u32 0, u32 address>` (0x46da0 in 42.01.72.32's file, 0x47260 in

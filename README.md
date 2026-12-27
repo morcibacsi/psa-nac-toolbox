@@ -21,6 +21,9 @@ It has two parts:
 - **The NAC manager**, a terminal program for a Windows PC. It sets the NAC up over its UART
   (serial) console, then works over SSH.
 
+The manager can also install the features of [**NAC UNCHAINED**](#nac-unchained), a separate
+project by Omelnyk55.
+
 > NAC here is the car's infotainment unit (made by Continental), not network access control.
 
 ## Apps for the NAC
@@ -80,6 +83,46 @@ page. The App service provides it, and it opens from the bridge's web app.
 Although this requires you to replace the URL_PSA via telecoding in zone 0110 to: ```file:///Data/mnt-wt/custom/share/appserver/nac-page.html```
 
 ![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Navigation, Swipe volume, USB updates, Logs and App service](docs/images/nac-toolbox-settings.png)
+
+## NAC UNCHAINED
+
+[**NAC UNCHAINED**](https://github.com/Omelnyk55/nac_unchained) by Omelnyk55 is a popular set of
+add-ons for the NAC. It's a separate project, and the NAC manager can install, update and
+remove its features for you, without copying files or typing commands:
+
+| | Feature | What it does |
+|:-:|---|---|
+| 01 | **Android Auto AutoStart** | Android Auto starts by itself when you plug the phone in |
+| 02 | **Wireless Android Auto and CarPlay** | Both without a cable, over the NAC's own Wi-Fi hotspot |
+| 03 | **True Fullscreen** | Android Auto and CarPlay across the whole screen |
+| 04 | **Cluster Nav From Phone** | The Android Auto map on the instrument cluster, cut from the main screen |
+| 05 | **Speed And Touch** | Smoother picture and faster touch, Android Auto at 60 fps, a CarPlay map you can drag |
+| 06 | **AA Proxy Cluster Map** | The phone's own navigation picture on the instrument cluster |
+| 07 | **Debloating** | Less processor load: some diagnostics services don't start |
+| 08 | **Rear Camera Tweaks** | The rear camera on the whole screen, sharper and smoother |
+| 09 | **Themes Menus** | Changed and new themes |
+| 10 | **Misc Stuff** | The CarPlay track and cover on the cluster, and Android Auto's track on older clusters |
+
+*04 and 06 are alternatives: only one of them can be installed. The
+[author's page](https://github.com/Omelnyk55/nac_unchained) has the current list and what's new.*
+
+> [!WARNING]
+> - **Read the author's page first:** it says which NAC units, firmware versions and cars the
+>   features are for. **Don't install them on a unit it doesn't support**, such as a Wave 2: the
+>   author warns that this can brick it.
+> - **Mixing features from different sources can have unwanted side effects.** The manager
+>   refuses the clashes we know of between NAC UNCHAINED and our Android Auto apps, but not
+>   every combination has been checked.
+
+**To install:** connect over SSH, open **Tasks → External patches → NAC UNCHAINED**, press
+**Download newest**, choose the features and press **Install**, then **Reboot**. The manager downloads
+the author's release from GitHub, runs the author's own installers, and refuses firmware that a
+feature isn't made for. More in the [manager's README](manager/README.md#external-patches-nac-unchained).
+
+This needs a release newer than v26. Installing through the manager **hasn't been tried on a
+supported NAC yet**: if you try it, please open an issue here and say how it went. Problems with a
+feature itself belong on the [NAC UNCHAINED page](https://github.com/Omelnyk55/nac_unchained/issues).
+Its licence (PolyForm Noncommercial 1.0.0) allows noncommercial use only.
 
 ## Tools on the PC
 

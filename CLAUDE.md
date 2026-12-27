@@ -19,6 +19,12 @@ in the docs named here; this file is the short list to read first.
 - **LF line endings** for everything that runs on the NAC (`start.d/*.sh`,
   `bin/*.sh`). Check them after copying files from Windows.
 
+## Running the tests
+
+- **`python tools/run_tests.py`** runs the whole suite on all cores in about
+  2 minutes, and runs what failed again by itself. Plain `python -m pytest` takes
+  over 10 minutes: use it only for single files.
+
 ## Windows shell (Git Bash / MSYS)
 
 - **MSYS rewrites arguments that look like paths** (`/tmp/x`, `/usr/...`) in

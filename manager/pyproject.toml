@@ -18,7 +18,7 @@ dependencies = [
 dev = [
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
-    "pytest-xdist>=3.0",  # pytest -n auto: the whole suite in ~40 s instead of ~3.5 min
+    "pytest-xdist>=3.0",  # tools/run_tests.py: the whole suite in ~2 min instead of ~10
 ]
 
 [project.scripts]

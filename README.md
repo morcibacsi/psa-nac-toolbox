@@ -204,7 +204,7 @@ Run these commands from the repository root with Python 3.11 or newer.
 
 ```powershell
 python -m pip install -e "./manager[dev]"
-python -m pytest
+python tools/run_tests.py
 python nac/nac_payload.py
 python tools/make_usb_update.py --list
 ```

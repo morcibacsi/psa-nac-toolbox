@@ -42,9 +42,10 @@ writing the identical bytes. The secured plugin
 (`/usr/lib/pcl-plugin-secured.so` → `ssw_pers_pccl_secured_svc`) does not grant
 write for this key to either name. So the manager cannot set the start page this
 way; URL_PSA still has to go through the bridge's telecoding, or another route
-(2 or 3) in [SELF_TELECODING.md](SELF_TELECODING.md). **But see the
-follow-up below:** the refusal looks like a missing `persrw_pb` group credential
-on the writing process, not an unwritable key.
+(2 or 3) in [SELF_TELECODING.md](SELF_TELECODING.md). **Confirmed by the DLT
+capture below (2026-12-27):** the secured daemon returns `UPDATE_NOT_ALLOWED
+(-9)` for this key — it is write-protected in the secured container, not a
+group/credential problem.
 
 `-1` is the daemon's generic persistence failure, so it does not by itself prove
 *access denied* vs. another refusal. To get the daemon's own reason (the
@@ -55,6 +56,16 @@ The steps below are the original plan, kept for reference; they are moot unless 
 writable route for this key is found.
 
 ## Follow-up (2026-12-27): the refusal is a group-credential gate, not a closed key
+
+> **Superseded by the DLT capture below (2026-12-27).** This section's group
+> theory was tested on the bench NAC and is wrong. On this unit `persrw_pb` and
+> `persistency` are both GID 0, the real writer `DiagCalibration` runs as plain
+> root with supplementary group 0 only (its `restrict.conf` SupplementaryGroups
+> is not in effect here), and a root SSH shell already has group 0. Running
+> `nac-pclblob --groups` (tested with both `10055,10569,10501,10222` and `0`)
+> still fails identically — the daemon returns `UPDATE_NOT_ALLOWED`, which is a
+> per-key policy, not an access-denied-by-group. The analysis below is kept as
+> the reasoning that led to the capture.
 
 After the write test, two things were checked: whether the NAC emulator can
 reproduce it, and *why* the daemon returns `-1`. The firmware extract
@@ -119,6 +130,37 @@ look for the `ACCESS_DENIED` / group line from `ssw_pers_pccl_secured_svc`.
 
 This section is analysis from the firmware extract and one emulator read attempt;
 nothing new was written to the NAC.
+
+## DLT capture (2026-12-27): the daemon returns UPDATE_NOT_ALLOWED
+
+Ran one ORIG write-back (no net change) under `-a ovip-core-ssw-diag-calibration`
+with `dlt-receive` capturing live on the bench NAC (loopback port 3490 opened and
+then restored, per `ANDROID_AUTO.md`). The secured daemon logged the write and
+its own reason:
+
+```
+SCRD 025- log error V 4 [[SSW][Pers][PCCL][Svc][secured]:
+  pcclSvc_MT_execUpdateReqAndReply : write keyID=<0xB281> size=<100>...<-9> <UPDATE_NOT_ALLOWED>]
+```
+
+`0xB281` is URL_PSA's custom id (`0x0100b281`). Immediately around it, `PERS
+PCOM`/`PADM` show our process registering with PersAdmin as AppName
+`ovip-core-ssw-diag-calibration` — so the `-a` name *was* honoured and the request
+*did* reach the daemon; it was rejected on the key's own policy, not on the
+caller's identity or Unix groups. For contrast, ConnMgr (`CMAP CMAL`) writes
+other, non-secured keys in the same capture and gets the byte count back
+(`pclKeyWriteData for ERG_OVIP_CONNECTIONMGR_* returned 8`), so writes work in
+general — it is this key specifically that is blocked.
+
+**Conclusion (final for route 1).** `ERG_OVIP_URL_PSA` is marked
+**`UPDATE_NOT_ALLOWED` (-9)** in the secured container: `ssw_pers_pccl_secured_svc`
+refuses `pclKeyWriteData` for this key regardless of the PCL application name or
+the caller's Unix groups. The `--groups` option added to `nac-pclblob` is correct
+code, but it does not help here (verified on the NAC: `--groups
+10055,10569,10501,10222` and `--groups 0` both still return the same `-9`). A
+legitimate write has to go through the diagnostic/telecoding path that is allowed
+to update secured coding — route 2 or 3 in
+[SELF_TELECODING.md](SELF_TELECODING.md) — not a bare `pclKeyWriteData`.
 
 ## The key
 

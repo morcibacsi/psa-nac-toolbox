@@ -79,6 +79,17 @@ From `WEBAPP_ROADMAP.md`, Phase 0 item 5:
    - The calibration service may keep its own copy of each zone image, which
      would then disagree. `secure` keys may refuse writes from a name that
      isn't the owner.
+   - **Tested 2026-12-27 on the bench NAC and refused for `ERG_OVIP_URL_PSA`.**
+     A local `pclKeyWriteData` (via `nac-pclblob`) is rejected by the secured
+     daemon with `UPDATE_NOT_ALLOWED (-9)` for keyID `0xB281`, seen live in DLT.
+     The request reaches the daemon under the owner app name
+     `ovip-core-ssw-diag-calibration`, so it is the *key's* policy, not the PCL
+     name or Unix groups: the key is write-protected in the secured container.
+     Groups are not the gate (`persrw_pb` is GID 0 here, the real writer runs as
+     group-0 root, and `nac-pclblob --groups` does not help). So route 1 is
+     closed for this secured key; a write must use the diagnostic/telecoding
+     path (route 2 or 3). Other, non-secured keys do write via `pclKeyWriteData`
+     (ConnMgr does so routinely). See [URL_PSA_WRITE_TEST.md](URL_PSA_WRITE_TEST.md).
 2. **Send UDS requests through `vuc_dia`** (the user's preferred direction,
    2026-11-22). Inject the same diagnostic requests the car would send, with
    `vuc_sim`, so the NAC's own diagnostic stack does the work: sessions,

@@ -210,7 +210,8 @@ export function changes(apps, saved, draft) {
     return list;
 }
 
-// The logs.json data: {drives, copy}, or null when it isn't this service's reply.
+// The logs.json data: {drives, copy, download}, or null when it isn't this service's reply.
+// download is null from an App service that doesn't tell.
 export function readLogs(data) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.drives) || !data.copy ||
         typeof data.copy.state !== 'string') { return null; }
@@ -220,7 +221,9 @@ export function readLogs(data) {
         drives: data.drives.filter(d => d && typeof d.id === 'string').map(d => ({id: d.id,
             name: text(d.name) || 'USB drive', size: size(d.size), free: size(d.free)})),
         copy: {state: data.copy.state, files: size(data.copy.files), bytes: size(data.copy.bytes),
-            folder: text(data.copy.folder), error: text(data.copy.error)}
+            folder: text(data.copy.folder), error: text(data.copy.error)},
+        download: data.download && typeof data.download.state === 'string' ? {number: size(data.download.number),
+            state: data.download.state, bytes: size(data.download.bytes)} : null
     };
 }
 

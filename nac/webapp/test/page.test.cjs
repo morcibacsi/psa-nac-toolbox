@@ -142,6 +142,39 @@ test('On a phone the Logs view also offers the download; on the NAC it does not'
     phone.w.close();
 });
 
+test('Download logs shows how it goes, and waits for the end before it can be tapped again', async () => {
+    const t = open(DATA(), {phone: 'http://192.168.100.29:18303/'});
+    const button = () => t.$('[data-testid="np-download"] button');
+    const status = () => (t.$('[data-testid="np-download-status"]') || {textContent: ''}).textContent;
+    await go(t, '#log');
+    await until(button, 'the download on a phone');
+    await tick(50);
+    assert.equal(status(), '');
+    button().click();
+    await until(() => button().disabled, 'the button to wait');
+    assert.equal(button().textContent, 'Preparing...');
+    assert.match(status(), /Collecting the logs/);
+    t.server.download = {number: 1, state: 'sending', bytes: 2500000};
+    await until(() => /2.5 MB so far/.test(status()), 'the progress');
+    assert.ok(button().disabled);
+    // left and opened again: still shown
+    await go(t, 'back', '#log');
+    await until(() => button() && button().disabled, 'the running download again');
+    t.server.download = {number: 1, state: 'done', bytes: 4000000};
+    await until(() => /finished \(4 MB\)/.test(status()), 'the end');
+    assert.equal(button().disabled, false);
+    assert.equal(button().textContent, 'Download logs');
+    // the next one: the finished one before it doesn't count as its end
+    button().click();
+    await tick(1300);
+    assert.ok(button().disabled);
+    t.server.download = {number: 2, state: 'failed', bytes: 10};
+    await until(() => /interrupted/.test(status()), 'the failure');
+    assert.equal(button().disabled, false);
+    t.stop();
+    t.w.close();
+});
+
 // The phone launcher's NAC_HTTP (nac-page.html): each request waits in sent until answered.
 function fakeHttp() {
     const sent = [];

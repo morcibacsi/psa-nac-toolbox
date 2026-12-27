@@ -55,6 +55,12 @@ static struct {
     int files;
     unsigned long long bytes;
 } copy;
+/* The latest download (logcopy_zip), also under lock */
+static struct {
+    const char *state;
+    unsigned number;            /* goes up with each one: a page can tell its own from the one before */
+    uint32_t bytes;
+} zip_status = { "idle", 0, 0 };
 
 void logcopy_root(const char *dir)
 {
@@ -672,14 +678,24 @@ static uint32_t crc32_update(uint32_t crc, const unsigned char *p, size_t n)
     return ~crc;
 }
 
+static void zip_state(const char *state, uint32_t bytes)
+{
+    pthread_mutex_lock(&lock);
+    zip_status.state = state;
+    zip_status.bytes = bytes;
+    pthread_mutex_unlock(&lock);
+}
+
 static void zip_write(struct zip *z, const void *data, size_t len)
 {
     if (z->failed)
         return;
-    if (write_all(z->fd, data, len) < 0)
+    if (write_all(z->fd, data, len) < 0) {
         z->failed = 1;
-    else
+    } else {
         z->pos += (uint32_t)len;
+        zip_state("sending", z->pos);
+    }
 }
 
 static void le16(unsigned char *p, uint16_t v) { p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); }
@@ -825,6 +841,10 @@ int logcopy_zip(int fd, const char *version, const char *head)
 {
     if (pthread_mutex_trylock(&zip_lock) != 0)
         return -2;
+    pthread_mutex_lock(&lock);
+    zip_status.number++;
+    pthread_mutex_unlock(&lock);
+    zip_state("preparing", 0);
     struct zip *z = calloc(1, sizeof *z);
     struct logfile *logs = malloc(MAX_LOGS * sizeof *logs);
     char dir[320] = "", when[32], prefix[48];
@@ -837,6 +857,7 @@ int logcopy_zip(int fd, const char *version, const char *head)
     if (!z || !logs || mkdir(dir, 0700) != 0) {
         free(z);
         free(logs);
+        zip_state("failed", 0);
         pthread_mutex_unlock(&zip_lock);
         return -1;
     }
@@ -864,6 +885,7 @@ int logcopy_zip(int fd, const char *version, const char *head)
     int result = z->failed ? -1 : 0;
     fprintf(stderr, "logs: download %s (%d files, %u bytes)\n", result ? "cut off" : "sent", z->count, z->pos);
     for_zip = 0;
+    zip_state(result ? "failed" : "done", z->pos);
     free(logs);
     free(z);
     pthread_mutex_unlock(&zip_lock);
@@ -951,7 +973,9 @@ static char *status_reply(void)
                 drives[i].name, drives[i].size, drives[i].free);
     pthread_mutex_lock(&lock);
     fprintf(out, "],\"copy\":{\"state\":\"%s\",\"drive\":\"%s\",\"files\":%d,\"bytes\":%llu,\"folder\":\"%s\","
-            "\"error\":\"%s\"}}}", state_names[copy.state], copy.drive, copy.files, copy.bytes, copy.folder, copy.error);
+            "\"error\":\"%s\"},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u}}}",
+            state_names[copy.state], copy.drive, copy.files, copy.bytes, copy.folder, copy.error,
+            zip_status.number, zip_status.state, (unsigned)zip_status.bytes);
     pthread_mutex_unlock(&lock);
     if (fclose(out) != 0) {
         free(text);

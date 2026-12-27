@@ -4,10 +4,12 @@
  *   {"ok":true,"data":{"api":1,
  *     "drives":[{"id":"1234-ABCD","name":"Kingston DataTraveler","size":15518924800,"free":15000000000}],
  *     "copy":{"state":"idle"|"copying"|"done"|"failed","drive":"1234-ABCD","files":7,"bytes":1300000,
- *             "folder":"nac-logs/2026-12-15_18-30-05","error":""}}}
+ *             "folder":"nac-logs/2026-12-15_18-30-05","error":""},
+ *     "download":{"number":1,"state":"idle"|"preparing"|"sending"|"done"|"failed","bytes":1300000}}}
  *   The drives are the FAT partitions of USB disks the NAC has mounted under
  *   /media; "id" is the folder there (the volume's UUID). "copy" is the
- *   latest copy since the service started.
+ *   latest copy since the service started, "download" the latest GET /logs.zip
+ *   (logcopy_zip below); its number goes up with each one.
  * POST logs.json, data {"drive":"1234-ABCD"}: starts a copy in the background
  *   and replies as GET does. Refused for a drive that isn't in the list and
  *   while another copy runs.

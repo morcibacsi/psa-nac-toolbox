@@ -3,7 +3,8 @@
 // A fake nac-appserver behind window.WebSocket: one request per socket, answered later.
 function fakeServer(w, data) {
     const server = {data, requests: [], fail: null, drives: [],
-        copy: {state: 'idle', drive: '', files: 0, bytes: 0, folder: '', error: ''}};
+        copy: {state: 'idle', drive: '', files: 0, bytes: 0, folder: '', error: ''},
+        download: {number: 0, state: 'idle', bytes: 0}};
     function Socket(url) {
         this.url = url;
         this.readyState = 0;
@@ -37,7 +38,7 @@ function fakeServer(w, data) {
             if (request.method === 'POST') {
                 server.copy = {state: 'copying', drive: request.data.drive, files: 0, bytes: 0, folder: '', error: ''};
             }
-            reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy}};
+            reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy, download: server.download}};
         } else {
             reply = {ok: false, error: 'bridge-offline'};
         }

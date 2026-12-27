@@ -33,6 +33,10 @@ copy to a USB drive (see "Copying the logs to a USB drive" in the
 [USB guide](USB_UPDATES.md)). It isn't compressed, so it can take a while over
 Wi-Fi. Most logs are lost when the NAC restarts, so download them before that.
 
+The NAC collects the files first, so the browser shows the download only after a
+while. The page shows how far it is, and the button works again when the download
+has ended.
+
 ## Installing an update from the phone
 
 On the phone, **USB updates** has **Install an update from this device**. Tap

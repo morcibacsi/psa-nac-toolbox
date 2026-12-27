@@ -1546,6 +1546,8 @@ def test_phone_page():
             ws = Ws(port, "/?nacpage=1", origin=origin)
             check(ws.status.startswith("HTTP/1.1 403"), f"the local port keeps its Origin rule: {ws.status}")
 
+            before = api(port, "logs.json")["data"]["download"]
+            check(before == {"number": 0, "state": "idle", "bytes": 0}, f"no download yet: {before}")
             # the logs as one download: a ZIP with the files a copy to USB has
             status, headers, body = http_get(phone, "/logs.zip")
             check(status == "HTTP/1.1 200 OK" and headers.get("content-type") == "application/zip" and
@@ -1564,6 +1566,17 @@ def test_phone_page():
             except zipfile.BadZipFile as e:
                 check(False, f"a valid ZIP: {e}")
             got = api(port, "logs.json")
+            for _ in range(50):     # the client can see the end just before the state changes
+                if got["data"]["download"]["state"] == "done":
+                    break
+                time.sleep(0.1)
+                got = api(port, "logs.json")
+            check(got["data"]["download"] == {"number": 1, "state": "done", "bytes": len(body)},
+                  f"the page can see that the download ended: {got}")
+            time.sleep(1.1)
+            _, again, _ = http_get(phone, "/logs.zip")
+            names = [h.get("content-disposition", "") for h in (headers, again)]
+            check(names[0] != names[1] and all(".zip" in n for n in names), f"each download has its own name: {names}")
             check(got["data"]["copy"]["state"] == "idle" and got["data"]["copy"]["files"] == 0,
                   f"a download leaves the USB copy's state alone: {got}")
             check(not os.listdir(os.path.join(root, "tmp")) or

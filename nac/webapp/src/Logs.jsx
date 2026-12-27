@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {Button} from './shared/ui';
 import {readLogs, driveText, copyText} from './model';
+import LogDownload from './LogDownload';
 
 const POLL = 1000;
 
@@ -84,14 +85,9 @@ export default function Logs({bridge, log, logging, choices, setChoices, logsUrl
             <div className="np-btns"><Button onClick={() => setChoices(null)}>Cancel</Button></div>
         </div>;
     }
-    // An attachment: the browser saves it and the page stays.
-    function download() { window.location.href = logsUrl; }
     return <div className="np-transfers">
         <div className="np-retention">Save logs before restarting the NAC. Most logs will be cleared.</div>
-        {logsUrl ? <div className="np-transfer" data-testid="np-download">
-            <div><h2>This device</h2>Save all logs in one ZIP file.</div>
-            <div className="np-btns"><Button primary onClick={download}>Download logs</Button></div>
-        </div> : null}
+        {logsUrl ? <LogDownload bridge={bridge} url={logsUrl} /> : null}
         <div className="np-transfer">
             <div><h2>USB drive</h2>Use a FAT32 drive on the NAC.</div>
             <div className="np-btns"><Button primary={!logsUrl} disabled={busy || copying} onClick={tap}>Copy logs to USB</Button></div>

@@ -366,7 +366,7 @@ async function checkRemote(browser, width, height) {
     const download = page.waitForEvent('download');
     await page.click('[data-testid="np-download"] button');
     assert.equal((await download).url(), 'http://toolbox.test/logs.zip');
-    await page.click('.np-transfer + .np-transfer button');
+    await page.click('.np-transfers > .np-transfer button');
     await page.click('[data-drive="b"]');
     await page.waitForSelector('[data-testid="np-copy"]');
     assert.equal(await page.evaluate(() => server.copy.drive), 'b');

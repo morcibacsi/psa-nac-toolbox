@@ -14,7 +14,7 @@ PAYLOAD = NAC.parent / "payload"
 CUSTOM = "Data/mnt-wt/custom"
 PAGE = "share/appserver/nac-page.js"
 # On-demand tools, never installed as USB apps.
-TOOLS = ("nac-liveview", "nac-vucspy", "nac-clustertest", "nac-securetime", "nac-pclblob")
+TOOLS = ("nac-liveview", "nac-vucspy", "nac-clustertest", "nac-securetime", "nac-pclblob", "nac-diagsvc")
 SYSTEM = {
     "startup": (f"{CUSTOM}/start.sh", "etc/systemd/system/nac-custom.service"),
     "ssh": (f"{CUSTOM}/start.d/50-ssh.sh", "tmp/ssh/dropbearmulti", "tmp/ssh/session.sh"),

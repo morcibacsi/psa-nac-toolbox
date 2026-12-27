@@ -116,12 +116,14 @@ def test_stopping_a_command_without_a_terminal(bare):
     """The command goes, with its children and before its next step; what ran
     in the background before it stays."""
     bg = bare.run_background("sleep 60").stdout.split()[-1]
-    talk = Talk(bare, "sh -c 'echo go; sleep 60; echo not this'")
+    # Some shells name the stopped command ("Terminated  sh -c '...'"), so the
+    # text looked for must differ from the command's own.
+    talk = Talk(bare, "sh -c 'echo go; sleep 60; echo went on $((40+2))'")
     talk.sees("go")
     talk.user.interrupt()
     r = talk.ends()
     assert r.exit_code not in (0, None) and not r.timed_out
-    assert "not this" not in talk.text
+    assert "went on 42" not in talk.text
     assert bare.run(f"kill -0 {bg} && echo alive; kill {bg}").stdout == "alive"
 
 

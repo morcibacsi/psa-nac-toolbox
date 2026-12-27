@@ -269,7 +269,7 @@ makes the service match it:
 - **on:** it writes `/run/systemd/system/oip-pi-androidauto.service.d/50-aanav.conf`
   (`Environment=LD_PRELOAD=/Data/mnt-wt/custom/bin/libnac-aanav.so`, and
   `NAC_AANAV_START=1` with `START=1`), then `daemon-reload` and one restart of
-  the service. `/run` is tmpfs: nothing on the read-only root filesystem
+  the service (with the app and Bluetooth, below). `/run` is tmpfs: nothing on the read-only root filesystem
   changes, and nothing is left after a reboot.
 - **off:** it removes the drop-in and restarts the service only if it still
   has the hook.
@@ -284,10 +284,10 @@ makes the service match it:
 - Its result is in `/tmp/nac-aanav.state` (`on: hooked into pid N` /
   `off: <why>`), its log in `/tmp/nac-custom/65-aanav.log`.
 
-A restart drops a connected phone, which reconnects by itself. While a session is
-starting or running the script restarts `AndroidAutoApp` and Bluetooth too: the
-app could stay "connecting" otherwise (`AA_FULLSCREEN.md`, 2026-12-25). At a
-start of the NAC no restart is needed: `nac-aanav.service` sets the same
+A restart drops a connected phone, which reconnects by itself. The script restarts
+`AndroidAutoApp` and Bluetooth with the service: the app would keep a dead sensor
+pipe otherwise ("The sensor pipe" below), or stay "connecting" (`AA_FULLSCREEN.md`,
+2026-12-25). At a start of the NAC no restart is needed: `nac-aanav.service` sets the same
 `LD_PRELOAD` before the service first starts ("The early start" there). For a USB stick
 it is the app `aanav` (`nac-update-aanav-N.tar.gz`). Removing it with a stick
 deletes the files but can't take the drop-in out of a running service; the
@@ -303,6 +303,9 @@ printf '[Service]\nEnvironment=LD_PRELOAD=/tmp/libnac-aanav.so\n' > $D/50-aanav.
 systemctl daemon-reload; systemctl restart oip-pi-androidauto.service
 # undo: rm $D/50-aanav.conf; systemctl daemon-reload; systemctl restart oip-pi-androidauto.service
 ```
+
+Restarted alone like this, the service gets no night mode, speed or GPS from the car
+until the app is restarted too ("The sensor pipe").
 
 The phone has to connect after the restart: Cinemo checks the table at each link
 start.
@@ -349,6 +352,46 @@ dumped all four arguments read the fourth, not a pointer, and crashed the
 service at every start: about 8 restarts in 40 s before the drop-in was removed.
 The recovery unit (`recovery@oip-pi-androidauto:5`) counted them and took no
 action ("No action executed"; system restarts are off for this unit).
+
+### The sensor pipe: no night mode after a restart of the service (2026-12-27)
+
+A user's report (508 RXH, NAC Wave 4, 44.06.44.22, release 26, AAWireless): with the
+hook on, Android Auto stayed in day mode; with it off and after a reboot it followed
+the headlights. The log had `CProvider::sendPipeMessage() write to pipe failed` and
+`setReportNightMode errorCode: CE_ERR_INTERNAL_ERROR` at each change, and the same
+error for GPS, gyroscope, location and speed. `AndroidAutoApp` had
+`/tmp/AndroidAutoPipe (deleted)` open, next to a new pipe with another inode.
+
+The car's data goes to the phone through that FIFO. The service makes it (it removes
+an old one first) and reads it; the app writes to it with
+`libconn_aap_sensor_provider.so`. Disassembled from 42.01.72.32:
+
+- `CProvider::startSensorReport` opens it for writing, in a thread that waits for a
+  reader. The app calls it on the service's D-Bus signal `newSvcActivationState` (start).
+- While it has a descriptor (or waits), another `startSensorReport` only logs
+  "already started" and returns 6, `CE_ERR_INVALID_REQUEST`. That line is normal: it is
+  in the log of a drive where night mode worked.
+- `sendPipeMessage` returns 7, `CE_ERR_INTERNAL_ERROR`, when the write fails. It
+  doesn't close the pipe or open it again. Only `stopSensorReport` and the end of the
+  app close it.
+
+So any restart of the service alone cuts the app off until the app restarts. Release 26
+did that at every start of the NAC. Since the early start (12b4297) a normal start
+restarts nothing, but the first start after an update and every change of the settings
+still did. **Now** `65-aanav.sh` always stops the app, then the service, starts the app,
+restarts Bluetooth and starts the service last, whenever the app runs with the service
+or still has the pipe open. Not when `64-aafs.sh` calls it: that one has just done the
+same. The manager's remove task goes through the script too.
+
+- The car log of 2026-12-26 (early start, no restarts): `setReportNightMode` at the
+  change to day without an error, and no failed write in 20 log files (11:18-12:22).
+- The user restarted only the app, with the dongle unplugged, and night mode worked again.
+- **Not tried on a NAC yet:** the new order in `65-aanav.sh` (only the tests with a fake
+  systemctl). To check: `ls -l /proc/$(pidof AndroidAutoApp)/fd | grep AndroidAutoPipe`
+  must not say `(deleted)` after a change of the settings, once a phone has connected.
+- **Still open:** the wireless daemon restarts the service alone when it refuses a
+  session (`start_session` in `aawifi.c`; `AA_WIRELESS.md`), and so does systemd after a
+  crash of the service. Night mode then stays as it was until the next start of the NAC.
 
 ## Lane guidance: what a patch would take (research, 2026-12-10)
 

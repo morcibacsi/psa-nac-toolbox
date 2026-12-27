@@ -26,8 +26,8 @@ HD", `m_thd = 1920`), from DLT `[CONNSRV][AAPL][VIDEO] CAAPScreenType`.
 Processes: both AA libraries are loaded by `AndroidAutoApp` (unit
 `ovip-sys-connsrv-androidauto.service`, don't restart it: `AA_WIRELESS.md`);
 the side columns by `HMIInternalApplication`; the crop by the AA service
-`conn_AndroidAutoProjection.out` (`oip-pi-androidauto.service`, restartable,
-already carries `libnac-aanav.so`).
+`conn_AndroidAutoProjection.out` (`oip-pi-androidauto.service`, not to be
+restarted alone either: `ANDROID_AUTO.md`, "The sensor pipe"; already carries `libnac-aanav.so`).
 
 ## Test 1 (2026-12-08): getVisibleArea patched in the running process
 
@@ -154,9 +154,9 @@ axes over 1920x720) against the service's `[CONN][AAP][MEDIA]: touch x .. y
   Taps hit what is touched (checked by hand on the bench).
 
 So no touch scaling is needed: `oip-pi-androidauto.service` only has to
-(re)start once `AndroidAutoApp` has the 1080p setup. Restarting it is safe
-(unlike `AndroidAutoApp`); it drops the running AA session, which
-reconnects. A ×1.5 wrapper of the service's `wl_touch` listener in
+(re)start once `AndroidAutoApp` has the 1080p setup. Restarting it alone drops
+the running AA session, which reconnects, but also cuts off the car's data (night
+mode, speed, GPS) until the app restarts (`ANDROID_AUTO.md`, "The sensor pipe"). A ×1.5 wrapper of the service's `wl_touch` listener in
 `libnac-aanav.so` was tried (commits 12e01b9, 46c228a, then removed): it
 was right only for the stale 1280x720 surface and threw taps far down and
 right once the service had restarted.
@@ -311,8 +311,9 @@ a session properly (states 3 and 4 at 78 s), and a new app starts clean. **Now**
 - 64 runs first, so there is one round of restarts, about 30 s earlier.
 - 64 stops the app, then the service, starts the app, restarts Bluetooth, and
   only then starts the service: nothing can connect in between.
-- 65 asks `CEDevice.getConnectionState` before it restarts the service. With a
-  session (or no answer) it restarts the app and Bluetooth too, in that order.
+- 65 restarts the app and Bluetooth with the service, in that order. At first only
+  with a session; since 2026-12-27 always when the app runs (`ANDROID_AUTO.md`, "The
+  sensor pipe").
 
 ### The early start (2026-12-26)
 

@@ -17,7 +17,7 @@ from nac_manager.permanent_ssh import status_command as pssh_status_command
 from nac_manager.shell.quoting import shell_quote
 
 # Enabling waits for the Android Auto service to stay up with the hook (3 + 20 s)
-APPLY_TIMEOUT = 90.0
+APPLY_TIMEOUT = 150.0
 
 
 def _fail(journal: JournalEntry, start: float, error: str) -> JournalEntry:
@@ -92,7 +92,7 @@ class InstallAanav(Action):
                 f"copy {an.DESCRIPTION} (the NAC settings page controls)",
                 f"write {an.CONF} with the defaults, only if it doesn't exist",
                 f"sh {an.START}: when enabled, a drop-in in /run loads the hook and the Android Auto "
-                "service is restarted once (a connected phone reconnects); it is taken out again if "
+                "service, its app and Bluetooth are restarted once (a connected phone reconnects); it is taken out again if "
                 "the service doesn't stay up with it",
             ],
             undo_commands=["take the hook out of the service, delete the files (settings kept)"],
@@ -161,7 +161,7 @@ class InstallAanav(Action):
         return journal
 
     def undo(self, journal: JournalEntry) -> JournalEntry:
-        r = self._runner.run(an.remove_command(keep_settings=True), timeout=60.0)
+        r = self._runner.run(an.remove_command(keep_settings=True), timeout=APPLY_TIMEOUT)
         uu.forget(self._runner, "aanav")
         journal.status = ActionStatus.UNDONE if "AN_REMOVED" in r.stdout else ActionStatus.UNDO_FAILED
         return journal
@@ -214,7 +214,7 @@ class AanavSettingsAction(Action):
         return ActionPlan(
             nac_commands=[f"write {an.CONF}:"] + [f"  {line}" for line in text.splitlines()
                                                     if line and not line.startswith("#")]
-                         + [f"sh {an.START}  (restarts the Android Auto service only if this changes "
+                         + [f"sh {an.START}  (restarts Android Auto and Bluetooth only if this changes "
                             "what it runs; a connected phone reconnects)"],
             description="Change the Android Auto turn-by-turn settings",
         )
@@ -277,19 +277,19 @@ class RemoveAanav(Action):
         files = [an.LIB, an.MON, an.START, an.DESCRIPTION, an.CLASH]
         files += [] if kwargs.get("keep_settings", True) else [an.CONF]
         return ActionPlan(nac_commands=[f"rm {an.DROPIN}; systemctl daemon-reload",
-                                        f"systemctl restart {an.UNIT}  (only if it has the hook)",
+                                        f"sh {an.START}  (restarts Android Auto and Bluetooth, only if the service has the hook)",
                                         f"rm {' '.join(files)}"],
                           description="Remove Android Auto turn-by-turn")
 
     def apply(self, journal: JournalEntry, **kwargs: Any) -> JournalEntry:
         start = time.time()
         keep = bool(kwargs.get("keep_settings", True))
-        r = self._runner.run(an.remove_command(keep), timeout=60.0)
+        r = self._runner.run(an.remove_command(keep), timeout=APPLY_TIMEOUT)
         if "AN_REMOVED" not in r.stdout:
             return _fail(journal, start, f"Removal failed: {r.stdout}")
         uu.forget(self._runner, "aanav")
         journal.after_state = {
-            "Android Auto service": "restarted without the hook" if "AN_RESTARTED" in r.stdout
+            "Android Auto service": "restarted without the hook (Bluetooth too)" if "AN_RESTARTED" in r.stdout
             else "didn't have the hook (not restarted)",
             "settings": "kept" if keep else "deleted",
         }

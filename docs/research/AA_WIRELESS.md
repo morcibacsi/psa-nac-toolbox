@@ -745,7 +745,10 @@ daemon`) and `66-aawifi.sh` now do about them:
    restarted. **Now** on a 6 with no session the daemon restarts
    `oip-pi-androidauto.service` (the hook comes back with it: its drop-in is
    in `/run`) and connects again. Bench: "refuses a session but has none:
-   restarting it", then `connect` 0 and sessions again.
+   restarting it", then `connect` 0 and sessions again. **Open (2026-12-27):** that
+   session has no night mode, speed or GPS from the car, because `AndroidAutoApp` isn't
+   restarted with the service (`ANDROID_AUTO.md`, "The sensor pipe"). Restarting it here
+   needs a Bluetooth restart too, in the middle of the phone's connect.
 4. **The chip not starting the hotspot** (2026-12-09). For 10 minutes every
    `ApEnable` failed: `wifimgr` logged `'BSS-START' command timed out` or
    `BSS-START FAIL`, `unifi1` stayed "Managed" (`ap-on: unifi1 got no

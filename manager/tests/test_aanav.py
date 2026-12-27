@@ -114,19 +114,12 @@ exit 0
 
 # A crashing service comes back with a new pid every time it is looked at
 FAKE_PIDOF = r"""#!/bin/sh
+[ "$1" = AndroidAutoApp ] && { cat "$T/app" 2>/dev/null; exit; }   # not running unless a test says so
 p=$(cat "$T/pid")
 if [ -f "$T/crashing" ]; then
   p=$((p + 1)); echo $p > "$T/pid"; mkdir -p "$T/proc/$p"; echo libnac-aanav > "$T/proc/$p/maps"
 fi
 echo $p
-"""
-
-
-# getConnectionState: returnValue, connType, state (4: no session)
-FAKE_DBUS_SEND = r"""#!/bin/sh
-[ -f "$T/hung" ] && exit 1
-echo "method return sender=:1.9 -> dest=:1.99 reply_serial=2"
-printf '   int32 0\n   int32 1\n   int32 %s\n' "$(cat "$T/session" 2>/dev/null || echo 4)"
 """
 
 
@@ -137,7 +130,7 @@ class Nac:
         self.t = tmp
         b = tmp / "bin"
         b.mkdir()
-        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", FAKE_PIDOF), ("dbus-send", FAKE_DBUS_SEND), ("mount", "#!/bin/sh\nexit 0\n"),
+        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", FAKE_PIDOF), ("mount", "#!/bin/sh\nexit 0\n"),
                            ("sleep", '#!/bin/sh\n[ "$1" = 12 ] && exec /usr/bin/sleep 12\n'  # the early step's limit
                                      'echo "sleep $*" >> "$T/calls"\n')):
             (b / name).write_text(body, newline="\n")
@@ -261,20 +254,45 @@ def test_boot_script(tmp_path):
     assert not nac.dropin.exists() and nac.state.read_text().startswith("off:") and "missing" in nac.state.read_text()
 
 
+APP, UNIT = "ovip-sys-connsrv-androidauto.service", "oip-pi-androidauto.service"
+APP_TOO = [f"systemctl stop {APP}", f"systemctl stop {UNIT}", f"systemctl restart {APP}",
+           "systemctl restart bluetooth.service", f"systemctl restart {UNIT}"]
+
+
 @needs_sh
-@pytest.mark.parametrize("state", ["1", "2", "3", "hung"])
-def test_restart_during_a_session_restarts_the_app_too(tmp_path, state):
-    """The app would stay "connecting" for good if only the service went away."""
+@pytest.mark.parametrize("service, pipe, expected", [
+    (True, False, APP_TOO),
+    (True, True, APP_TOO),
+    (False, True, APP_TOO),   # the service is gone, the app still has its pipe
+    (False, False, [f"systemctl restart {UNIT}"]),   # 64-aafs.sh has just started the app
+])
+def test_the_running_app_restarts_with_the_service(tmp_path, service, pipe, expected):
+    """The app opens the service's sensor pipe once: after a restart of the service alone it
+    wrote to a deleted one, and Android Auto had no night mode, speed or GPS from the car."""
     nac = Nac(tmp_path)
     nac.lib.write_bytes(b"\x7fELF build 1")
+    (tmp_path / "app").write_text("70\n")
+    fd = tmp_path / "proc" / "70" / "fd"
+    fd.mkdir(parents=True)
+    if pipe:
+        (fd / "AndroidAutoPipe").write_text("")
+    if not service:
+        (tmp_path / "pid").write_text("\n")
+
+    def restarts():
+        return [c for c in nac.calls() if c.startswith(("systemctl stop", "systemctl restart"))]
+
     nac.conf.write_text("ENABLED=1\n")
-    (tmp_path / ("hung" if state == "hung" else "session")).write_text(state)
     nac.run()
-    app, unit = "ovip-sys-connsrv-androidauto.service", "oip-pi-androidauto.service"
-    calls = [c for c in nac.calls() if c.startswith(("systemctl stop", "systemctl restart"))]
-    assert calls == [f"systemctl stop {app}", f"systemctl stop {unit}", f"systemctl restart {app}",
-                     "systemctl restart bluetooth.service", f"systemctl restart {unit}"]
+    assert restarts() == expected
     assert nac.state.read_text().startswith("on: hooked")
+
+    nac.run()  # nothing to change
+    assert restarts() == []
+
+    nac.conf.write_text("ENABLED=0\n")  # switching it off is a restart like any other
+    nac.run()
+    assert restarts() == APP_TOO and nac.state.read_text().startswith("off:")
 
 
 @needs_sh
@@ -402,7 +420,36 @@ def test_commands():
     assert an.DROPIN in rm and an.LIB in rm and an.MON in rm and an.CONF not in rm
     assert an.DESCRIPTION in rm and "rmdir /Data/mnt-wt/custom/share/aanav" in rm
     assert an.CONF in an.remove_command(keep_settings=False)
-    assert "systemctl restart" in rm and "libnac-aanav" in rm  # restarts only a hooked service
+    # the script takes the hook out (never the service alone), after the hook's file is gone, before it goes itself
+    drop = rm.split("; else ", 1)[1]
+    assert "systemctl restart" not in rm
+    assert drop.index(an.LIB) < drop.index(f"sh {an.START} >") < drop.index(f"rm -f {an.START} ")
+
+
+@needs_sh
+def test_removing_restarts_the_app_with_the_service(tmp_path):
+    nac = Nac(tmp_path)
+    nac.lib.write_bytes(b"\x7fELF build 1")
+    nac.conf.write_text("ENABLED=1\n")
+    (tmp_path / "app").write_text("70\n")
+    nac.run()
+    assert nac.state.read_text().startswith("on: hooked")
+
+    script = tmp_path / "65-aanav.sh"
+    cmd = an.remove_command(keep_settings=True)
+    for path, local in ((an.START, script), (an.LIB, nac.lib), (an.DROPIN, nac.dropin), (an.STATE, nac.state),
+                        (an.LOG, tmp_path / "log"), ("/Data/mnt-wt/custom", tmp_path / "custom"),
+                        ("/proc/", (tmp_path / "proc").as_posix() + "/")):
+        cmd = cmd.replace(path, local if isinstance(local, str) else local.as_posix())
+    (tmp_path / "calls").write_text("")
+    f = tmp_path / "remove.sh"
+    f.write_text(cmd, encoding="utf-8", newline="\n")
+    r = subprocess.run([SH, f.as_posix()], capture_output=True, text=True, env=nac.env)
+    assert "AN_RESTARTED" in r.stdout and "AN_REMOVED" in r.stdout, r.stdout + r.stderr
+    assert [c for c in nac.calls() if c.startswith(("systemctl stop", "systemctl restart"))] == APP_TOO
+    assert not script.exists() and not nac.lib.exists() and not nac.dropin.exists() and nac.conf.exists()
+    pid = (tmp_path / "pid").read_text().strip()
+    assert "libnac" not in (tmp_path / "proc" / pid / "maps").read_text()
 
 
 def test_files_are_binary_or_text_as_they_should_be():

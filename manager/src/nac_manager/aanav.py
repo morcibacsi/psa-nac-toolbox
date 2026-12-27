@@ -121,7 +121,7 @@ def map_from_text(text: str) -> tuple[tuple[str, str], ...]:
 def render_conf(s: AanavSettings) -> bytes:
     lines = [
         "# Android Auto turn-by-turn: libnac-aanav.so in the NAC's Android Auto service.",
-        "# Applied at every boot by start.d/65-aanav.sh (it restarts the Android Auto service once",
+        "# Applied at every boot by start.d/65-aanav.sh (it restarts Android Auto and Bluetooth once",
         "# when something changes). To apply a change now: sh /Data/mnt-wt/custom/start.d/65-aanav.sh",
         "# Written by nac-uart-manager (Tasks > Android Auto turn-by-turn: settings); edits by hand are fine.",
         "",
@@ -237,7 +237,7 @@ def parse_status(output: str) -> AanavStatus:
 
 
 def apply_command(retry_failed: bool = True) -> str:
-    """Run the boot script now (it restarts the Android Auto service only when the
+    """Run the boot script now (it restarts Android Auto and Bluetooth only when the
     settings ask for a change), then the status. *retry_failed*: forget a build
     marked as failed first, so it is tried again."""
     forget = f"rm -f {shell_quote(FAILED)}; " if retry_failed else ""
@@ -249,9 +249,9 @@ WIRELESS_LIB = "/Data/mnt-wt/custom/bin/libnac-aawifi.so"  # nac_manager.aawifi.
 
 
 def remove_command(keep_settings: bool = True) -> str:
-    """Take the hook out of the service (restart only if it has it), delete the files.
-    While wireless Android Auto is installed, 65-aanav.sh stays (it loads that hook
-    too) and is run again without libnac-aanav.so instead."""
+    """Delete the hook and run 65-aanav.sh without it: it takes the hook out of the
+    service, restarting Android Auto only if it has it. The script goes too, unless
+    wireless Android Auto is installed (it loads that hook as well)."""
     files = [LIB, MON, FAILED, DESCRIPTION, CLASH, DESCRIPTION + ".bak"] + ([] if keep_settings else [CONF])
     q = " ".join(shell_quote(f) for f in files)
     return (f"if [ -f {shell_quote(WIRELESS_LIB)} ]; then "
@@ -259,9 +259,11 @@ def remove_command(keep_settings: bool = True) -> str:
             "p=$(pidof conn_AndroidAutoProjection.out | cut -d' ' -f1); "
             '[ -n "$p" ] && grep -q libnac-aanav /proc/$p/maps 2>/dev/null && echo AN_RESTARTED; '
             f"sh {shell_quote(START)} > {shell_quote(LOG)} 2>&1; "
-            f"else sh {shell_quote(START)} --unhook; rm -f {shell_quote(DROPIN)} {shell_quote(EARLY_UNIT)}; systemctl daemon-reload; "
+            f"else rm -f {q}; "
             "p=$(pidof conn_AndroidAutoProjection.out | cut -d' ' -f1); "
-            '[ -n "$p" ] && grep -q libnac-aanav /proc/$p/maps 2>/dev/null && '
-            f"systemctl restart {UNIT} && echo AN_RESTARTED; "
-            f"rm -f {q} {shell_quote(START)} {shell_quote(START)}.bak {shell_quote(STATE)}; fi; "
+            '[ -n "$p" ] && grep -q libnac-aanav /proc/$p/maps 2>/dev/null && echo AN_RESTARTED; '
+            # not a restart of the service alone: AndroidAutoApp would keep the old sensor pipe
+            f"sh {shell_quote(START)} > {shell_quote(LOG)} 2>&1; "
+            f"sh {shell_quote(START)} --unhook; rm -f {shell_quote(DROPIN)} {shell_quote(EARLY_UNIT)}; systemctl daemon-reload; "
+            f"rm -f {shell_quote(START)} {shell_quote(START)}.bak {shell_quote(STATE)}; fi; "
             f"rmdir {shell_quote(DESCRIPTION.rsplit('/', 1)[0])} 2>/dev/null; echo AN_REMOVED")

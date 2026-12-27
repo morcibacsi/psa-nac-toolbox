@@ -522,7 +522,7 @@ class Nac:
         self.t = tmp
         b = tmp / "bin"
         b.mkdir()
-        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", '#!/bin/sh\ncat "$T/pid"\n'),
+        for name, body in (("systemctl", FAKE_SYSTEMCTL), ("pidof", '#!/bin/sh\n[ "$1" = AndroidAutoApp ] || cat "$T/pid"\n'),
                            ("sleep", "#!/bin/sh\nexit 0\n"),
                            ("mount", "#!/bin/sh\nexit 0\n"),
                            ("dbus-send", "#!/bin/sh\nprintf '   int32 0\\n   int32 1\\n   int32 4\\n'\n")):

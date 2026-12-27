@@ -10,7 +10,7 @@ You have several methods to jailbreak the NAC:
 
 * [open-my-nac](https://github.com/ludwig-v/open-my-nac) by ludwig-v
 * [NAC shell bridge](https://github.com/morcibacsi/nac-shell-bridge) which creates a WebSocket relay to the shell on the NAC
-* [RP2040 based uart gadget](https://github.com/morcibacsi/nac-uart-gadget-rp2040) which creates a passwordless root on the UART on the NAC
+* [RP2040 based uart gadget](https://github.com/morcibacsi/nac-uart-gadget) which creates a passwordless root on the UART on the NAC
 
 ![Android Auto with Google Maps across the full width of a NAC's screen, on a test bench](docs/images/android-auto-fullscreen.jpg)
 

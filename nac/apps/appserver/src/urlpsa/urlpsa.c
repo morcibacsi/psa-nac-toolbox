@@ -1,12 +1,18 @@
 /*
- * nac-urlpsa: prints the NAC's start page (coding value URL_PSA, zone 0x110
- * bytes 100-199) and the bridge it points at. Read-only.
+ * nac-urlpsa: reads or writes the NAC's start page (coding value URL_PSA,
+ * zone 0x110 bytes 100-199) and reports the bridge it points at.
+ *
+ * With -w <url> it writes the 100-byte field (space-padded) via pclKeyWriteData.
+ * URL_PSA is a secured coding key: the write is refused (UPDATE_NOT_ALLOWED, -9)
+ * unless the GENIVI NodeStateManager session "DiagnosisSession" is Active. The
+ * caller opens that window first (NSM SetSessionState, seat 1, state 2) and
+ * restores it after -- see nac_manager.brw_startpage, which drives this tool.
  *
  *   URLPSA_KIND=loader          factory | bridge (Direct page) | loader | other
  *   URLPSA_HOST=192.168.100.15  the bridge's address, when the URL has one
  *   URLPSA_PORT=80              only when the URL names a port
  *   URLPSA_URL=data:text/html,...
- * or URLPSA_ERROR=... (exit 1).
+ * or URLPSA_WROTE=100 (after -w), or URLPSA_ERROR=... (exit 1).
  *
  * The value lives in the NAC's "secure" persistence store (owner
  * ovip-core-ssw-diag-calibration), reachable only through the NAC's own
@@ -21,7 +27,7 @@
  * (the library registers with the persistence admin service over D-Bus; an SSH
  * shell doesn't have it, and pclInitLibrary then fails with -36).
  *
- * Usage: nac-urlpsa [-a application-name] [-V]
+ * Usage: nac-urlpsa [-a application-name] [-w url] [-V]
  * See docs/research/SELF_TELECODING.md (how URL_PSA was found) and
  * docs/development/WEBAPP_ROADMAP.md.
  */
@@ -40,6 +46,8 @@ int pclInitLibrary(const char *appname, int shutdownMode);
 int pclDeinitLibrary(void);
 int pclKeyReadData(unsigned int ldbid, const char *resource_id, unsigned int user_no, unsigned int seat_no,
                    unsigned char *buffer, int buffer_size);
+int pclKeyWriteData(unsigned int ldbid, const char *resource_id, unsigned int user_no, unsigned int seat_no,
+                    const unsigned char *buffer, int buffer_size);
 
 /* --- no libc: system calls (ARM EABI) ----------------------------------------- */
 
@@ -124,6 +132,17 @@ static int streq(const char *a, const char *b)
     return *a == *b;
 }
 
+static int slen(const char *s)
+{
+    int n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+
+/* The URL_PSA field is a fixed 100 bytes of ASCII, padded with spaces. */
+#define FIELD_BYTES 100
+
 /* --- main --------------------------------------------------------------------- */
 
 int urlpsa_main(int argc, char **argv);
@@ -135,16 +154,52 @@ __asm__(".text\n.global _start\n.type _start,%function\n_start:\n"
 int urlpsa_main(int argc, char **argv)
 {
     const char *app = DEFAULT_APP;
+    const char *write_url = 0;
     for (int i = 1; i < argc; i++) {
         if (streq(argv[i], "-V")) {
             out("nac-urlpsa " VERSION "\n");
             quit(0);
         } else if (streq(argv[i], "-a") && i + 1 < argc) {
             app = argv[++i];
+        } else if (streq(argv[i], "-w") && i + 1 < argc) {
+            write_url = argv[++i];
         } else {
-            out("usage: nac-urlpsa [-a application-name] [-V]\n");
+            out("usage: nac-urlpsa [-a application-name] [-w url] [-V]\n");
             quit(2);
         }
+    }
+
+    if (write_url) {
+        int ulen = slen(write_url);
+        if (ulen > FIELD_BYTES) {
+            line_int("URLPSA_ERROR=url too long, max bytes: ", FIELD_BYTES);
+            quit(2);
+        }
+        for (int i = 0; i < ulen; i++) {
+            unsigned char c = (unsigned char)write_url[i];
+            if (c < 0x20 || c > 0x7e) {
+                out("URLPSA_ERROR=url has a non-printable or non-ASCII byte\n");
+                quit(2);
+            }
+        }
+        int wr = pclInitLibrary(app, SHUTDOWN_NONE);
+        if (wr < 0) {
+            line_int("URLPSA_ERROR=pclInitLibrary failed: ", wr);
+            if (wr == -36)
+                out("URLPSA_HINT=set DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket\n");
+            quit(1);
+        }
+        unsigned char buf[FIELD_BYTES];
+        memset(buf, 0x20, sizeof buf);
+        memcpy(buf, write_url, ulen);
+        int n = pclKeyWriteData(LDBID_PUBLIC, KEY, 0, 0, buf, FIELD_BYTES);
+        pclDeinitLibrary();
+        if (n != FIELD_BYTES) {
+            line_int("URLPSA_ERROR=pclKeyWriteData failed: ", n);
+            quit(1);
+        }
+        line_int("URLPSA_WROTE=", n);
+        quit(0);
     }
 
     int r = pclInitLibrary(app, SHUTDOWN_NONE);

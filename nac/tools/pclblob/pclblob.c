@@ -21,16 +21,12 @@
  *   nac-pclblob -w DEADBEEF                 write the given raw bytes to KEY
  *   nac-pclblob -l 0 -k ERG_... -r          choose the ldbid (0x.. or decimal)
  *   nac-pclblob -a swl-manager ...          choose the PCL client name
- *   nac-pclblob --groups 10055,10569 -w HEX   setgroups first (secured-key write)
  *
  * Defaults target the version key: app "swl-manager", ldbid 0xff,
  * key ERG_OIP_SWL_VERSION_INFO. Needs
  * DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket (pclInitLibrary
  * returns -36 otherwise). Writing needs a client name whose resource table
- * grants write to the key; -a overrides it. A "secure" key is additionally gated
- * by the caller's Unix groups (the secured-data daemon checks the connecting
- * process's groups, not the PCL name): for a public secured key run as root with
- * --groups 10055,10569 (persrw_pb, persistency), as the owning service does.
+ * grants write to the key; -a overrides it.
  *
  * Like nac-securetime: dynamically linked against the NAC's own libraries,
  * no libc, own _start and raw system calls only.
@@ -134,37 +130,6 @@ static long parse_uint(const char *s)
     return v;
 }
 
-/* setgroups(2): replace the supplementary group list, e.g. --groups 10055,10569
- * to gain persrw_pb + persistency so the secured-data daemon allows a write to a
- * public secured key -- it gates access by the caller's Unix groups, not by the
- * PCL application name. Comma-separated GIDs, decimal or 0x..; needs CAP_SETGID
- * (run as root). Returns 0, or -1 on a bad list / the syscall's negative errno. */
-static int set_groups(const char *list)
-{
-    unsigned int gids[32];
-    int n = 0;
-    const char *p = list;
-    while (*p) {
-        char tok[16];
-        int t = 0;
-        while (*p && *p != ',') {
-            if (t < 15)
-                tok[t++] = *p;
-            p++;
-        }
-        tok[t] = '\0';
-        long g = parse_uint(tok);
-        if (g < 0 || n >= 32)
-            return -1;
-        gids[n++] = (unsigned int)g;
-        if (*p == ',')
-            p++;
-    }
-    if (n == 0)
-        return -1;
-    return (int)sys3(206 /* setgroups32 */, n, (long)gids, 0);
-}
-
 static int hexval(char c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -260,7 +225,6 @@ int pclblob_main(int argc, char **argv)
     long ldbid = DEFAULT_LDBID;
     long size = DEFAULT_SIZE;
     int read = 0;
-    const char *groups = 0;
 
     for (int i = 1; i < argc; i++) {
         if (streq(argv[i], "-V")) {
@@ -280,11 +244,9 @@ int pclblob_main(int argc, char **argv)
         } else if (streq(argv[i], "-n") && i + 1 < argc) {
             size = parse_uint(argv[++i]);
             if (size < 1 || size > MAX_BUF) { out("PCLBLOB_ERROR=bad size (1..4096)\n"); quit(2); }
-        } else if (streq(argv[i], "--groups") && i + 1 < argc) {
-            groups = argv[++i];
         } else {
             out("usage: nac-pclblob -r [-n size] | -w HEXBYTES "
-                "[-k key] [-l ldbid] [-a application-name] [--groups g1,g2,..] [-V]\n");
+                "[-k key] [-l ldbid] [-a application-name] [-V]\n");
             quit(2);
         }
     }
@@ -297,16 +259,6 @@ int pclblob_main(int argc, char **argv)
     line("PCLBLOB_APP=", app);
     line("PCLBLOB_KEY=", key);
     line_long("PCLBLOB_LDBID=", ldbid);
-
-    if (groups) {
-        int gr = set_groups(groups);
-        if (gr < 0) {
-            line_long("PCLBLOB_ERROR=setgroups failed: ", gr);
-            out("PCLBLOB_HINT=--groups needs CAP_SETGID (run as root); give a comma-separated GID list\n");
-            quit(1);
-        }
-        line("PCLBLOB_GROUPS=", groups);
-    }
 
     if (read) {
         int r = pclInitLibrary(app, SHUTDOWN_NONE);

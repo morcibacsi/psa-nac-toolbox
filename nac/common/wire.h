@@ -41,7 +41,6 @@ void dbus_set_u32(struct dbus_buffer *b, size_t offset, uint32_t value);
 void dbus_put_u32(struct dbus_buffer *b, uint32_t value);
 void dbus_put_string(struct dbus_buffer *b, const char *value);
 void dbus_put_bytes(struct dbus_buffer *b, const unsigned char *value, size_t count);
-void dbus_put_signature(struct dbus_buffer *b, const char *value);
 void dbus_align(struct rd *r, size_t alignment);
 uint32_t dbus_u32(struct rd *r);
 unsigned dbus_byte(struct rd *r);

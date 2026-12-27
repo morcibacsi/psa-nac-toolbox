@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any
 
-from nac_manager import browser
+from nac_manager import browser, brw_startpage
 from nac_manager.actions.base import Action, ActionParam, ActionPlan
 from nac_manager.actions.registry import register
 from nac_manager.models import ActionStatus, DangerLevel, JournalEntry, Reversibility
@@ -106,3 +106,75 @@ def _finish(journal: JournalEntry, res: browser.OpenResult, stdout: str, show: b
         journal.error = f"the page was {done}, but the browser screen didn't come up"
     else:
         journal.status = ActionStatus.VERIFIED
+
+
+@register
+class SetStartPage(Action):
+    id = "browser_set_start_page"
+    name = "Set the browser start page"
+    description = "Set the NAC's start page (coding value URL_PSA); it persists across reboots"
+    category = "custom"
+    danger = DangerLevel.MEDIUM           # writes a secured coding value
+    reversibility = Reversibility.FULLY   # set it back to the factory URL
+    needs_console = False                 # SSH only (NSM over dbus-send + PCL)
+    params = [
+        ActionParam("url", "Start page URL (http://, https://, data:, file://)",
+                    presets=browser.URL_PRESETS),
+    ]
+
+    def check(self, **kwargs: Any) -> list[str]:
+        problem = brw_startpage.check_url(str(kwargs.get("url") or ""))
+        return [problem] if problem else []
+
+    def plan(self, **kwargs: Any) -> ActionPlan:
+        url = str(kwargs.get("url") or "")
+        factory = browser.URL_PRESETS[0][0] if browser.URL_PRESETS else "the factory URL"
+        return ActionPlan(
+            nac_commands=[
+                f"make the NSM session {brw_startpage.SESSION} Active (SetSessionState) -- "
+                "the secured store's write gate",
+                f"write URL_PSA = {url} ({brw_startpage.URLPSA_BIN} -w)",
+                f"restore {brw_startpage.SESSION} to how it was",
+                "read the start page back",
+            ],
+            undo_commands=[f"run this task again with the factory URL ({factory})"],
+            warnings=["Connected Apps keeps its current page until it restarts "
+                      "(Browser: restart, or a reboot)."],
+            description="Set the NAC start page (URL_PSA)",
+        )
+
+    def apply(self, journal: JournalEntry, **kwargs: Any) -> JournalEntry:
+        start = time.time()
+        journal.status = ActionStatus.RUNNING
+        url = str(kwargs["url"]).strip()
+        problem = brw_startpage.check_url(url)
+        if problem:
+            journal.status = ActionStatus.FAILED
+            journal.error = problem
+            journal.duration = time.time() - start
+            return journal
+        r = self._runner.run(brw_startpage.write_command(url), timeout=30.0)
+        res = brw_startpage.parse_write(r.stdout)
+        journal.after_state = {
+            "start page": res.url_after or "-",
+            "kind": res.kind_after or "-",
+            "wrote": f"{res.wrote} bytes" if res.wrote else "-",
+            "session restored": "yes" if res.restored else "NO",
+        }
+        if res.error:
+            tail = "" if res.url_after else f": {r.stdout[-200:]}"
+            journal.status = ActionStatus.FAILED
+            journal.error = res.error + tail
+        elif res.url_after != url:
+            journal.status = ActionStatus.PARTIALLY_APPLIED
+            journal.error = f"wrote {res.wrote} bytes, but the start page read back as {res.url_after!r}"
+        else:
+            journal.status = ActionStatus.VERIFIED
+        if not res.restored:
+            note = (f"{brw_startpage.SESSION} may not have been restored to its "
+                    "previous state (a reboot clears it)")
+            journal.error = f"{journal.error}; {note}" if journal.error else note
+            if journal.status == ActionStatus.VERIFIED:
+                journal.status = ActionStatus.PARTIALLY_APPLIED
+        journal.duration = time.time() - start
+        return journal

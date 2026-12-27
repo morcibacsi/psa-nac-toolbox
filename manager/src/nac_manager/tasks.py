@@ -32,6 +32,7 @@ from nac_manager.actions.appserver import INSTALL_PARAMS as APPSERVER_INSTALL_PA
 from nac_manager.actions.appserver import REMOVE_PARAMS as APPSERVER_REMOVE_PARAMS
 from nac_manager.actions.appserver import ELM327_PARAMS, load_elm327_values
 from nac_manager.browser import URL_PRESETS, check_url
+from nac_manager.brw_startpage import check_url as check_start_page_url
 from nac_manager.actions.screenshot import DEFAULT_SCREENSHOT_DIR
 from nac_manager.actions.usbupdate import PACKAGE_PARAMS, package_source_errors, review_package_release
 from nac_manager.actions.setup_usb import (
@@ -923,6 +924,24 @@ TASKS: list[Task] = [
         validate=lambda v: {"url": p} if (p := check_url(v.get("url", ""))) else {},
         steps=[TaskStep("browser_open_url", "Load the URL and show the browser",
                         params=lambda v: {"url": v["url"], "show": v.get("show", True)})],
+    ),
+    Task(
+        id="browser_set_start_page",
+        name="Browser: set start page",
+        category="Custom",
+        description=(
+            "Set the NAC's start page (coding value URL_PSA): the page Connected Apps loads when "
+            "it starts. It is written straight to the NAC's secured coding store and persists "
+            "across reboots -- no telecoding tool needed. The running browser keeps its current "
+            "page until it restarts (Browser: restart, or a reboot). Pick a preset or type any "
+            "URL up to 100 characters. Uses SSH (run Enable SSH access first)."
+        ),
+        params=[
+            ActionParam("url", "Start page URL (http://, https://, data:, file://)", presets=URL_PRESETS),
+        ],
+        validate=lambda v: {"url": p} if (p := check_start_page_url(v.get("url", ""))) else {},
+        steps=[TaskStep("browser_set_start_page", "Write URL_PSA and read it back",
+                        params=lambda v: {"url": v["url"]})],
     ),
     Task(
         id="browser_reload",

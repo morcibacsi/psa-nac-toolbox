@@ -73,11 +73,6 @@ static void signature(struct dbus_buffer *b, const char *value)
     append(b, value, (size_t)size + 1);
 }
 
-void dbus_put_signature(struct dbus_buffer *b, const char *value)
-{
-    signature(b, value);
-}
-
 static void field(struct dbus_buffer *b, unsigned char code, const char *type, const char *value)
 {
     pad(b, 8);

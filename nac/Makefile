@@ -18,7 +18,7 @@ NAC_CFLAGS := $(CFLAGS) $(ARCH_FLAGS) -static -DVERSION=\"$(VERSION)\"
 OUT := out
 PROGRAMS := $(OUT)/nac-topswipe $(OUT)/nac-hello $(OUT)/nac-vucspy $(OUT)/nac-dbusmon $(OUT)/nac-liveview $(OUT)/nac-appserver $(OUT)/nac-urlpsa \
             $(OUT)/libnac-aanav.so $(OUT)/nac-aanavmon $(OUT)/nac-aawifi $(OUT)/libnac-aawifi.so $(OUT)/nac-clustertest \
-            $(OUT)/libnac-aafs.so $(OUT)/nac-securetime $(OUT)/nac-pclblob $(OUT)/nac-diagsvc
+            $(OUT)/libnac-aafs.so $(OUT)/nac-securetime $(OUT)/nac-pclblob
 
 TOPSWIPE_SRC := apps/topswipe/src/topswipe.c apps/topswipe/src/gesture.c
 TOPSWIPE_HDR := apps/topswipe/src/gesture.h
@@ -116,17 +116,6 @@ $(OUT)/nac-pclblob: $(PCLBLOB_SRC) $(OUT)/stub/libpersistence_client_library.so.
 	  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 -Wl,--hash-style=sysv
 	$(STRIP) $@
 
-# nac-diagsvc: write a coding block through DiagsvcFunction (the telecoding
-# path on the system bus), so writes the per-key persistence policy refuses --
-# URL_PSA and the rest of the secured coding catalogue -- go through. Static,
-# speaks the D-Bus wire protocol itself (common/wire.c), so no libdbus. See
-# TELECODE_DLT_CAPTURE_BRIEF.md.
-DIAGSVC_SRC := tools/diagsvc/diagsvc.c tools/diagsvc/diagsvc_build.c common/wire.c
-DIAGSVC_HDR := tools/diagsvc/diagsvc_build.h common/wire.h
-$(OUT)/nac-diagsvc: $(DIAGSVC_SRC) $(DIAGSVC_HDR) | $(OUT)
-	$(CC) $(NAC_CFLAGS) -o $@ $(DIAGSVC_SRC)
-	$(STRIP) $@
-
 # libnac-aanav.so: an LD_PRELOAD hook for the NAC's Android Auto service (see
 # ANDROID_AUTO.md). A shared library inside a firmware process can't carry its
 # own libc, so it links against stubs with the NAC's sonames (common/lib_stub.c);
@@ -222,10 +211,7 @@ $(OUT)/test_media: apps/appserver/src/test_media.c apps/appserver/src/media.c ap
 $(OUT)/test_securetime: tools/securetime/test_securetime.c tools/securetime/datetime.c tools/securetime/datetime.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -o $@ tools/securetime/test_securetime.c tools/securetime/datetime.c
 
-$(OUT)/test_diagsvc: tools/diagsvc/test_diagsvc.c tools/diagsvc/diagsvc_build.c common/wire.c $(DIAGSVC_HDR) | $(OUT)
-	$(HOSTCC) $(CFLAGS) -o $@ tools/diagsvc/test_diagsvc.c tools/diagsvc/diagsvc_build.c common/wire.c
-
-test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_securetime $(OUT)/test_diagsvc
+test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_securetime
 	$(OUT)/test_topswipe
 	python3 tools/liveview/test_liveview.py $(OUT)
 	python3 apps/appserver/src/test_appserver.py $(OUT)
@@ -238,7 +224,6 @@ test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appse
 	$(OUT)/test_navpb
 	$(OUT)/test_nmelib
 	$(OUT)/test_securetime
-	$(OUT)/test_diagsvc
 
 clean:
 	rm -rf $(OUT)

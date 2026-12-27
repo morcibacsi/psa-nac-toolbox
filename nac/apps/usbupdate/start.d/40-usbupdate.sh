@@ -65,6 +65,7 @@ DBUS_SEND=${DBUS_SEND:-dbus-send}
 UI_WAIT=${UI_WAIT:-2}        # seconds between two tries to reach the browser
 UPTIME=${UPTIME:-/proc/uptime}
 ME=usbupdate
+TEST_FROM=9000               # versions from here on are test builds (docs/development/RELEASES.md)
 
 # --- small helpers -----------------------------------------------------------
 
@@ -772,10 +773,13 @@ unpack_release() {           # unpack_release ARCHIVE [manager]
     done
     # An old release on a stick left in the car would undo a newer one at the
     # next start. The manager shows both versions before it sends a release.
+    # A test build gives way to any normal release: its number says nothing
+    # about which of the two is newer.
     if [ "$2" != manager ] && [ ! -f "${f%/*}/nac-allow-older.txt" ]; then
         for app in $apps; do
             pkg=$(firstline "$APPS/$app/VERSION")
-            if valid_version "$pkg" && [ "$pkg" -gt "$ver" ]; then
+            if valid_version "$pkg" && [ "$pkg" -gt "$ver" ] &&
+                { [ "$pkg" -lt $TEST_FROM ] || [ "$ver" -ge $TEST_FROM ]; }; then
                 say "NAC release $ver is older than what is installed ($app: $pkg), not installed"
                 say "To go back to it, put a file named nac-allow-older.txt on the stick"
                 return 1

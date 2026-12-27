@@ -12,6 +12,26 @@ says who has to update.
 
 The number is a whole one and always goes up: the NAC refuses apps with a lower number than it has.
 
+## Test builds
+
+Numbers from 9000 on are for trying things on your own NAC. Count them up (9001, 9002, ...) and
+never tag them, so that the releases on GitHub stay without gaps:
+
+```powershell
+python tools/make_usb_update.py --release 9001
+```
+
+Any release below 9000 replaces a test build, from a USB stick or the NAC page, without
+`nac-allow-older.txt` or a question. So after 9003 you install the real 27, and the next test
+build is 9004. Only an older test build is still refused (USB) or asked about (NAC page).
+
+- This needs a USB updater and a NAC page that know the rule. Older ones treat 27 as older than
+  9003: use the manager, or `nac-allow-older.txt`.
+- Don't leave a stick with a release in the car while you try a test build: it replaces it.
+
+The rule is `TEST_FROM` in `nac/apps/usbupdate/start.d/40-usbupdate.sh` and in
+`nac/webapp/src/model.js`.
+
 ## Steps
 
 1. When something under `nac/` changed: commit it, run `python tools/build_nac.py`, and commit

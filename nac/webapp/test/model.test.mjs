@@ -151,6 +151,14 @@ test('Update files from the phone: the names the USB updater takes, and going ba
     assert.equal(olderText(updateFile('nac-update-topswipe-3.tar.gz'), apps), '');
     assert.equal(olderText(updateFile('nac-update-aanav-1.tar.gz'), apps), '');
     assert.equal(olderText(updateFile('nac-speedmap-hu-20200101.dat'), apps), '');
+    // test builds, from 9000 on: a normal version replaces them, an older test build asks
+    const test = [{app: 'appserver', version: '9003'}, {app: 'topswipe', version: '26'}];
+    assert.equal(olderText(updateFile('nac-release-27.tar.gz'), test), '');
+    assert.equal(olderText(updateFile('nac-update-appserver-27.tar.gz'), test), '');
+    assert.equal(olderText(updateFile('nac-release-9002.tar.gz'), test),
+        'NAC release 9002 is older than what is installed (appserver: 9003).');
+    assert.equal(olderText(updateFile('nac-release-25.tar.gz'), test),
+        'NAC release 25 is older than what is installed (topswipe: 26).');
 });
 
 // The phone address on the NAC's screen; this code was read back with OpenCV's QR decoder

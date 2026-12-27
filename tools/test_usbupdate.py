@@ -725,6 +725,26 @@ def test_an_older_release_from_the_manager(r: Result) -> None:
     assert not any("nac-usbupdate-ui" in name for name in r.files), "the manager shows the progress itself"
 
 
+TEST_BUILD = OLDER + 'echo 9003 > "$CUSTOM/apps/topswipe/VERSION"\n'
+
+
+@case(TEST_BUILD + "plug nac-release-5.tar.gz; run_once")
+def test_a_release_replaces_a_test_build(r: Result) -> None:
+    has(r.stick_result(), "topswipe: installed 5 (was 9003)", "aanav: installed 5 (was manager)")
+
+
+@case(TEST_BUILD + 'mkdir -p "$CUSTOM/apps/aawifi"; echo 12 > "$CUSTOM/apps/aawifi/VERSION"\n'
+      "plug nac-release-5.tar.gz; run_once")
+def test_a_test_build_doesnt_hide_a_newer_app(r: Result) -> None:
+    has(r.stick_result(), "NAC release 5 is older than what is installed (aawifi: 12), not installed")
+    assert r.file("custom/apps/topswipe/VERSION") == "9003"
+
+
+@case(TEST_BUILD + 'cp "$WS/releases/nac-release-9002.tar.gz" "$C/pkgs/"; plug nac-release-9002.tar.gz; run_once')
+def test_an_older_test_build_is_refused(r: Result) -> None:
+    has(r.stick_result(), "NAC release 9002 is older than what is installed (topswipe: 9003), not installed")
+
+
 # --- the page on the NAC's screen ----------------------------------------------------
 
 STATUS = "state/nac-usbupdate-ui/status.js"
@@ -861,7 +881,7 @@ def test_maps_from_the_manager(r: Result) -> None:
     has(r.file(MAP), "20260101")
 
 
-def synthetic_release(archive_bytes, *, broken=False, noself=False, odd=False):
+def synthetic_release(archive_bytes, *, broken=False, noself=False, odd=False, version=5):
     """Use harmless start scripts and the real updater in a temporary CUSTOM tree.
     "newer" stands for an app added after the updater was written: the updater
     takes a release's apps from the archive, not from a list of its own."""
@@ -877,14 +897,14 @@ def synthetic_release(archive_bytes, *, broken=False, noself=False, odd=False):
     assert tuple(sorted(apps)) == RELEASE_APPS
     if noself:
         del apps["usbupdate"]
-    entries = [("RELEASE", b"5\n", 0o644)]
+    entries = [("RELEASE", f"{version}\n".encode(), 0o644)]
     if odd:
         entries.append(("notes.txt", b"hello\n", 0o644))
     for app, files in apps.items():
-        version = b"4\n" if broken and app == "topswipe" else b"5\n"
-        package = [("APP", f"{app}\n".encode(), 0o644), ("VERSION", version, 0o644)]
+        stamp = 4 if broken and app == "topswipe" else version
+        package = [("APP", f"{app}\n".encode(), 0o644), ("VERSION", f"{stamp}\n".encode(), 0o644)]
         package.extend((name, text.encode(), 0o644) for name, text in files.items())
-        entries.append((f"nac-update-{app}-5.tar.gz", archive_bytes(package, 0), 0o644))
+        entries.append((f"nac-update-{app}-{version}.tar.gz", archive_bytes(package, 0), 0o644))
     return archive_bytes(entries, 0)
 
 
@@ -1010,6 +1030,7 @@ def workspace_tar() -> bytes:
         mk = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mk)
         add("releases/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes))
+        add("releases/nac-release-9002.tar.gz", synthetic_release(mk.archive_bytes, version=9002))
         add("releases/bad/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, broken=True))
         add("releases/noself/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, noself=True))
         add("releases/odd/nac-release-5.tar.gz", synthetic_release(mk.archive_bytes, odd=True))

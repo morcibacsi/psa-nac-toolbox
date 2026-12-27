@@ -81,12 +81,17 @@ export function updateFile(file) {
     return null;
 }
 
+// Versions from here on are test builds, which give way to any normal version without a question
+// (as in the USB updater, 40-usbupdate.sh; docs/development/RELEASES.md).
+const TEST_FROM = 9000;
+
 // Why the file would go back to an older version ('' when it wouldn't). The updater doesn't ask
 // for files from the page (as for the PC manager's), so the page asks. apps: settings.json's.
 export function olderText(update, apps) {
     if (!update || update.kind === 'map') { return ''; }
     const newer = apps.filter(app => (update.kind === 'release' || app.app === update.name) &&
-        /^[0-9]+$/.test(app.version) && +app.version > +update.version)[0];
+        /^[0-9]+$/.test(app.version) && +app.version > +update.version &&
+        (+app.version < TEST_FROM || +update.version >= TEST_FROM))[0];
     if (!newer) { return ''; }
     return (update.kind === 'release' ? 'NAC release ' + update.version : update.name + ' ' + update.version) +
         ' is older than what is installed (' + newer.app + ': ' + newer.version + ').';

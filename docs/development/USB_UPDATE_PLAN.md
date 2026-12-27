@@ -264,7 +264,8 @@ page is part of the script, so the updater stays one file.
   refused older release: a stick left in the car must not open it at every start.
 
 A release older than an installed app is refused, unless `nac-allow-older.txt`
-is on the stick or it comes from the manager. Of several releases the newest is
+is on the stick or it comes from the manager. Versions from 9000 on are test
+builds, which any normal release replaces (RELEASES.md). Of several releases the newest is
 used; if that one is damaged, nothing is installed.
 
 Tried on the bench with harmless packages, also over a reboot with the "stick"

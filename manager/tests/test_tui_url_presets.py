@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from textual.widgets import Input, Select, TabbedContent
+from textual.widgets import Button, Input, Select, TabbedContent
 
 from nac_manager.browser import URL_PRESETS
 from nac_manager.config import AppConfig
@@ -37,3 +37,30 @@ async def test_url_preset_fills_the_field_and_typing_still_works(tmp_path):
         field.value = "https://example.org/"
         await settle(pilot, lambda: raw.get("url") == "https://example.org/")
         assert screen._raw["browser_open_url"]["url"] == "https://example.org/"
+
+
+async def test_set_start_page_run_does_not_crash_without_a_mode_param(tmp_path):
+    # Regression: a read_current task need not have a "mode" param. Pressing Run
+    # used to raise KeyError: 'mode' in on_button_pressed.
+    from nac_manager.tui.tasks import ConfirmScreen
+
+    config = AppConfig()
+    config.journal.path = str(tmp_path / "journal.db")
+    app = NACManagerApp(config)
+    async with app.run_test(size=(140, 45)) as pilot:
+        app.query_one(TabbedContent).active = "tasks"
+        await pilot.pause()
+        screen = app.query_one(TasksScreen)
+        await screen._show_task(get_task("browser_set_start_page"))
+        await pilot.pause()
+        gen = screen._form_gen
+        field = app.query_one(f"#tp-{gen}-url", Input)
+        field.value = "http://example.org/start"
+        raw = screen._raw["browser_set_start_page"]
+        await settle(pilot, lambda: raw.get("url") == "http://example.org/start")
+        run = app.query_one("#btn-task-run", Button)
+        await settle(pilot, lambda: not run.disabled)
+        run.press()
+        # a confirmation dialog (MEDIUM danger), not a traceback
+        await settle(pilot, lambda: isinstance(app.screen, ConfirmScreen), 10)
+        assert isinstance(app.screen, ConfirmScreen)

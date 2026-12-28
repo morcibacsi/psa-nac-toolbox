@@ -675,7 +675,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         values, errors = coerce_values(task, self._raw[task.id])
         if errors:
             return
-        if task.read_current and values["mode"] == "Show":
+        if task.read_current and values.get("mode") == "Show":
             self._start_loading(task)
             return
         danger = task.danger(values)

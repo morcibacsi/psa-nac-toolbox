@@ -47,6 +47,37 @@ Security findings about this browser are in
   - Errors in an iframe's handlers aren't reported by an `onerror` set
     before `document.open()`: the open replaces it.
 
+## Fonts and language
+
+Measured on 2026-12-28 in the emulator, not on a NAC: a small test program with
+the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
+
+- **`sans-serif` is Bitstream Vera Sans, which has no Cyrillic** and lacks
+  letters such as `ő`, `ű`, `ą`, `ę`, `ś`, and `→`. They are left out without
+  a box or another font in their place: "Hangerő" becomes "Hanger", a Russian
+  page is empty.
+- **The `Peugeot` font has them all** (regular, bold), and is in all eight
+  firmwares.
+- **The NAC's own menus use a font per brand** (`font1` in
+  `/usr/lib/ovip/Universes/libUniversePlugin_*.so`), and so does the settings
+  page, by `Device.GetCarBrand()`, with `Peugeot` for what is missing:
+
+  | Brand (number) | Menu design | Font |
+  |---|---|---|
+  | Peugeot (0) | Pixel | `Peugeot` |
+  | Citroën (1) | Essentiel | `Peugeot` |
+  | DS (2) | Hypnose | `DS`; not among the unpacked firmwares' files |
+  | Toyota (3) | Toyota | `Tfont_1010b_T1` |
+  | Opel (4), Vauxhall (5) | GM | `GM Sans UI Global Condensed` |
+  | Fiat (number unknown) | Fiat, from 44.02 | `Fiat Sans UI Global Condensed`; not there either |
+
+  The web portal differs for DS only: it uses `Peugeot` there.
+- **Name the fonts before the generic one:** `"Bitstream Vera Sans",Peugeot,sans-serif`
+  fills in single letters. With `sans-serif,Peugeot` everything is in Peugeot.
+- **The language in the user agent** (from the firmware's files, not tried):
+  `libBrwSystemPlugin.so` fills in `%LANG%` from a table (`en-GB`, `hu-HU`,
+  `pl-PL`, `ru-RU`, ...) and has a handler for a changed language.
+
 ## Screen space
 
 - **Documented app areas**, the part of the screen the page gets (the rest

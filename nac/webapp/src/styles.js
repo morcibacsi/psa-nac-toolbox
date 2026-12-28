@@ -3,13 +3,23 @@
 // Block and absolute layout only: QtWebKit 5.5 on the NAC.
 import setup from './shared/styles';
 
+// The NAC's sans-serif, Bitstream Vera Sans, has no Cyrillic and lacks letters such as ő and ę: it
+// leaves them out. The page uses the font of the NAC's own menus instead, by Device.GetCarBrand():
+// Peugeot for Peugeot and Citroen, else the one below, with Peugeot for a letter or a font that is
+// missing (DS wasn't found in the firmware files). Phones have none of them. They are named before the
+// generic font: this WebKit skips that when another follows it. docs/research/NAC_BROWSER.md
+const FONTS = {2: 'DS', 3: 'Tfont_1010b_T1', 4: 'GM Sans UI Global Condensed', 5: 'GM Sans UI Global Condensed'};
+export function brandCss(css, brand) {
+    return FONTS[brand] ? css.replace(/Peugeot/g, '"' + FONTS[brand] + '",Peugeot') : css;
+}
+
 const base = '.nac-app{position:absolute;top:0;right:0;bottom:0;left:0;' +
-    'background:#0b141e;color:white;font:18px sans-serif;padding:8px 20px;box-sizing:border-box;' +
+    'background:#0b141e;color:white;font:18px Peugeot,sans-serif;padding:8px 20px;box-sizing:border-box;' +
     'word-wrap:break-word;}' +
     '.nac-app .app-shell{position:relative;width:100%;height:100%;max-width:1200px;max-height:347px;margin:0 auto;}' +
-    '.nac-app button{display:inline-block;vertical-align:middle;font:18px sans-serif;color:white;max-width:100%;' +
+    '.nac-app button{display:inline-block;vertical-align:middle;font:18px Peugeot,sans-serif;color:white;max-width:100%;' +
     'box-sizing:border-box;}' +
-    '.nac-app pre{white-space:pre-wrap;word-wrap:break-word;font:13px monospace;line-height:1.35;color:#cfe0ee;' +
+    '.nac-app pre{white-space:pre-wrap;word-wrap:break-word;font:13px "Bitstream Vera Sans Mono",Peugeot,monospace;line-height:1.35;color:#cfe0ee;' +
     'background:#1e2c39;border:1px solid #2c3e4f;border-radius:8px;padding:8px 12px;margin:0 0 10px;}';
 
 // Use the documented content height even if the browser reports a full 720px
@@ -19,6 +29,7 @@ const toolbox = `
 .np .st-back:before{content:"Back";font-weight:bold;}
 .np .st-back:after{left:15px;}
 .np .st-acts button{font-weight:bold;}
+.np input{font-family:Peugeot,sans-serif;}
 .np .st-acts .np-icon{width:24px;height:24px;margin-right:8px;vertical-align:middle;}
 .np .np-accent{stroke:#4aa3f0;}
 .np .st-refresh .st-i-refresh{stroke:#4aa3f0;}

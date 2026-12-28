@@ -23,6 +23,12 @@ test('The shipped translations fit the texts in the sources', () => {
     });
 });
 
+test('The page uses the NAC font that has the letters of the translations', () => {
+    // the NAC's sans-serif leaves ő, ę and Cyrillic out (docs/research/NAC_BROWSER.md)
+    assert.equal((page.match(/font:18px Peugeot,sans-serif/g) || []).length, 2);
+    assert.doesNotMatch(page, /font:18px sans-serif/);
+});
+
 test('Plural forms and missing texts', async () => {
     const {t, tn, setLanguage} = await import('../src/i18n.js');
     const files = n => tn(n, '{n} file', '{n} files');

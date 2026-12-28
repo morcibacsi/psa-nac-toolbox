@@ -1,7 +1,7 @@
 import {render} from 'react-dom';
 import {useLayoutEffect, useState} from 'react';
 import App from './App';
-import css from './styles';
+import css, {brandCss} from './styles';
 import {createSocketBridge} from './shared/socketBridge';
 import {BRANDS, DEFAULT_THEME, themeCss, themeFor} from './shared/theme';
 import {readPalette} from './model';
@@ -33,8 +33,15 @@ function openingTheme() {
     return DEFAULT_THEME;
 }
 
+// The brand, for the font. The bridge app posts only the colours, so ask the NAC itself. A phone
+// has no Device, and no NAC fonts either.
+function nativeBrand() {
+    try { return window.parent.Device.GetCarBrand(); } catch (error) { return undefined; }
+}
+
 function Themed({children}) {
     const [theme, setTheme] = useState(openingTheme);
+    const [brand, setBrand] = useState(nativeBrand);
     // The bridge posts nac-open immediately after document.close(). Register during
     // mount so that the first palette cannot arrive before a deferred effect runs.
     useLayoutEffect(() => {
@@ -43,16 +50,18 @@ function Themed({children}) {
             if (data && data.type === 'nac-ambience' && event.source === window.parent &&
                 typeof data.brand === 'number' && typeof data.id === 'number') {
                 setTheme(themeFor(BRANDS[data.brand], data.id));
+                setBrand(data.brand);
                 return;
             }
             if (!data || (data.type !== 'nac-open' && data.type !== 'nac-theme')) { return; }
             const palette = readPalette(data.theme);
             setTheme(palette ? {key: 'posted', palette} : DEFAULT_THEME);
+            setBrand(known => known === undefined ? nativeBrand() : known);
         }
         window.addEventListener('message', message, false);
         return () => window.removeEventListener('message', message, false);
     }, []);
-    return <div className="nac-app" data-theme={theme.key}><style type="text/css">{themeCss(css, theme)}</style>
+    return <div className="nac-app" data-theme={theme.key}><style type="text/css">{themeCss(brandCss(css, brand), theme)}</style>
         {children}</div>;
 }
 

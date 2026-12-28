@@ -60,6 +60,9 @@ The order of the forms for numbers:
 | Hungarian | one form is enough |
 | others | 1 · all other numbers |
 
+The NAC leaves out letters its fonts don't have. Latin and Cyrillic letters are fine; for
+another script, say so in the pull request, so it can be checked first.
+
 ## What stays in English
 
 The update log, and messages that come from the NAC's system or the bridge. The

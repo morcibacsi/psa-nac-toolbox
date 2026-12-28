@@ -716,6 +716,29 @@ test('First loading render uses the frame palette or native parent before any me
     }
 });
 
+test('The font follows the brand, from the launcher or from the NAC itself', async () => {
+    const fontOf = w => /font:18px ([^;]*);padding/.exec(w.document.querySelector('style').textContent)[1];
+    const GM = '"GM Sans UI Global Condensed",Peugeot,sans-serif';
+    for (const [brand, font] of [[0, 'Peugeot,sans-serif'], [1, 'Peugeot,sans-serif'], [2, '"DS",Peugeot,sans-serif'],
+        [3, '"Tfont_1010b_T1",Peugeot,sans-serif'], [4, GM], [5, GM], [9, 'Peugeot,sans-serif'], [undefined, 'Peugeot,sans-serif']]) {
+        const {window} = new JSDOM('<iframe></iframe>', {runScripts: 'outside-only'});
+        const w = window.document.querySelector('iframe').contentWindow;
+        fakeServer(w, DATA());
+        likeNac(w);
+        w.eval(page);
+        assert.equal(fontOf(w), 'Peugeot,sans-serif');
+        // The bridge app posts the colours only; the brand comes from its window's Device.
+        if (brand !== undefined) { window.Device = {GetCarBrand: () => brand, GetHMITheme: () => 0}; }
+        w.dispatchEvent(new w.MessageEvent('message', {data: {type: 'nac-open',
+            theme: {fill: '#d31324', bright: '#ff5363', text: '#ffb0b0', dim: '#4a2a2f', chip: '#38242a'}}}));
+        await until(() => w.document.querySelector('style').textContent.includes('#ff5363'), 'the posted colours');
+        assert.equal(fontOf(w), font, 'bridge app, brand ' + brand);
+        w.dispatchEvent(new w.MessageEvent('message', {source: window, data: {type: 'nac-ambience', brand: 4, id: 0}}));
+        await until(() => fontOf(w) === GM, 'the brand from the launcher');
+        window.close();
+    }
+});
+
 test('Toolbox accepts the opening ambience before settings load and later theme changes', async () => {
     const t = open(DATA());
     const css = () => t.$('style').textContent;

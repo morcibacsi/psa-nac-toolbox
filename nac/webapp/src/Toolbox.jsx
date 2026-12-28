@@ -185,7 +185,7 @@ export function SpeedSummary({item, values, compact}) {
         {limit ? <svg viewBox="0 0 96 96" aria-label={limit[1] + ' km/h'} className="np-icon np-sign">
             <circle cx="48" cy="48" r="41" fill="#fff" stroke="#d6322b" stroke-width="10"/>
             <text x="48" y="60" text-anchor="middle" fill="#111" font-weight="bold"
-                font-size={limit[1].length > 2 ? 30 : 36} font-family="sans-serif">{limit[1]}</text>
+                font-size={limit[1].length > 2 ? 30 : 36}>{limit[1]}</text>
         </svg> : <Icon name="speedlimit"/>}
         <div className="np-caption">{on ? t('Map limits on') : t('Map limits off')}</div>
         <div className="np-head">{versionText(app.version)}</div>

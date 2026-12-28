@@ -211,6 +211,8 @@ refuses the clashes we know of (below), but not every combination has been check
    on the NAC by itself, so a Wi-Fi drop doesn't stop it.
 3. **Update all** installs every installed feature again from the opened release.
    Releases are never mixed: installing one feature also updates the others.
+   An older release isn't installed over a newer one: remove the features first,
+   with the release they came from.
 4. **Remove** runs the author's uninstaller. After the reboot, **Check removed**
    shows whether anything is left.
 

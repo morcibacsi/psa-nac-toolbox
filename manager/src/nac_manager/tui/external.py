@@ -253,7 +253,7 @@ class ExternalPatches(WorkerErrorMixin, ModalScreen[None]):
     def _show_nac(self) -> None:
         lines = []
         if self._release and not self._release.known:
-            lines.append("[yellow]This manager was written for " + ", ".join(un.KNOWN.values())
+            lines.append("[yellow]This manager was checked with " + ", ".join(un.KNOWN.values())
                          + ". Nobody checked it with this release.[/]")
         if st := self._status:
             lines.append(f"This NAC: firmware {escape(st.firmware_name or '?')}, "
@@ -315,7 +315,9 @@ class ExternalPatches(WorkerErrorMixin, ModalScreen[None]):
             f = release.features[n]
             if f.ask:
                 options = [(value, f"{value} = {text}") for value, text in f.answers]
-                options.append(("", f"No answer = {f.ask_enter or 'the default'}"))
+                none = ("", f"No answer = {f.ask_enter or 'the default'}")
+                # Installed: first, as every other answer replaces the user's settings
+                options.insert(0 if n in status.installed else len(options), none)
                 answer = await self.app.push_screen_wait(AskScreen(f"{f.title}\n\n{f.ask}", options))
                 if answer is None:
                     self._say("Nothing was installed.")
@@ -348,7 +350,13 @@ class ExternalPatches(WorkerErrorMixin, ModalScreen[None]):
             return
         numbers = [n for n in self._chosen() if n in status.installed]
         lines = ["Remove from the NAC:", "", *(f"  {release.features[n].title}" for n in numbers)]
-        other = [n for n in numbers if status.releases.get(n, ("", ""))[1] != release.commit]
+        newer = un.newer_installed(release, status, numbers)
+        other = [n for n in numbers if n not in newer and status.releases.get(n, ("", ""))[1] != release.commit]
+        if newer:
+            tags = ", ".join(sorted(set(newer.values())))
+            lines += ["", f"WARNING: {', '.join(newer)} came from a newer release ({tags}) than {release.tag}, which "
+                          f"doesn't know all its parts and would leave some on the NAC. Cancel, open {tags} and "
+                          "remove it with that."]
         if other:
             lines += ["", f"{', '.join(other)} came from another release than {release.tag}. "
                           "Its own release removes it more safely."]

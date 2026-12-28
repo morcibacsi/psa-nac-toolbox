@@ -46,6 +46,7 @@ opened; a feature that lacks something can't be chosen):
 |---|---|
 | `NN_Name/about.txt` with `NAME`, `FIRMWARE`; `INFO`, `ALT`, `ASK*` | the list, the checks, the question |
 | `install.sh --no-reboot`, `uninstall.sh --no-reboot` | no questions about a reboot |
+| `oip-pi-androidauto.service` in `uninstall.sh` | which features clash with our Android Auto apps |
 | `NACU_FW_OK` | the yes for the firmware, which they check again |
 | `NACU_FEATURE_ANSWER` | the answer to a feature's question |
 | `/opt/nac-unchained/features/NN-*`, `DISABLED` | what is installed |
@@ -59,6 +60,10 @@ opened; a feature that lacks something can't be chosen):
   Installing one feature therefore also reinstalls the others that came from
   another or an unknown release. The manager records each feature's release in
   `/Data/mnt-wt/custom/etc/external/nac-unchained`.
+- **No older release over a newer one:** it doesn't know the newer one's parts and
+  would leave them on the NAC (the author says so since v2.0). The manager refuses
+  to install it, and warns before it removes a newer feature with it. Features
+  installed by hand have no recorded release, so there it can't tell.
 - **Alternatives** (`ALT`, now 04 and 06) are never installed together.
 - **Our own apps:** features that load a library into the Android Auto service
   (now 02, 04 and 06) and our Android Auto turns, Wireless Android Auto and Full
@@ -79,9 +84,14 @@ opened; a feature that lacks something can't be chosen):
   - Next to feature 02 our Wi-Fi client watch stays off as well: it could reset
     the Wi-Fi chip during their wireless session.
 
+  Which features load such a library is read from their `uninstall.sh`. Since v2.0
+  `bin/` and `payload/` are packed in a `pack.bin`, which the author's unpacker
+  opens only next to the stock files of a supported firmware, so the manager
+  can't look inside.
+
   We can't stop the author's installer when somebody runs it by hand while our app
   is on. From the next boot ours stays off.
-- **Unknown releases:** the manager names the release it was written for and
+- **Unknown releases:** the manager names the releases it was checked with and
   warns about any other.
 
 ## Testing
@@ -97,9 +107,13 @@ opened; a feature that lacks something can't be chosen):
   afterwards, 65 brought ours back once the folder was gone, and a second
   nac-appserver refused the switch.
 - The newest release was downloaded from GitHub and read by the manager.
+- v2.0 was checked on a PC on 2026-12-28: its packs, opened with the files of
+  44.07.33.32, still have what our clash checks look for (02, 04 and 06). It wasn't
+  installed anywhere. All features together are now a 22 MB package (v1.6: 15 MB), and
+  each one is unpacked in `/tmp` once more while it installs: watch the memory with 09.
 - **Before a release** a volunteer with a supported 44.x NAC has to: install 07
   (small, no Android Auto), reboot, remove it, reboot and check it; then the same
-  with 02 or 06; then update from v1.5 to v1.6; and cut the Wi-Fi during an
+  with 02 or 06; then update from v1.6 to v2.0; and cut the Wi-Fi during an
   install.
 
 ## Later

@@ -76,7 +76,9 @@ install_one() { # NN[=ANSWER]
 clash() {
     d=$(folder_of "$1"); on=""
     [ -n "$d" ] || return 0
-    if cat "${d}payload/"*.sh 2>/dev/null | grep -q oip-pi-androidauto && cat "${d}payload/"*.sh | grep -q preload/; then
+    # Since v2.0 payload/ is packed (pack.bin): the uninstaller, which isn't, names the service too
+    if grep -q 'oip-pi-androidauto\.service' "${d}uninstall.sh" 2>/dev/null ||
+       { cat "${d}payload/"*.sh 2>/dev/null | grep -q oip-pi-androidauto && cat "${d}payload/"*.sh | grep -q preload/; }; then
         on=$(ours aanav ENABLED; ours aawifi WIRELESS; ours aafs FULLSCREEN)
     elif [ "$1" = 03 ]; then
         on=$(ours aafs FULLSCREEN)

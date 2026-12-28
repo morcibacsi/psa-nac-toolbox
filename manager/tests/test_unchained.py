@@ -114,6 +114,21 @@ def test_unusable_zips_are_refused(tmp_path):
         un.load_release(tmp_path / "text.zip")
 
 
+def packed() -> dict[str, str]:
+    """As since v2.0: payload/ is in pack.bin, only uninstall.sh still names the service."""
+    out = {k: v for k, v in files().items() if "/payload/" not in k}
+    for n, folder in (("02", "02_Wireless"), ("03", "03_Full"), ("07", "07_Less")):
+        out[f"{folder}/pack.bin"] = "?" * 100
+    out["02_Wireless/uninstall.sh"] += "SHARED=/etc/systemd/system/oip-pi-androidauto.service.d/zz-nacu-preload.conf\n"
+    return out
+
+
+def test_a_packed_feature_still_clashes(tmp_path):
+    r = un.load_release(make_zip(tmp_path / "v10.zip", packed()))
+    assert [n for n, x in r.features.items() if x.hooks] == ["02"]
+    assert not any(x.problem for x in r.features.values())
+
+
 def test_a_feature_with_another_kind_of_installer_cannot_be_chosen(tmp_path):
     content = files()
     content["07_Less/install.sh"] = "echo hello\n"
@@ -153,6 +168,24 @@ def test_no_mixed_releases(release):
     assert (plan.numbers, plan.added, plan.errors) == (["02", "06", "07"], ["02", "07"], [])
     st.installed["11"] = True
     assert "not in this release" in un.plan_install(release, ["06"], st).errors[0]
+
+
+def test_versions():
+    assert un.version("Nac_Unchained_v.1.0") == un.version("v1") < un.version("Nac_Unchained_v1.6")
+    assert un.version("v1.9") < un.version("v1.10") < un.version("Nac_Unchained_v2.0")
+    assert un.version("1234567890") == un.version("") == ()
+
+
+def test_no_older_release_over_a_newer_one(release):
+    def status(tag):
+        return un.Status(firmware="44.1", installed={"02": True, "07": True},
+                         releases={"02": (tag, OTHER), "07": ("v9", COMMIT)})
+
+    error, = un.plan_install(release, ["03"], status("v10")).errors  # release is v9
+    assert error.startswith("02 came from a newer release (v10) than v9: remove it first")
+    assert un.newer_installed(release, status("v10"), ["02", "07"]) == {"02": "v10"}
+    for tag in ("v8", "v9", "1234567890"):
+        assert not un.plan_install(release, ["03"], status(tag)).errors
 
 
 def test_room(release):
@@ -357,8 +390,10 @@ def test_the_nacs_own_check_agrees_with_the_manager(tmp_path):
 
 @needs_sh
 @pytest.mark.parametrize("ours, key, refused", [("aafs", "FULLSCREEN", ["02", "03"]), ("aanav", "ENABLED", ["02"])])
-def test_the_script_on_the_nac_refuses_a_clash_itself(nac, release, ours, key, refused):
+@pytest.mark.parametrize("content", [files, packed])
+def test_the_script_on_the_nac_refuses_a_clash_itself(nac, tmp_path, content, ours, key, refused):
     """Whoever starts it (the manager checks first; a USB stick wouldn't)."""
+    release = un.load_release(make_zip(tmp_path / "v9.zip", content()))
     un.read_status(nac, release, nac)
     custom = nac.root / "Data/mnt-wt/custom"
     (custom / "etc").mkdir(parents=True)
@@ -448,6 +483,21 @@ async def test_the_page_installs(nac, tmp_path, monkeypatch):
         assert "Done" in str(page.query_one("#ext-status", Static).render())
         assert "installed" in str(features.get_option_at_index(3).prompt)
         assert not page.query_one("#ext-update", Button).disabled
+        # again: "No answer" keeps the settings and comes first now
+        features.select("06")
+        await settle(pilot, lambda: not page.query_one("#ext-install", Button).disabled)
+        page.query_one("#ext-install", Button).press()
+        await settle(pilot, lambda: isinstance(app.screen, AskScreen) and bool(app.screen.query(OptionList)))
+        assert [value for value, _ in app.screen._answers] == ["", "1", "2"]
+        await pilot.press("escape")
+        await settle(pilot, lambda: app.screen is page)
+        # removing with an older release than the installed one
+        page._status.releases["06"] = ("v10", OTHER)
+        page.query_one("#ext-remove", Button).press()
+        await settle(pilot, lambda: isinstance(app.screen, AskScreen))
+        assert "WARNING: 06 came from a newer release (v10) than v9" in app.screen._message
+        await pilot.press("escape")
+        await settle(pilot, lambda: app.screen is page)
         app.manager._runner = None
         await pilot.press("escape")
         await settle(pilot, lambda: not isinstance(app.screen, ExternalPatches))

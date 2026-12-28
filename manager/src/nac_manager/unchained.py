@@ -25,8 +25,9 @@ NAME = "NAC UNCHAINED"
 REPO = "Omelnyk55/nac_unchained"
 URL = f"https://github.com/{REPO}"
 LICENSE = "PolyForm Noncommercial 1.0.0 (noncommercial use only)"
-# The release this module was written for: others may work, but nobody looked.
-KNOWN = {"df0ece61885b1922ed601d2cccdfe0b84ba8c7e10af9a10cda641c95480160c3": "Nac_Unchained_v1.6"}
+# The releases this module was checked with: others may work, but nobody looked.
+KNOWN = {"df0ece61885b1922ed601d2cccdfe0b84ba8c7e10af9a10cda641c95480160c3": "Nac_Unchained_v1.6",
+         "1e07ce80b0bfa5309586822469b3c332721ccfe1be2281fc10adfe65b10831ca": "Nac_Unchained_v2.0"}
 
 WORK = "/tmp/nac-external/nac-unchained"
 SCRIPT = f"{WORK}/nac_unchained.sh"
@@ -145,9 +146,12 @@ def _feature(number: str, folder: str, files: dict[str, bytes], size: int) -> Fe
     if about.get("ASK") and (not answers or b"NACU_FEATURE_ANSWER" not in install):
         problem = problem or "it asks a question this manager can't pass on"
     scripts = b"\n".join(data for name, data in files.items() if name.startswith("payload/"))
+    # Since v2.0 payload/ is packed (pack.bin): the uninstaller, which isn't, names the service too
+    hooks = (b"oip-pi-androidauto.service" in files.get("uninstall.sh", b"")
+             or (b"oip-pi-androidauto" in scripts and b"preload/" in scripts))
     return Feature(number, folder, about.get("NAME") or folder[3:].replace("_", " "), about.get("INFO", ""),
                    tuple(about.get("FIRMWARE", "").split()), about.get("ALT", ""), about.get("ASK", ""), answers,
-                   about.get("ASK_ENTER", ""), b"oip-pi-androidauto" in scripts and b"preload/" in scripts, size, problem)
+                   about.get("ASK_ENTER", ""), hooks, size, problem)
 
 
 def load_release(path: Path) -> Release:
@@ -193,6 +197,23 @@ def alternatives(release: Release, number: str) -> set[str]:
     return ({f.alt} if f.alt else set()) | {n for n, other in release.features.items() if other.alt == number}
 
 
+def version(tag: str) -> tuple[int, ...]:
+    """The version in a release's name ("Nac_Unchained_v1.6", "Nac_Unchained_v.1.0"); (): it has none."""
+    m = re.search(r"v\.?([0-9]+(?:\.[0-9]+)*)$", tag, re.IGNORECASE)
+    numbers = [int(n) for n in m[1].split(".")] if m else []
+    while numbers and not numbers[-1]:  # 2.0 is 2
+        numbers.pop()
+    return tuple(numbers)
+
+
+def newer_installed(release: Release, status: Status, numbers: Iterable[str]) -> dict[str, str]:
+    """Those of *numbers* that are installed from a newer release than this one: number -> its tag.
+    An older release doesn't know a newer one's parts and would leave them on the NAC."""
+    this = version(release.tag)
+    tags = {n: status.releases[n][0] for n in sorted(numbers) if n in status.installed and n in status.releases}
+    return {n: tag for n, tag in tags.items() if this and version(tag) > this}
+
+
 def clash(feature: Feature, ours: Iterable[str]) -> str:
     """Which of our apps that are on *feature* can't run next to."""
     return ", ".join(OUR_APPS[app] for app in ours
@@ -231,6 +252,9 @@ def plan_install(release: Release, chosen: Iterable[str], status: Status) -> Ins
     if gone := stale - release.features.keys():
         plan.errors.append(f"{', '.join(sorted(gone))} is installed but not in this release: remove it first, "
                            "with the release it came from")
+    if newer := newer_installed(release, status, status.installed):
+        plan.errors.append(f"{', '.join(newer)} came from a newer release ({', '.join(sorted(set(newer.values())))}) "
+                           f"than {release.tag}: remove it first, with the release it came from")
     plan.added = sorted((stale & release.features.keys()) - chosen)
     plan.numbers = sorted(chosen | set(plan.added))
     for n in plan.numbers:

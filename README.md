@@ -112,9 +112,9 @@ remove its features for you, without copying files or typing commands:
 | 05 | **Speed And Touch** | Smoother picture and faster touch, Android Auto at 60 fps, a CarPlay map you can drag |
 | 06 | **AA Proxy Cluster Map** | The phone's own navigation picture on the instrument cluster |
 | 07 | **Debloating** | Less processor load: some diagnostics services don't start |
-| 08 | **Rear Camera Tweaks** | The rear camera on the whole screen, sharper and smoother |
+| 08 | **Rear Camera Tweaks** | The rear camera on the whole screen, sharper and smoother. Only for cars with one camera, not for front and rear |
 | 09 | **Themes Menus** | Changed and new themes |
-| 10 | **Misc Stuff** | The CarPlay track and cover on the cluster, and Android Auto's track on older clusters |
+| 10 | **Misc Stuff** | The CarPlay track and cover on the cluster, Android Auto's track on older clusters, and covers that no longer fill up the NAC's memory |
 
 *04 and 06 are alternatives: only one of them can be installed. The
 [author's page](https://github.com/Omelnyk55/nac_unchained) has the current list and what's new.*

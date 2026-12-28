@@ -191,5 +191,5 @@ copy a binary to the build VM and use `arm-linux-gnueabihf-objdump`/`readelf`
 | [USB_UPDATE_PLAN.md](USB_UPDATE_PLAN.md) | Installing, updating and removing NAC apps from a USB stick, without SSH (plan for a later session). |
 | [SPEED_LIMIT_PLAN.md](SPEED_LIMIT_PLAN.md) | Speed limits from OpenStreetMap: the map script, the comparison with TomTom, how it works on the NAC, the drives in the car. |
 | [NAC_SETTINGS_PLAN.md](NAC_SETTINGS_PLAN.md) | A settings page for the NAC's apps on the NAC's screen: a Preact SPA in `nac/webapp/`, served by nac-appserver from `share/appserver/`, opened from the bridge's web app (plan for a later session). |
-| [docs/research/SELF_TELECODING.md](../research/SELF_TELECODING.md) | The NAC changing its own coding zones (future idea, plan for a later session). |
+| [docs/research/SELF_TELECODING.md](../research/SELF_TELECODING.md) | How the NAC sets its own secured coding keys (e.g. URL_PSA) locally, through the NSM DiagnosisSession write gate -- no tester. |
 | `tools/https_probe/` | The browser storage / https probe page and its results. |

@@ -1,235 +1,141 @@
-# Self-telecoding: the NAC changing its own coding zones
+# Self-telecoding: the NAC setting its own coding zones
 
-A future idea, written up on 2026-11-22 for a later session. Goal: a NAC
-(rooted, or through the NAC service from `WEBAPP_ROADMAP.md`) that changes
-its own coding/calibration zones, the ones a diagnostic tool or the bridge's
-Telecoding page writes over CAN today. Other ECUs (BSI and the rest) are out
-of scope here: NAC software can't put arbitrary frames on the car's bus, so
-those stay with the bridge, which is on the bus and already has a Telecoding
-page.
+The NAC can change its own coding/calibration zones -- the values a diagnostic
+tool or the bridge's Telecoding page writes over CAN -- with no external tester,
+no seed/key, and nothing on the car's bus. It is done entirely on the NAC, with
+the GENIVI persistence client library (PCL) and the Node State Manager (NSM).
 
-Nothing below has been written to the NAC yet. Everything comes from the
-firmware extract (42.01.72.32) and the URL_PSA read test.
+This is proven for `URL_PSA` (the browser start page) and shipped as the
+manager's **Browser: set start page** task. The mechanism is general to the
+NAC's *secured* coding keys; URL_PSA is the one exercised end to end, including
+persistence across a clean reboot (bench NAC, firmware 42.01.72.32, 2026-12-27).
 
-## What is known
+Other ECUs (BSI and the rest) stay out of scope: NAC software cannot put
+arbitrary frames on the car's buses, so their coding stays with the bridge,
+which is on the bus.
 
-### Zones map to persistence keys
+## How coding maps to persistence keys
 
-Two files in `/etc/SysCfg` (also in the firmware extract):
+A coding "zone" written over CAN is stored as one or more PCL keys, and the
+NAC's apps read those keys. Two files describe the mapping (in `/etc/SysCfg`,
+also in the firmware extract):
 
-- `CodingCstCodingFile.xml`: 93 coding datagroups (zones), all of class
-  `USER`, each with an address, a size (`units`) and its functions as byte
-  ranges. Example: zone `0x110` "Calibration_Fct_INTERNET", 300 bytes
-  (`12Ch`); its function `URL_PSA` is bytes `0x64–0xC7` (100 bytes).
-- `SysCfgMapCodingFile.xml`: maps each function to the persistence key that
-  holds it, with offset, size and store. Example: `URL_PSA` →
-  `ERG_OVIP_URL_PSA`, offset 0, size `64h`, `ldbid="0h"` (public),
-  `User="SYS"`, seat 0.
+- `CodingCstCodingFile.xml` -- 93 coding datagroups (zones), each with an
+  address, a size (`units`) and its functions as byte ranges. Example: zone
+  `0x110` "Calibration_Fct_INTERNET", 300 bytes, holds three URLs: `URL_ACCUEIL`
+  at bytes 0-99, `URL_PSA` at 100-199, `URL_PROXI` at 200-299.
+- `SysCfgMapCodingFile.xml` -- maps each function to the key that holds it, with
+  offset, size and store. Example: `URL_PSA` -> `ERG_OVIP_URL_PSA`, `ldbid="0h"`
+  (public), offset 0, size `64h` (100 bytes), store `secure`.
 
-So a zone written over CAN is split into PCL (GENIVI persistence) keys, and
-the NAC's apps read those keys.
+So the three INTERNET URLs are keys `ERG_OVIP_URL_ACCUEIL` / `ERG_OVIP_URL_PSA`
+/ `ERG_OVIP_URL_PROXI` (keyIDs `0xB280` / `0xB281` / `0xB282`), each a fixed
+100-byte, space-padded ASCII field in the public (`ldbid 0`) secured store,
+owned by `ovip-core-ssw-diag-calibration`.
 
-### Reading keys works (tested)
+## Reading a key
 
-From `WEBAPP_ROADMAP.md`, Phase 0 item 5:
+A program linked against the NAC's `libpersistence_client_library.so.7` reads a
+key with `pclInitLibrary(appname, PCL_SHUTDOWN_TYPE_NONE)` then
+`pclKeyReadData(ldbid, key, user, seat, buf, size)`. Two conditions:
 
-- `ERG_OVIP_URL_PSA` is owned by `ovip-core-ssw-diag-calibration`, storage
-  type `secure` (custom ID `0x0100b281`). The resource tables are SQLite
-  files (`LocalDB`), for example
-  `/Data/mnt-wt/shared/public/resource-table-cfg.itz`. `secure` keys go
-  through `/usr/lib/pcl-plugin-secured.so` to the daemon
-  `ssw_pers_pccl_secured_svc` (message queues `/ssw_pccl_secured_*`).
-- A small reader linked against the NAC's `libc-2.18.so` and
-  `libpersistence_client_library.so.7` read it with
-  `pclInitLibrary("ovip-sys-brw-webbrowser", 0)` and
-  `pclKeyReadData(0, "ERG_OVIP_URL_PSA", 0, 0, buf, …)`. The value followed
-  the bridge's writes at once, without a restart.
-- Conditions: `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket`
-  must be set (else -36), and the application name must have a resource
-  table (our own name gives -6; the browser's name works).
-- The reader's source and build command are in the appendix below. A proper
-  program for URL_PSA alone now exists: `nac/apps/appserver/src/urlpsa/` (`nac-urlpsa`), which
-  needs nothing from the firmware to build (no libc, a stub library with the
-  same soname); its approach suits other keys too.
+- `DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket` must be set,
+  or `pclInitLibrary` returns `-36`.
+- The app name must own a resource table. Our own name gives `-6`; the
+  browser's name `ovip-sys-brw-webbrowser` works for the INTERNET keys.
 
-### The diagnostic side on the NAC
+Reads are not gated: a root shell reads `URL_PSA` straight away, and the value
+follows the bridge's telecoding writes at once, without a restart.
 
-- D-Bus services: `com.contiautomotive.diagnostic.router`,
-  `com.contiautomotive.diagnostic.service.calibration` (object
-  `/com/contiautomotive/DiagService`, interface
-  `com.contiautomotive.diagnostic.service`, one method
-  `DiagsvcFunction(v InBuf) -> v OutBuf`), `...service.plfcoding`,
-  `com.contiautomotive.ssw.diag`, and `org.ovip.diag.service.*` (audio,
-  bluetooth, telecoding, wifi, navigation, ...). Their buffer formats are
-  unknown.
-- Diagnostic requests from the car reach the NAC through the VUC on channel
-  `0x10` `vuc_dia` (`docs/research/VUC_SIM.md`). On the bench, `diagMgrProcess`
-  holds `/dev/vuc_dia` open (checked 2026-11-22), so it is the parser to look
-  at.
+## Writing a secured key: the NSM session gate
 
-## Three ways to write
+A plain `pclKeyWriteData` on a secured coding key is refused by the secured
+daemon `ssw_pers_pccl_secured_svc` with `UPDATE_NOT_ALLOWED (-9)` -- even under
+the owning app name and as root. The gate is **not** the PCL app name, the Unix
+user, or the process groups (tried; none of them open it).
 
-1. **Write the keys directly** with `pclKeyWriteData`, the mirror of the
-   working read.
-   - The two XML files give the full zone-to-key table.
-   - It skips everything the diagnostic stack does: session and security
-     access, zone checksums or consistency rules, and telling apps that coding
-     changed. Many apps probably read coding only at start, so a restart may
-     be needed.
-   - The calibration service may keep its own copy of each zone image, which
-     would then disagree. `secure` keys may refuse writes from a name that
-     isn't the owner.
-   - **Tested 2026-12-27 on the bench NAC and refused for `ERG_OVIP_URL_PSA`.**
-     A local `pclKeyWriteData` (via `nac-pclblob`) is rejected by the secured
-     daemon with `UPDATE_NOT_ALLOWED (-9)` for keyID `0xB281`, seen live in DLT.
-     The request reaches the daemon under the owner app name
-     `ovip-core-ssw-diag-calibration`, so it is the *key's* policy, not the PCL
-     name or Unix groups: the key is write-protected in the secured container.
-     Groups are not the gate (`persrw_pb` is GID 0 here, the real writer runs as
-     group-0 root, and `nac-pclblob --groups` does not help). So route 1 is
-     closed for this secured key; a write must use the diagnostic/telecoding
-     path (route 2 or 3). Other, non-secured keys do write via `pclKeyWriteData`
-     (ConnMgr does so routinely). See [URL_PSA_WRITE_TEST.md](URL_PSA_WRITE_TEST.md).
-2. **Send UDS requests through `vuc_dia`** (the user's preferred direction,
-   2026-11-22). Inject the same diagnostic requests the car would send, with
-   `vuc_sim`, so the NAC's own diagnostic stack does the work: sessions,
-   security access, checks, side effects, exactly as with a real tester.
-   - The rule in `VUC_SIM.md` and `IDEAS.md` ("leave `vuc_dia` alone") says
-     *until the format is known*. Learning the format is the first step below;
-     after that the rule can be relaxed for `vuc_dia` with known messages
-     only.
-   - `vuc_sim` is receive-only: nothing reaches the VUC or the car's buses.
-     But the NAC's replies to injected requests go out towards the VUC like
-     real ones; find out what the VUC does with a reply nobody asked for.
-   - Write access needs security access (seed/key). The bridge's Telecoding
-     already computes keys for the NAC, so the algorithm is available.
-3. **Call the diagnostic services over D-Bus** (`DiagsvcFunction(v)` and
-   the router). This would also keep the stack's logic, but the buffer format
-   has to be reverse engineered from the binaries. Route 2 may reveal it, if
-   the router passes `vuc_dia` messages on to these services over D-Bus.
+The gate is the GENIVI Node State Manager session **`DiagnosisSession`**: the
+secured daemon allows writes only while that session is **Active**. The
+diagnostic stack sets it Active after a UDS `0x27` security-access unlock -- but
+NSM's `SetSessionState` lets *any* client set a registered session's state (the
+SessionOwner string is not enforced for `DiagnosisSession`). So we open that
+window ourselves:
 
-## Steps for the session that picks this up
+1. Make the session Active.
+2. `pclKeyWriteData` the key.
+3. Restore the session to the state it had.
 
-Read-only first; every write to coding needs the user's explicit OK on the
-bench, with a backup of the affected keys.
+No security access, no `vuc_dia`, no CAN, no tester. The write is an ordinary
+`pclKeyWriteData` and persists across a clean reboot.
 
-1. **Capture real telecoding.** The user offered to change things through a
-   diagnostic interface (the bridge's Telecoding page or a tester) while we
-   listen. Listen with:
-   - `vuc_spy` (channel `0x26`, copies all link traffic without taking it
-     from anyone; frame layout in `VUC_SIM.md`), filtered to channel `0x10`,
-     both directions: the requests from the VUC and the NAC's replies. Use
-     `nac-vucspy -t 0 -k` or the VUC tab (F11); check nobody else has
-     `vuc_spy` open.
-   - `dbus-monitor --system` (or `nac-dbusmon`) at the same time, to see
-     whether the router hands requests to the diagnostic services over D-Bus,
-     and in what form.
-   - A PCL read of the affected keys before and after, to tie each zone write
-     to the keys it changes.
-   Capture at least: a zone read (`22`), a session change (`10`), security
-   access (`27`), a zone write (`2E`) and any reset/commit that follows.
-2. **Look at `diagMgrProcess`**, which reads `vuc_dia` on the bench: its
-   parser in the firmware extract.
-3. **Build the zone table** from the two XML files: zone, function, byte
-   range, key, store, owner. Then read every key with the PCL reader, rebuild
-   each zone image, and compare it with what the bridge reads for the same
-   zone over UDS. If they match byte for byte, the mapping is proven.
-4. **First write test (bench, with the user's OK).** Pick one harmless value
-   (URL_PSA is a good one: the bridge can always restore it). Try route 2 by
-   replaying a captured write through `vuc_sim`, and compare with route 1
-   (`pclKeyWriteData` on a backed-up key). Check: does the value stick after
-   a restart, does the bridge's UDS read show it, does anything undo it.
-5. **Only then** decide the route and design an API for the NAC service
-   (which zones, value checks, backups, an undo).
+### NSM D-Bus interface
 
-## Cautions
+- dest `org.genivi.NodeStateManager`, object
+  `/org/genivi/NodeStateManager/Consumer`, interface
+  `org.genivi.NodeStateManager.Consumer`.
+- `GetSessionState(string name, int32 seat) -> (int32 state, int32 err)`
+- `SetSessionState(string name, string owner, int32 seat, int32 state) -> (int32 err)`
+- Seat `1` is the driver (seat `0` answers `WrongSession`). Error code `1` is Ok,
+  `6` is WrongSession. Session state `1` is Inactive (the default, which refuses
+  the write) and `2` is Active (which allows it).
 
-- Coding switches features on and off; a wrong value can disable a function
-  or confuse other apps. Back up every key before writing, one change at a
-  time, bench only.
-- Keep `vuc_sys`, `vuc_pers` and `vuc_lcevent` off limits; this work only
-  concerns `vuc_dia`, and only with messages seen in a capture.
-- Don't read `vuc_dia` itself to capture (that takes messages from its
-  reader); use `vuc_spy`.
+### The procedure, by hand
 
-## Appendix: the PCL reader
-
-Built on the build VM against libraries copied from the firmware extract into
-`lib/`: `lib/libc-2.18.so` as `libc.so.6`,
-`usr/lib/libpersistence_client_library.so.7.3.10` as
-`libpersistence_client_library.so.7`, and `usr/lib/libdlt.so.2.11.0` as
-`libdlt.so.2`. The VM's own start files need a newer glibc than the NAC's
-2.18, so the program brings its own `_start` and links only against the NAC's
-libraries (the result needs only `GLIBC_2.4` symbols):
-
-```sh
-arm-linux-gnueabihf-gcc -std=gnu11 -U_FORTIFY_SOURCE -O1 -fno-stack-protector \
-  -nostartfiles -nostdlib -o pclread pclread.c -Llib \
-  -l:libc.so.6 -l:libpersistence_client_library.so.7 -l:libdlt.so.2 -lgcc \
-  -Wl,--dynamic-linker=/lib/ld-linux-armhf.so.3 \
-  -Wl,--allow-shlib-undefined -Wl,--hash-style=sysv
-```
-
-Run on the NAC (from `/tmp`, removed afterwards):
+All commands need `DBUS_SYSTEM_BUS_ADDRESS` exported first:
 
 ```sh
 export DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
-./pclread ovip-sys-brw-webbrowser 0 ERG_OVIP_URL_PSA
-# library log on the console:
-PCLREAD_DLT=1 DLT_LOCAL_PRINT_MODE=FORCE_ON DLT_INITIAL_LOG_LEVEL=::4 ./pclread ...
+D='dbus-send --system --print-reply --dest=org.genivi.NodeStateManager /org/genivi/NodeStateManager/Consumer org.genivi.NodeStateManager.Consumer'
+
+# 1. remember the current state (usually 1 = Inactive)
+$D.GetSessionState string:DiagnosisSession int32:1
+
+# 2. open the write window
+$D.SetSessionState string:DiagnosisSession string:nac-manager int32:1 int32:2
+
+# 3. write the key (nac-urlpsa for URL_PSA, nac-pclblob for any key)
+nac-urlpsa -w 'http://example/start' -a ovip-sys-brw-webbrowser
+
+# 4. restore the session to what step 1 showed (e.g. 1)
+$D.SetSessionState string:DiagnosisSession string:nac-manager int32:1 int32:1
 ```
 
-```c
-/* Read one key through the NAC's persistence client library (read-only).
- *
- *   pclread APPNAME LDBID KEY [USER SEAT]
- *   e.g. pclread ovip-sys-brw-webbrowser 0 ERG_OVIP_URL_PSA
- */
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+Step 4 must run whether or not the write succeeded, so the session never stays
+Active. Non-secured keys don't need any of this: they write with a plain
+`pclKeyWriteData` (ConnMgr does so routinely).
 
-int pclInitLibrary(const char *appname, int shutdownMode);
-int dlt_register_app(const char *appid, const char *description);
-int pclDeinitLibrary(void);
-int pclKeyGetSize(unsigned int ldbid, const char *resource_id, unsigned int user_no, unsigned int seat_no);
-int pclKeyReadData(unsigned int ldbid, const char *resource_id, unsigned int user_no, unsigned int seat_no,
-                   unsigned char *buffer, int buffer_size);
+## Where it lives in this repo
 
-__asm__(".text\n.global _start\n.type _start,%function\n_start:\n"
-        "  mov fp, #0\n  mov lr, #0\n  ldr r0, [sp]\n  add r1, sp, #4\n"
-        "  bic sp, sp, #7\n  bl cmain\n  bl exit\n");
+- `nac/apps/appserver/src/urlpsa/` -- **`nac-urlpsa`**, reads URL_PSA and, with
+  `-w <url>`, writes it (validates <=100 printable-ASCII bytes, space-pads the
+  100-byte field). Installed with the App service.
+- `nac/tools/pclblob/` -- **`nac-pclblob`**, raw read/write of any key by
+  `-l <ldbid> -k <key> -r | -w <hex>`, for other zones.
+- `manager/src/nac_manager/brw_startpage.py` -- builds the one-shot
+  read / activate / write / restore / read-back shell command
+  (`write_command`) and parses the result. `write_command` is the canonical
+  implementation of the procedure above.
+- Action `browser_set_start_page` and the **Browser: set start page** task wire
+  it into the manager, showing the current page and letting the user pick a
+  preset or type a URL.
 
-int cmain(int argc, char **argv)
-{
-    if (argc < 4) {
-        fprintf(stderr, "usage: pclread APPNAME LDBID KEY [USER SEAT]\n");
-        return 2;
-    }
-    unsigned ldbid = (unsigned)strtoul(argv[2], NULL, 0);
-    unsigned user = argc > 4 ? (unsigned)strtoul(argv[4], NULL, 0) : 0;
-    unsigned seat = argc > 5 ? (unsigned)strtoul(argv[5], NULL, 0) : 0;
-    if (getenv("PCLREAD_DLT")) { printf("dlt = %d\n", dlt_register_app("PCLR", "pclread")); }
-    int r = pclInitLibrary(argv[1], 0 /* PCL_SHUTDOWN_TYPE_NONE */);
-    printf("init(%s) = %d\n", argv[1], r);
-    int size = pclKeyGetSize(ldbid, argv[3], user, seat);
-    printf("size(%u, %s) = %d\n", ldbid, argv[3], size);
-    unsigned char buf[4096];
-    memset(buf, 0, sizeof buf);
-    int n = pclKeyReadData(ldbid, argv[3], user, seat, buf, sizeof buf - 1);
-    printf("read = %d\n", n);
-    if (n > 0) {
-        printf("text: ");
-        for (int i = 0; i < n && buf[i]; i++) {
-            putchar(buf[i] >= 32 && buf[i] < 127 ? buf[i] : '.');
-        }
-        printf("\nhex:");
-        for (int i = 0; i < n && i < 128; i++) {
-            printf(" %02x", buf[i]);
-        }
-        printf("\n");
-    }
-    printf("deinit = %d\n", pclDeinitLibrary());
-    return n > 0 ? 0 : 1;
-}
-```
+## Cautions
+
+- Coding switches features on and off; a wrong value can disable a function or
+  confuse other apps. Back up a key before writing it, change one at a time,
+  bench only, with the user's OK.
+- The INTERNET zone has three URLs in one datagroup: write only the one key you
+  mean to change (`nac-urlpsa -w` touches only URL_PSA), leaving the other two.
+- This path touches only the local persistence stores over PCL and NSM. It does
+  not use `vuc_dia`, `vuc_sys`, `vuc_pers` or `vuc_lcevent`, and sends nothing to
+  the VUC or the car.
+
+## Appendix: building a PCL tool for the NAC
+
+Both tools are built by `tools/build_nac.py` on the Linux build VM (see
+`nac/BUILD.md`). They link against the NAC's own
+`libpersistence_client_library.so.7`. The NAC's glibc is 2.18, older than the
+VM's, so the programs bring their own `_start` and link no libc startup files;
+the result needs only `GLIBC_2.4` symbols. `nac-urlpsa` goes further and builds
+against a small stub library with the right soname, so it needs nothing from the
+firmware extract -- see its source for the pattern to reuse for other keys.

@@ -80,7 +80,11 @@ the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
   why isn't known. So the user agent only shows that it is the NAC's browser.
   nac-appserver takes the language from the file the interface has open
   (`HMILanguages/hu-HU.qm` in `UIFwkMasterProcess`'s maps) and sends it as
-  `language` in `GET settings.json`.
+  `language` in `GET settings.json`. It follows a change without a restart.
+- **`HMI.Settings` fires `languageSet`** when the driver changes the language
+  (tried on the bench NAC, 2026-12-28), also to a page that is open but not on
+  the screen. It doesn't say which language: the settings page then asks
+  nac-appserver, and changes its texts without loading again.
 
 ## Screen space
 

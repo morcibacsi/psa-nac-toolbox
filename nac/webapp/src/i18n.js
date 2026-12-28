@@ -62,6 +62,30 @@ export function languageName(lang) {
     return lang === 'auto' ? t('Automatic') : has(NAMES, lang) ? NAMES[lang] : lang;
 }
 
+// The language shown now, 'en' also when there was no translation.
+export function shownLanguage() { return code; }
+
+// Calls onChange when the driver changes the NAC's language, which the event doesn't name; returns
+// cleanup. The page is in an iframe, and only the window around it has HMI (as with Device). That
+// window outlives the page in the bridge app, so the handler goes when the page does. A phone has no HMI.
+export function watchLanguage(onChange) {
+    let active = true;
+    let settings = null;
+    const handler = () => { if (active) { onChange(); } };
+    function stop() {
+        if (!active) { return; }
+        active = false;
+        window.removeEventListener('unload', stop, false);
+        try { settings.removeEventListener('languageSet', handler); } catch (error) { /* the handler does nothing now */ }
+    }
+    try {
+        settings = window.parent.HMI.Settings;
+        settings.addEventListener('languageSet', handler);
+    } catch (error) { return () => { active = false; }; }
+    window.addEventListener('unload', stop, false);
+    return stop;
+}
+
 // The language to show: the one chosen (App service's LANGUAGE), or with "auto" the NAC's, as the
 // App service tells it (interfaceLanguage). The NAC's browser is known by its user agent, "LANG:en-GB",
 // also inside the bridge app's iframe, but that can name another language than the NAC's

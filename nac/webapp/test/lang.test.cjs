@@ -63,6 +63,7 @@ async function open(language, agent, options) {
     const server = fakeServer(w, {api: 1, apps: [service(language), limits()], log: [],
         language: options && options.nac});
     server.languages = options && options.languages || FILES;
+    if (options && options.HMI) { w.HMI = options.HMI; }
     w.NacPageManual = true;
     w.eval('delete Object.assign; delete Array.prototype.find; delete Array.prototype.includes;');
     w.eval(page);
@@ -103,6 +104,37 @@ test('Automatic takes the NAC\'s language from the App service, not from the use
     const t = await open('pl', 'LANG:bg-BG', {nac: 'hu'});
     assert.deepEqual(t.asked(), ['pl']);
     t.stop();
+});
+
+test('The page follows a language changed on the NAC while it is open, and keeps edits', async () => {
+    const handlers = [];
+    const HMI = {Settings: {
+        addEventListener: (name, f) => { assert.equal(name, 'languageSet'); handlers.push(f); },
+        removeEventListener: (name, f) => { handlers.splice(handlers.indexOf(f), 1); }}};
+    const t = await open('auto', 'LANG:bg-BG', {nac: 'en', HMI});
+    assert.equal(handlers.length, 1);
+    await t.tap('[data-key="speedlimit"]');
+    await t.tap('[data-path="ENABLED"] button');
+    await t.until(() => t.$('.st-acts .st-primary'), 'an edit');
+    handlers[0]();
+    await new Promise(resolve => setTimeout(resolve, 500));     // the interface isn't there yet
+    assert.deepEqual([t.asked(), t.$('.st-acts .st-primary').textContent], [[], 'Apply']);
+    t.server.data.language = 'hu';
+    await t.until(() => t.$('.st-acts .st-primary').textContent === FILES.hu.texts.Apply, 'Hungarian');
+    assert.match(t.$('[data-testid="np-status"]').textContent, /^1 /);      // still one unsaved change
+    assert.equal(t.server.requests.filter(r => r.method === 'POST').length, 0);
+    t.server.data.language = 'en';
+    handlers[0]();
+    await t.until(() => t.$('.st-acts .st-primary').textContent === 'Apply', 'English again');
+    t.stop();
+    assert.equal(handlers.length, 0);
+
+    const chosen = await open('pl', 'LANG:bg-BG', {nac: 'en', HMI});
+    chosen.server.data.language = 'hu';
+    handlers[0]();
+    await new Promise(resolve => setTimeout(resolve, 500));
+    assert.equal(settingsButton(chosen), 'Ustawienia');
+    chosen.stop();
 });
 
 test('An App service without the setting or the file leaves the page in English', async () => {

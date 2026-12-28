@@ -21,6 +21,8 @@ bridge's web app. The plan, and the contract with the bridge app, are in
   [the guide](../../docs/guides/TRANSLATING.md). The NAC's language comes from
   nac-appserver (`language` in `GET settings.json`): the browser's user agent
   (`LANG:en-GB`) can name another one, and counts only with an older service.
+  When it changes while the page is open (`HMI.Settings`' `languageSet`), only
+  the texts change: the view and edits that aren't applied stay.
 - **Opening and closing:** the script starts by itself where it is written into
   a page. The bridge app posts `{type: 'nac-open', theme}` and
   `{type: 'nac-theme', theme}` (`theme`: `{fill, bright, text, dim, chip}`).

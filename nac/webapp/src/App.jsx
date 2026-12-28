@@ -4,7 +4,7 @@ import {readSettings, appSummary, versionText, stepOf, limits, parseInt10, range
     changes, put, putIn, serverText} from './model';
 import Logs from './Logs';
 import {catalog, summary, languageRows} from './catalog';
-import {t, tn, N, setLanguage, chosenLanguage, languageName} from './i18n';
+import {t, tn, N, setLanguage, chosenLanguage, shownLanguage, watchLanguage, languageName} from './i18n';
 import {Settings, Home, Icon, Preview, ServiceSummary, PlatformSummary, NavigationSummary, SwipeSummary,
     SpeedSummary, SpeedStatus, About} from './Toolbox';
 import {SwipeDetails, UsbDetails, ServiceDetails, GuidanceDetails} from './ToolboxDetails';
@@ -93,6 +93,10 @@ function Notice({title, children}) {
     return <div className="np-note"><div className="np-note-title">{title}</div><div>{children}</div></div>;
 }
 
+// When to look for the new language after the NAC's languageSet event (ms): the interface may
+// open its new language file only a moment later.
+const LANGUAGE_CHECKS = [300, 1500, 4000, 10000];
+
 // View keys are local to the toolbox. Only Back at its root closes the bridge page.
 export default function App({bridge, onClose, phone, http}) {
     const [loaded, setLoaded] = useState(null);
@@ -111,6 +115,7 @@ export default function App({bridge, onClose, phone, http}) {
     const [message, setMessage] = useState('');
     const [upload, setUpload] = useState(null);     // PhoneUpdate's
     const request = useRef(null);
+    const answer = useRef(null);        // settings.json as last shown, with its labels untranslated
     // Keep rapid taps ahead of the next render on the NAC.
     const latest = useRef({});
 
@@ -172,6 +177,7 @@ export default function App({bridge, onClose, phone, http}) {
         const read = readSettings(data);
         setError(read.problem || '');
         if (read.problem) { return; }
+        answer.current = data;
         setLoaded(read);
         const shown = {};
         read.apps.forEach(app => { shown[app.app] = valuesOf(app); });
@@ -184,6 +190,40 @@ export default function App({bridge, onClose, phone, http}) {
     useEffect(() => {
         load();
         return () => { if (request.current) { request.current(); } };
+    }, []);
+
+    // The NAC's language changed while the page is open: only the texts change, so edits that aren't
+    // applied stay. A language chosen under Settings stays too (chosenLanguage).
+    useEffect(() => {
+        let timer = null;
+        let asking = null;
+        function cancel() {
+            clearTimeout(timer);
+            if (asking) { asking(); asking = null; }
+        }
+        function check(i) {
+            if (i >= LANGUAGE_CHECKS.length) { return; }
+            timer = setTimeout(() => {
+                asking = bridge.request('GET', 'settings.json', null, (problem, data) => {
+                    asking = null;
+                    const {apps, language} = problem ? {} : readSettings(data);
+                    const lang = apps ? chosenLanguage(apps, window.navigator, language) : shownLanguage();
+                    if (lang === shownLanguage()) { check(i + 1); return; }
+                    if (lang === 'en') { translate('en', null); return; }
+                    asking = bridge.request('GET', 'language.json', {lang}, (missing, file) => {
+                        asking = null;
+                        translate(lang, missing ? null : file);
+                    });
+                });
+            }, LANGUAGE_CHECKS[i] - (i ? LANGUAGE_CHECKS[i - 1] : 0));
+        }
+        function translate(lang, file) {
+            setLanguage(lang, file);
+            if (answer.current) { setLoaded(readSettings(answer.current)); }
+            setMessage('');
+        }
+        const stop = watchLanguage(() => { cancel(); check(0); });
+        return () => { stop(); cancel(); };
     }, []);
 
     function navigate(next) {

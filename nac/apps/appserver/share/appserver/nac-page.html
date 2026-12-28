@@ -16,7 +16,8 @@
 // A phone on the bridge's Wi-Fi gets this file from nac-appserver over http
 // (http://<NAC>:18303/, where the bridge's /nac sends it): then the page and its
 // API come from that same address, passed to the page as window.NAC_ENDPOINT, and
-// window.NAC_HTTP sends files there (an update: POST /update/<file>): the page
+// window.NAC_HTTP sends files there (an update: POST /update/<file>) and
+// window.NAC_DOWNLOAD gets the newest release from GitHub over the phone's internet: the page
 // itself makes no HTTP requests (nac/webapp/check-page.cjs), since on the NAC
 // everything goes through the bridge or the WebSocket.
 (function () {
@@ -32,6 +33,17 @@
             r.onerror = function () { done(0, ''); };
             r.send(body);
             return function () { r.onload = r.onerror = null; r.abort(); };
+        };
+        // NAC_DOWNLOAD(url, done(status, ArrayBuffer), progress(bytes)): the abort
+        window.NAC_DOWNLOAD = function (url, done, progress) {
+            var r = new XMLHttpRequest();
+            r.open('GET', url);
+            r.responseType = 'arraybuffer';
+            r.onprogress = function (e) { progress(e.loaded); };
+            r.onload = function () { done(r.status, r.response); };
+            r.onerror = function () { done(0, null); };
+            r.send();
+            return function () { r.onload = r.onerror = r.onprogress = null; r.abort(); };
         };
     }
     var meta = null, received = 0, chunks = [];
@@ -50,7 +62,7 @@
         doc.open();
         doc.write('<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">' +
             '</head><body style="margin:0;background:#111"><script>window.NAC_ENDPOINT=' +
-            JSON.stringify(endpoint) + ';window.NAC_HTTP=parent.NAC_HTTP;</scr' + 'ipt><script>' + page + '</scr' + 'ipt></body></html>');
+            JSON.stringify(endpoint) + ';window.NAC_HTTP=parent.NAC_HTTP;window.NAC_DOWNLOAD=parent.NAC_DOWNLOAD;</scr' + 'ipt><script>' + page + '</scr' + 'ipt></body></html>');
         doc.close();
         // Only the top-level page has Device and HMI. Let Toolbox map the IDs
         // with its copy of the Bridge palette so this loader needs no colour table.

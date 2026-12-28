@@ -191,7 +191,8 @@ test('Download logs shows how it goes, and waits for the end before it can be ta
 function fakeHttp() {
     const sent = [];
     function http(method, url, body, done) {
-        sent.push({method, url, body, answer: (status, reply) => done(status, JSON.stringify(reply))});
+        sent.push({method, url, body, answer: (status, reply) => done(status, JSON.stringify(reply)),
+            fail: () => done(0, '')});
         return () => {};
     }
     return {sent, http};
@@ -242,6 +243,102 @@ test('On a phone the USB updates view sends an update and shows how the install 
     await until(() => t.server.requests.length > loads, 'the settings read again');
     await until(() => t.$('[data-testid="np-upload-status"]'), 'the result');
     assert.equal(status(), 'Installed.');
+    t.w.close();
+});
+
+// The phone launcher's NAC_DOWNLOAD: as fakeHttp.
+function fakeDownload() {
+    const asked = [];
+    function download(url, done, progress) {
+        const one = {url, progress, aborted: false, answer: (status, data) =>
+            done(status, data === undefined ? null : new Uint8Array(Buffer.from(data)).buffer)};
+        asked.push(one);
+        return () => { one.aborted = true; };
+    }
+    return {asked, download};
+}
+
+test('On a phone the newest release installs from GitHub, also when the phone changes networks', async () => {
+    const {sent, http} = fakeHttp();
+    const {asked, download} = fakeDownload();
+    const t = open(DATA(), {phone: 'http://192.168.100.29:18303/', http, download});
+    await go(t, 'usbupdate');
+    await until(() => asked.length, 'the question to GitHub');
+    const text = () => t.$('[data-testid="np-release"]').textContent;
+    const status = () => t.$('[data-testid="np-upload-status"]').textContent;
+    const press = async () => { t.$('[data-testid="np-release"] button').click(); await tick(); };
+    const from = 'https://raw.githubusercontent.com/morcibacsi/psa-nac-toolbox/downloads/';
+    const release = Buffer.alloc(5000, 'release');
+    const latest = JSON.stringify({version: '30', file: 'nac-release-30.tar.gz', size: release.length,
+        sha256: require('node:crypto').createHash('sha256').update(release).digest('hex')});
+
+    assert.match(text(), /Looking for the newest release/);
+    assert.equal(asked[0].url.indexOf(from + 'latest.json?'), 0);
+    asked[0].answer(0);
+    await tick();
+    assert.match(text(), /GitHub can't be reached/);
+    assert.ok(t.$$('button').some(e => e.textContent === 'Choose file' && !e.disabled));
+    await press();                                          // Try again
+    asked[1].answer(200, latest);
+    await tick();
+    assert.match(text(), /NAC release 30/);
+
+    await press();                                          // Install: no internet, then a damaged file
+    assert.equal(asked[2].url, from + 'nac-release-30.tar.gz');
+    asked[2].answer(0);
+    await tick();
+    assert.match(status(), /No connection to GitHub/);
+    await press();
+    asked[3].progress(2500);
+    await tick();
+    assert.equal(status(), 'Downloading nac-release-30.tar.gz: 50%');
+    asked[3].answer(200, Buffer.alloc(5000, 'other'));
+    await tick();
+    assert.match(status(), /damaged/);
+    assert.equal(sent.length, 0);
+
+    await press();                                          // downloaded, but the NAC isn't there
+    asked[4].answer(200, release);
+    await tick();
+    assert.equal(sent[0].method + ' ' + sent[0].url, 'GET http://192.168.100.29:18303/update/job-phone-0-0');
+    sent[0].fail();
+    await tick();
+    assert.match(status(), /downloaded, but the NAC doesn't answer/);
+    assert.match(text(), /not sent to the NAC yet/);
+
+    await press();                                          // back on the NAC's Wi-Fi: no second download
+    assert.equal(asked.length, 5);
+    sent[1].answer(200, {ok: true, state: 'gone', result: ''});
+    await tick();
+    assert.equal(sent[2].method + ' ' + sent[2].url, 'POST http://192.168.100.29:18303/update/nac-release-30.tar.gz');
+    assert.ok(Buffer.from(sent[2].body).equals(release));
+    sent[2].answer(200, {ok: true, job: 'job-phone-1-1'});
+    await tick();
+    assert.equal(sent[3].url, 'http://192.168.100.29:18303/update/job-phone-1-1');
+    t.stop();
+    t.w.close();
+});
+
+test('A download stops when the view is left, and an installed release has no Install', async () => {
+    const {http} = fakeHttp();
+    const {asked, download} = fakeDownload();
+    const data = DATA();
+    data.apps = data.apps.filter(app => app.app !== 'appserver' && app.app !== 'usbupdate').concat(
+        {app: 'appserver', version: '30', running: true, settings: null}, {app: 'usbupdate', version: '30', running: null, settings: null});
+    const t = open(data, {phone: 'http://192.168.100.29:18303/', http, download});
+    const latest = version => JSON.stringify({version, file: 'nac-release-' + version + '.tar.gz', size: 10, sha256: 'a'.repeat(64)});
+    await go(t, 'usbupdate');
+    await until(() => asked.length, 'the question');
+    t.$('.st-back').click();
+    await tick();
+    assert.equal(asked[0].aborted, true);
+    await go(t, 'usbupdate');
+    await until(() => asked.length === 2, 'the second question');
+    asked[1].answer(200, latest('30'));
+    await tick();
+    assert.match(t.$('[data-testid="np-release"]').textContent, /newest release, and it is installed/);
+    assert.equal(t.$('[data-testid="np-release"] button'), null);
+    t.stop();
     t.w.close();
 });
 

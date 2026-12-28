@@ -59,6 +59,12 @@ The rule is `TEST_FROM` in `nac/apps/usbupdate/start.d/40-usbupdate.sh` and in
    files and leaves a **draft** under Releases, which only you can see. Edit the text, tick
    **Set as a pre-release** if it hasn't been tried in a car, and press **Publish release**.
 
+5. Publishing starts the action [Downloads](../../.github/workflows/downloads.yml). It puts the
+   newest release's apps and `latest.json` in the branch `downloads`, from where the NAC page
+   on a phone installs them. The branch has only one commit, replaced each time: don't work in it.
+   A pre-release isn't offered there until you turn it into a normal release. To do the same by
+   hand: **Actions → Downloads → Run workflow**.
+
 To try the action without making a release: **Actions → Release → Run workflow**. The files
 are then attached to that run.
 

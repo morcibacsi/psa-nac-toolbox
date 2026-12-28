@@ -219,6 +219,43 @@ async function check(browser, width, height) {
     await page.close();
 }
 
+// USB updates on a phone with the newest release offered above the file, in every language.
+async function checkRelease(browser, width, height, code) {
+    const page = await browser.newPage({viewport: {width, height}});
+    page.setDefaultTimeout(3000);
+    const app = service(true);
+    app.settings.find(s => s.key === 'LANGUAGE').value = code;
+    await page.setContent('<!DOCTYPE html><body></body>');
+    await page.addScriptTag({content: 'window.fake = ' + fakeServer.toString()});
+    await page.evaluate(([apps, lang, file]) => {
+        window.NAC_ENDPOINT = 'ws://toolbox.test/';
+        window.NAC_HTTP = () => () => {};
+        window.NAC_DOWNLOAD = (url, done) => {
+            const text = JSON.stringify({version: '30', file: 'nac-release-30.tar.gz', size: 9, sha256: '0'.repeat(64)});
+            setTimeout(() => done(/latest/.test(url) ? 200 : 0, new TextEncoder().encode(text).buffer), 0);
+            return () => {};
+        };
+        window.server = window.fake(window, {api: 1, apps, log: []});
+        if (file) { window.server.languages = {[lang]: file}; }
+    }, [[{app: 'usbupdate', version: '4'}, app], code, code === 'en' ? null : JSON.parse(fs.readFileSync(path.join(__dirname,
+        '../../apps/appserver/share/appserver/lang-' + code + '.json'), 'utf8'))]);
+    await page.addScriptTag({path: path.join(__dirname, '../dist/nac-page.js')});
+    await page.click('[data-key="usbupdate"]');
+    await page.click('[data-testid="np-release"] button');
+    await page.waitForSelector('[data-testid="np-upload-status"].st-bad');
+    const button = await page.locator('[data-testid="np-release"] button').boundingBox();
+    assert.ok(button.height >= 44 && button.y + button.height <= height, code + ' ' + width + ' button');
+    const message = await page.locator('[data-testid="np-upload-status"]').boundingBox();
+    assert.ok(message.y + 40 <= height, code + ' ' + width + ' message');
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('.np-transfer,.np-transfer>div,.np-copy,button'))
+        .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className)), []);
+    if (process.env.NAC_SHOTS) {
+        await page.screenshot({path: path.join(process.env.NAC_SHOTS, [width, 'release', code].join('-') + '.png')});
+    }
+    await page.close();
+    console.log(width + ' x ' + height + ' ' + code + ' release passed');
+}
+
 async function checkRemote(browser, width, height) {
     const page = await browser.newPage({viewport: {width, height}});
     page.setDefaultTimeout(3000);
@@ -457,6 +494,7 @@ async function checkLanguage(browser, width, height, code) {
     try {
         for (const [w, h] of [[320, 568], [390, 844], [844, 390], [1366, 768]]) {
             await checkRemote(browser, w, h);
+            for (const code of ['en', 'hu', 'pl', 'ru']) { await checkRelease(browser, w, h, code); }
         }
         for (const [w, h] of [[800, 363], [1280, 582], [1280, 620], [1280, 720]]) {
             await check(browser, w, h);

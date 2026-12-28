@@ -39,14 +39,26 @@ has ended.
 
 ## Installing an update from the phone
 
-On the phone, **USB updates** has **Install an update from this device**. Tap
+**The newest release.** On the phone, **USB updates** shows the newest NAC release.
+Tap **Install**: the phone downloads it from GitHub, checks it and sends it to the
+NAC. The phone needs internet for this. If it has none on the bridge's Wi-Fi:
+
+1. Keep the page open, switch the phone to mobile data and tap **Install** (or
+   **Try again**, if the release isn't shown yet). The page downloads the release
+   and says that the NAC doesn't answer.
+2. Connect the phone to the bridge's Wi-Fi again and tap **Install**. The page
+   still has the file and sends it.
+
+Pre-releases aren't offered here.
+
+**A file of your own.** Below that is **Install an update from this device**. Tap
 **Choose file** and pick the file as you would put it on a USB stick:
 
 - a NAC release, `nac-release-<version>.tar.gz`
 - an app update, `nac-update-<app>-<version>.tar.gz`
 - a speed limit map, `nac-speedmap-<region>-<date>.dat`
 
-The phone sends it to the NAC, and the USB updater installs it within a few
+Either way the phone sends it to the NAC, and the USB updater installs it within a few
 seconds. The page shows how it goes and then the updater's result, which also
 goes to the update log. The NAC's screen shows the progress as well. In that log it shows as "NAC manager package update",
 the same as an update from the PC manager.

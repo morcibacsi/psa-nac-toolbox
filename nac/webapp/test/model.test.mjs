@@ -4,8 +4,10 @@ import {updateInfo, areaName, areaPresets, sensitivity} from '../src/toolboxMode
 // Unit tests for the page's logic (src/model.js).
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import {readSettings, limits, parseInt10, stepOf, rangeText, appSummary, appliedText, changes, readPalette, API,
     zoneOf, updateFile, olderText} from '../src/model.js';
+import {DOWNLOADS, readRelease, hasRelease, sha256} from '../src/release.js';
 
 const SWIPE = {app: 'topswipe', version: '3', running: true, title: 'Swipe volume', file: 'etc/topswipe.conf',
     apply: 'reload', settings: [
@@ -159,6 +161,27 @@ test('Update files from the phone: the names the USB updater takes, and going ba
         'NAC release 9002 is older than what is installed (appserver: 9003).');
     assert.equal(olderText(updateFile('nac-release-25.tar.gz'), test),
         'NAC release 25 is older than what is installed (topswipe: 26).');
+});
+
+test('The newest release: latest.json, whether it is installed, and its checksum', () => {
+    const buffer = data => new Uint8Array(Buffer.from(typeof data === 'string' ? data : JSON.stringify(data))).buffer;
+    const latest = {version: '29', file: 'nac-release-29.tar.gz', size: 1280178, sha256: 'a'.repeat(64)};
+    assert.equal(DOWNLOADS, 'https://raw.githubusercontent.com/morcibacsi/psa-nac-toolbox/downloads/');
+    assert.deepEqual(readRelease(buffer(latest)), latest);
+    [{version: '../9'}, {file: 'nac-release-28.tar.gz'}, {size: 0}, {size: 65 * 1024 * 1024}, {sha256: 'a'}].forEach(wrong =>
+        assert.equal(readRelease(buffer({...latest, ...wrong})), null, JSON.stringify(wrong)));
+    ['404: Not Found', 'null', ''].forEach(text => assert.equal(readRelease(buffer(text)), null, text));
+
+    const apps = (a, b, c) => [{app: 'appserver', version: a}, {app: 'usbupdate', version: b}, {app: 'texts', version: c}];
+    assert.equal(hasRelease(latest, apps('29', '29', '4')), true);
+    [['28', '29', '4'], ['29', '28', '4'], ['9003', '9003', '4'], ['29', '29', '']].forEach(versions =>
+        assert.equal(hasRelease(latest, apps(...versions)), false, versions.join()));
+    assert.equal(hasRelease(latest, []), false);
+
+    for (const n of [0, 1, 55, 56, 63, 64, 65, 119, 120, 1000, 1300001]) {
+        const data = Buffer.alloc(n, 'NAC release ' + n);
+        assert.equal(sha256(new Uint8Array(data).buffer), createHash('sha256').update(data).digest('hex'), n + ' bytes');
+    }
 });
 
 // The phone address on the NAC's screen; this code was read back with OpenCV's QR decoder

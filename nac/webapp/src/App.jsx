@@ -98,7 +98,7 @@ function Notice({title, children}) {
 const LANGUAGE_CHECKS = [300, 1500, 4000, 10000];
 
 // View keys are local to the toolbox. Only Back at its root closes the bridge page.
-export default function App({bridge, onClose, phone, http}) {
+export default function App({bridge, onClose, phone, http, download}) {
     const [loaded, setLoaded] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -114,6 +114,7 @@ export default function App({bridge, onClose, phone, http}) {
     const [progress, setProgress] = useState('');
     const [message, setMessage] = useState('');
     const [upload, setUpload] = useState(null);     // PhoneUpdate's
+    const [release, setRelease] = useState(null);   // and the newest release it found
     const request = useRef(null);
     const answer = useRef(null);        // settings.json as last shown, with its labels untranslated
     // Keep rapid taps ahead of the next render on the NAC.
@@ -393,8 +394,8 @@ export default function App({bridge, onClose, phone, http}) {
         </div>;
     } else if (update) {
         body = <div>
-            {phone && http && key === 'usbupdate' ? <PhoneUpdate base={phone} http={http} apps={apps} onDone={load}
-                state={upload} setState={setUpload} /> :
+            {phone && http && key === 'usbupdate' ? <PhoneUpdate base={phone} http={http} download={download} apps={apps}
+                onDone={load} state={upload} setState={setUpload} release={release} setRelease={setRelease} /> :
                 null}
             {phone && <div className="np-compact">
                 <Icon name="usbupdate"/><strong>{update.title}</strong>

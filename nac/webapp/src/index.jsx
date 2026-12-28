@@ -89,7 +89,7 @@ export function logsUrl(endpoint) {
 }
 
 // Renders the page into container (default: the body); returns the cleanup. options:
-// {endpoint, WebSocket, onClose, phone, http} for tests.
+// {endpoint, WebSocket, onClose, phone, http, download} for tests.
 export function start(container, options) {
     const settings = options || {};
     const target = container || document.body;
@@ -98,8 +98,10 @@ export function start(container, options) {
         phoneBase(typeof window !== 'undefined' && window.NAC_ENDPOINT);
     // the phone launcher's NAC_HTTP (nac-page.html): this page makes no HTTP requests itself
     const http = 'http' in settings ? settings.http : typeof window !== 'undefined' && window.NAC_HTTP || null;
+    const download = 'download' in settings ? settings.download :
+        typeof window !== 'undefined' && window.NAC_DOWNLOAD || null;
     render(<Themed><div className={phone ? 'app-shell np-remote' : 'app-shell'}><App bridge={bridge} onClose={settings.onClose || close}
-        phone={phone} http={http} /></div></Themed>, target);
+        phone={phone} http={http} download={download} /></div></Themed>, target);
     return () => render(null, target);
 }
 

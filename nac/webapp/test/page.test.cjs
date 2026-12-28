@@ -3,13 +3,23 @@
 // The built page (dist/nac-page.js) in jsdom, against a fake nac-appserver that answers
 // GET and POST settings.json as nac/apps/appserver/src/settings.c does.
 const assert = require('node:assert/strict');
-const test = require('node:test');
+const {describe, test} = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
 
 const page = fs.readFileSync(path.join(__dirname, '../dist/nac-page.js'), 'utf8');
-const tick = (ms) => new Promise(resolve => setTimeout(resolve, ms || 30));
+
+// Waits ms (30), and at least TURNS short timers, one after the other. The tests share one event
+// loop: when others keep it busy, a single 30 ms timer ends before the page's own chain of timers
+// (the answer, the drawing, the effects) had its turns.
+const TURNS = 8;
+async function tick(ms) {
+    const end = Date.now() + (ms || 30);
+    for (let turn = 0; turn < TURNS || Date.now() < end; turn += 1) {
+        await new Promise(resolve => setTimeout(resolve, 2));
+    }
+}
 
 // The NAC's QtWebKit 5.5 has none of these (measured: Promise, Map, Set, Symbol, fetch; and no
 // Object.assign: a first bench run lost every change to it). Removed from the page's window,
@@ -78,6 +88,8 @@ const DATA = () => ({api: 1, apps: [{app: 'appserver', version: 'manager', runni
     {app: 'usbupdate', version: '4', running: null, settings: null}],
 log: ['NAC USB update, 2026-12-03 11:16:03', 'topswipe: installed 3 (was 2)']});
 
+// Side by side: they mostly wait. Each test has its own window and server.
+describe('The page', {concurrency: 8}, () => {
 test('Starts by itself in a page, talking to nac-appserver on 127.0.0.1:18300', async () => {
     const dom = new JSDOM('<!DOCTYPE html><html><body></body></html>', {runScripts: 'outside-only'});
     const urls = [];
@@ -448,7 +460,10 @@ test('Shows App service status without controls', async () => {
         assert.match(t.row('WEBSOCKET').textContent, /8765/);
         assert.match(t.row('PIN').textContent, /Custom PIN/);
         assert.equal(t.$('.st-main button, .st-main input'), null);
-        assert.deepEqual(t.server.requests.map(request => request.method), ['GET']);
+        // only reads: the settings, and the phone address for the QR code
+        await until(() => t.server.requests.length > 1, 'the phone address request');
+        assert.deepEqual(t.server.requests.map(request => request.method + ' ' + request.path),
+            ['GET settings.json', 'GET phone.json']);
     } finally {
         t.stop();
         t.w.close();
@@ -868,4 +883,5 @@ test('More, long enums, Refresh, and the installed app index work with a changin
         await go(t, 'back');
         assert.equal(t.$$('.np-tile').length, 1);
     } finally { t.stop(); t.w.close(); }
+});
 });

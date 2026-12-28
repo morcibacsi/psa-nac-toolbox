@@ -29,7 +29,8 @@
  *                  {"key":"AXIS","type":"enum","choices":["x","y"],...,"value":"x"},
  *                  {"key":"STEP_PX","type":"int","min":5,"max":1000,...,"value":80}]},
  *     {"app":"usbupdate","version":"4","running":true,"settings":null}],
- *    "log":["NAC USB update, ...","topswipe: installed 3 (was 2)",...]}}
+ *    "log":["NAC USB update, ...","topswipe: installed 3 (was 2)",...],
+ *    "language":"hu"}}
  *   "running": whether one of its programs (bin/ files in its FILES, not .so
  *   or .sh) runs; null for an app without programs.
  *   "settings" is null for an app without a description; "problem" says why
@@ -40,6 +41,8 @@
  *   one. The PIN row reports whether a custom PIN is configured.
  *   speedlimit has two such rows after its settings: what it does now, its maps.
  *   "log" is the end of CUSTOM/update.log (what the USB sticks did).
+ *   "language" is the one the NAC's interface shows, two letters; not there
+ *   when it can't be told.
  *
  * GET language.json, data {"lang":"hu"}: that translation of the page,
  *   CUSTOM/share/appserver/lang-hu.json, as it is: {"ok":true,"data":<the file>};

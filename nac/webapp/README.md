@@ -19,7 +19,8 @@ bridge's web app. The plan, and the contract with the bridge app, are in
   (`nac/apps/appserver/share/appserver/lang-*.json`), not part of the script.
   `npm run lang` checks them against the sources. See
   [the guide](../../docs/guides/TRANSLATING.md). The NAC's language comes from
-  the browser's user agent (`LANG:en-GB`).
+  nac-appserver (`language` in `GET settings.json`): the browser's user agent
+  (`LANG:en-GB`) can name another one, and counts only with an older service.
 - **Opening and closing:** the script starts by itself where it is written into
   a page. The bridge app posts `{type: 'nac-open', theme}` and
   `{type: 'nac-theme', theme}` (`theme`: `{fill, bright, text, dim, chip}`).

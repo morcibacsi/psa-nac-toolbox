@@ -1882,6 +1882,29 @@ def test_language():
                 check(got and got.get("ok") is False and "data" not in got, f"language.json {data}: {got}")
             got = api(port, "language.json", {"lang": "hu"}, "POST")
             check(got and got.get("ok") is False, f"language.json is only read: {got}")
+
+            # the interface's language: from the files its main process (a stand-in) has open
+            check("language" not in api(port, "settings.json")["data"], "no interface: no language")
+            files = os.path.join(www, "HMILanguages")
+            os.makedirs(files)
+            for name in ("default", "en-EN", "hu-HU"):
+                with open(os.path.join(files, name + ".qm"), "w") as f:
+                    f.write("x")
+            for names, lang in ((["default"], None), (["en-EN"], "en"), (["en-EN", "hu-HU"], "hu"), (["hu-HU", "en-EN"], "hu")):
+                code = ("import ctypes, mmap, sys\n"
+                        "files = [open(n, 'rb') for n in sys.argv[1:]]\n"
+                        "m = [mmap.mmap(f.fileno(), 0, prot=mmap.PROT_READ) for f in files]\n"
+                        "ctypes.CDLL(None).prctl(15, b'UIFwkMasterProcess', 0, 0, 0)\n"
+                        "print('ready', flush=True)\n"
+                        "sys.stdin.read()\n")
+                interface = subprocess.Popen([sys.executable, "-c", code] + [os.path.join(files, n + ".qm") for n in names],
+                                             stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                try:
+                    interface.stdout.readline()
+                    got = api(port, "settings.json")["data"].get("language")
+                    check(got == lang, f"interface with {names}: language {got}")
+                finally:
+                    interface.communicate()
         finally:
             p.terminate()
             p.wait(5)

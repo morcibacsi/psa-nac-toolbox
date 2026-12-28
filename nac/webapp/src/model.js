@@ -60,7 +60,8 @@ export function readSettings(data) {
         };
     });
     const log = Array.isArray(data.log) ? data.log.filter(line => typeof line === 'string') : [];
-    return {api: data.api, apps, log};
+    const language = typeof data.language === 'string' ? data.language : '';     // the NAC's, "hu"
+    return {api: data.api, apps, log, language};
 }
 
 // Names for the apps without a description of their own (their records in apps/).

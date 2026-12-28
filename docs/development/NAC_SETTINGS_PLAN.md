@@ -292,7 +292,7 @@ On the existing `?api=1` socket, like `media.json`, as `{method, path, data}`:
   - apply it (`apply=`), then answer with the value now in the file.
 - **`GET language.json`, `data: {"lang": "hu"}`** (2026-12-28): that translation
   of the page, `share/appserver/lang-hu.json`, as it is. `LANGUAGE` in the App
-  service's settings chooses it (`auto`: the NAC browser's `LANG:` user agent).
+  service's settings chooses it (`auto`: the NAC's, `language` in `GET settings.json`).
   Not tried on a NAC yet.
 - **`GET logs.json`, `POST logs.json`, `data: {"drive": ...}`** (2026-12-15):
   the USB drives, and copying the apps' logs to one of them in the background.

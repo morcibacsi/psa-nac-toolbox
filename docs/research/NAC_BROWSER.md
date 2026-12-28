@@ -74,9 +74,13 @@ the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
   The web portal differs for DS only: it uses `Peugeot` there.
 - **Name the fonts before the generic one:** `"Bitstream Vera Sans",Peugeot,sans-serif`
   fills in single letters. With `sans-serif,Peugeot` everything is in Peugeot.
-- **The language in the user agent** (from the firmware's files, not tried):
-  `libBrwSystemPlugin.so` fills in `%LANG%` from a table (`en-GB`, `hu-HU`,
-  `pl-PL`, `ru-RU`, ...) and has a handler for a changed language.
+- **The language in the user agent can be wrong.** `libBrwSystemPlugin.so` fills
+  in `%LANG%` from a table (`en-GB`, `hu-HU`, `pl-PL`, `ru-RU`, ...). On the
+  bench NAC (42.01.72.32, 2026-12-28), set to Hungarian, it said `LANG:bg-BG`;
+  why isn't known. So the user agent only shows that it is the NAC's browser.
+  nac-appserver takes the language from the file the interface has open
+  (`HMILanguages/hu-HU.qm` in `UIFwkMasterProcess`'s maps) and sends it as
+  `language` in `GET settings.json`.
 
 ## Screen space
 

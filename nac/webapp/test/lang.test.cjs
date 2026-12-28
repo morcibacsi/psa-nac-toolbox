@@ -60,7 +60,8 @@ async function open(language, agent, options) {
     const w = dom.window;
     Object.defineProperty(w.navigator, 'userAgent', {value: agent});
     Object.defineProperty(w.navigator, 'language', {value: 'pl-PL'});
-    const server = fakeServer(w, {api: 1, apps: [service(language), limits()], log: []});
+    const server = fakeServer(w, {api: 1, apps: [service(language), limits()], log: [],
+        language: options && options.nac});
     server.languages = options && options.languages || FILES;
     w.NacPageManual = true;
     w.eval('delete Object.assign; delete Array.prototype.find; delete Array.prototype.includes;');
@@ -88,6 +89,20 @@ test('Automatic follows the NAC browser\'s language, else the phone\'s; English 
         assert.equal(settingsButton(t), text, agent);
         t.stop();
     }
+});
+
+test('Automatic takes the NAC\'s language from the App service, not from the user agent; a phone keeps its own', async () => {
+    // a NAC set to Hungarian had the user agent LANG:bg-BG
+    for (const [agent, nac, asked, text] of [['LANG:bg-BG', 'hu', ['hu'], 'Beállítások'], ['LANG:hu-HU', 'en', [], 'Settings'],
+        ['LANG:hu-HU', 'de', [], 'Settings'], ['Mozilla/5.0 (Android)', 'hu', ['pl'], 'Ustawienia']]) {
+        const t = await open('auto', agent, {nac});
+        assert.deepEqual(t.asked(), asked, agent + ' ' + nac);
+        assert.equal(settingsButton(t), text, agent + ' ' + nac);
+        t.stop();
+    }
+    const t = await open('pl', 'LANG:bg-BG', {nac: 'hu'});
+    assert.deepEqual(t.asked(), ['pl']);
+    t.stop();
 });
 
 test('An App service without the setting or the file leaves the page in English', async () => {

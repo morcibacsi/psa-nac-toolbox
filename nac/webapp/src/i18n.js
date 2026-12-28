@@ -62,16 +62,18 @@ export function languageName(lang) {
     return lang === 'auto' ? t('Automatic') : has(NAMES, lang) ? NAMES[lang] : lang;
 }
 
-// The language to show: the one chosen (App service's LANGUAGE), or with "auto" the NAC's. Its
-// browser's user agent is "LANG:en-GB" (docs/research/NAC_BROWSER.md), also inside the bridge app's
-// iframe. A phone's browser has no such mark: there it is the phone's language. English when there
-// is no translation for it, or the App service is older than this setting.
-export function chosenLanguage(apps, browser) {
+// The language to show: the one chosen (App service's LANGUAGE), or with "auto" the NAC's, as the
+// App service tells it (interfaceLanguage). The NAC's browser is known by its user agent, "LANG:en-GB",
+// also inside the bridge app's iframe, but that can name another language than the NAC's
+// (docs/research/NAC_BROWSER.md): it counts only with an App service that doesn't tell. A phone's
+// browser has no such mark: there it is the phone's language. English when there is no translation
+// for it, or the App service is older than this setting.
+export function chosenLanguage(apps, browser, interfaceLanguage) {
     const app = apps.filter(a => a.app === 'appserver')[0];
     const setting = app && (app.settings || []).filter(s => s.key === 'LANGUAGE' && s.type === 'enum')[0];
     if (!setting) { return 'en'; }
     if (setting.value !== 'auto') { return setting.value; }
     const nac = /\bLANG:\s*([a-z]{2})/i.exec(browser.userAgent || '');
-    const lang = (nac ? nac[1] : String(browser.language || '').slice(0, 2)).toLowerCase();
+    const lang = (nac ? interfaceLanguage || nac[1] : String(browser.language || '').slice(0, 2)).toLowerCase();
     return setting.choices.indexOf(lang) >= 0 ? lang : 'en';
 }

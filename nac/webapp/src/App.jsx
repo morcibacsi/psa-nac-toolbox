@@ -157,7 +157,8 @@ export default function App({bridge, onClose, phone, http}) {
         request.current = bridge.request('GET', 'settings.json', null, (problem, data) => {
             request.current = null;
             if (problem) { setLoading(false); setError(serverText(problem.message)); return; }
-            const lang = chosenLanguage(readSettings(data).apps || [], window.navigator);
+            const {apps, language} = readSettings(data);
+            const lang = chosenLanguage(apps || [], window.navigator, language);
             if (lang === 'en') { setLanguage('en', null); show(data, done); return; }
             request.current = bridge.request('GET', 'language.json', {lang}, (missing, file) => {
                 request.current = null;

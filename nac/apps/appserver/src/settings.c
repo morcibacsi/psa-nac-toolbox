@@ -873,6 +873,46 @@ static const char *app_running(const char *app, const struct procs *p)
     return "false";
 }
 
+/* The language the NAC's interface shows ("hu"), "" when unknown: the language
+ * file its main process has open. English is open too as the fallback, so any
+ * other one is the chosen one (as in texts/start.d/48-texts.sh). The browser's
+ * user agent can't tell: with Hungarian set it said LANG:bg-BG. */
+#define INTERFACE_COMM "UIFwkMasterProc"    /* UIFwkMasterProcess, cut to 15 by the kernel */
+#define INTERFACE_FILES "/HMILanguages/"
+static void interface_language(char lang[3])
+{
+    lang[0] = '\0';
+    DIR *d = opendir("/proc");
+    if (!d)
+        return;
+    struct dirent *e;
+    while ((!lang[0] || !strcmp(lang, "en")) && (e = readdir(d))) {
+        char path[300], line[512];
+        if (e->d_name[0] < '1' || e->d_name[0] > '9')
+            continue;
+        snprintf(path, sizeof path, "/proc/%s/comm", e->d_name);
+        first_line(path, line, sizeof line);
+        line[strcspn(line, "\n")] = '\0';
+        if (strcmp(line, INTERFACE_COMM))
+            continue;
+        snprintf(path, sizeof path, "/proc/%s/maps", e->d_name);
+        FILE *f = fopen(path, "r");
+        while (f && (!lang[0] || !strcmp(lang, "en")) && fgets(line, sizeof line, f)) {
+            const char *p = strstr(line, INTERFACE_FILES);
+            if (!p)
+                continue;
+            p += strlen(INTERFACE_FILES);
+            if (p[0] >= 'a' && p[0] <= 'z' && p[1] >= 'a' && p[1] <= 'z' && p[2] == '-') {   /* not default.qm */
+                memcpy(lang, p, 2);
+                lang[2] = '\0';
+            }
+        }
+        if (f)
+            fclose(f);
+    }
+    closedir(d);
+}
+
 /* ---- GET ---------------------------------------------------------------- */
 
 static int compare_names(const void *a, const void *b)
@@ -995,6 +1035,10 @@ static char *get_reply(void)
     }
     put(&o, "],\"log\":");
     put_log(&o);
+    char lang[3];
+    interface_language(lang);
+    if (lang[0])
+        put(&o, ",\"language\":\"%s\"", lang);
     put(&o, "}}");
     for (int i = 0; i < count; i++)
         free(names[i]);

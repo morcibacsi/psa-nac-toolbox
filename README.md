@@ -80,7 +80,13 @@ Details, and what a firmware that isn't listed needs: [FIRMWARE_FILES.md](docs/r
 
 You can switch the apps on and change their settings on the car's screen, on the **NAC Toolbox**
 page. The App service provides it, and it opens from the bridge's web app.
-Although this requires you to replace the URL_PSA via telecoding in zone 0110 to: ```file:///Data/mnt-wt/custom/share/appserver/nac-page.html```
+For the page to open as the browser's start screen, the NAC's start-page coding value
+(URL_PSA, in zone 0110) has to point at it:
+```file:///Data/mnt-wt/custom/share/appserver/nac-page.html```.
+The manager writes this for you — **Tasks → Browser: set start page** sets it on-device
+and shows the current value, with no telecoding tester (it briefly opens the diagnostic
+session the secured coding store checks; see
+[SELF_TELECODING.md](docs/research/SELF_TELECODING.md)).
 
 ![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Navigation, Swipe volume, USB updates, Logs and App service](docs/images/nac-toolbox-settings.png)
 

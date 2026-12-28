@@ -153,3 +153,21 @@ def test_task_is_wired():
     assert errors == {}
     plan = task.plans(values, None)[0][1]  # type: ignore[arg-type]
     assert any("http://example.com/x" in c for c in plan.nac_commands)
+
+
+def test_read_current_start_page():
+    import sys
+    sys.path.insert(0, "nac")  # tasks.py imports nac_payload (in nac/)
+    from nac_manager import tasks
+
+    def run(out):
+        return _Runner(out)
+
+    assert "factory" in tasks._read_start_page(run(
+        "URLPSA_KIND=factory\nURLPSA_URL=file:///usr/share/brw/local/index.html\n"))
+    assert tasks._read_start_page(run("URLPSA_KIND=other\nURLPSA_URL=http://x.y/z\n")) \
+        == "Current start page: http://x.y/z"
+    with pytest.raises(ValueError, match="-36"):
+        tasks._read_start_page(run("URLPSA_ERROR=pclInitLibrary failed: -36\n"))
+    with pytest.raises(ValueError, match="App service"):
+        tasks._read_start_page(run("sh: /Data/mnt-wt/custom/bin/nac-urlpsa: not found\n"))

@@ -32,6 +32,7 @@ from nac_manager.actions.appserver import INSTALL_PARAMS as APPSERVER_INSTALL_PA
 from nac_manager.actions.appserver import REMOVE_PARAMS as APPSERVER_REMOVE_PARAMS
 from nac_manager.actions.appserver import ELM327_PARAMS, load_elm327_values
 from nac_manager.browser import URL_PRESETS, check_url
+from nac_manager import brw_startpage
 from nac_manager.brw_startpage import check_url as check_start_page_url
 from nac_manager.actions.screenshot import DEFAULT_SCREENSHOT_DIR
 from nac_manager.actions.usbupdate import PACKAGE_PARAMS, package_source_errors, review_package_release
@@ -263,6 +264,21 @@ def _read_version(runner: CommandRunner) -> str:
     record = bytes.fromhex(match[1])
     version = ".".join(f"{part:02d}" for part in record[9:13])
     return f"Stored firmware version: {version}"
+
+
+def _read_start_page(runner: CommandRunner) -> str:
+    output = runner.run(brw_startpage.read_command(), timeout=15.0).stdout
+    url = re.search(r"^URLPSA_URL=(.*)$", output, re.MULTILINE)
+    if url:
+        kind = re.search(r"^URLPSA_KIND=(\w+)", output, re.MULTILINE)
+        label = " (factory)" if kind and kind[1] == "factory" else ""
+        return f"Current start page: {url[1].strip()}{label}"
+    err = re.search(r"^URLPSA_ERROR=(.+)", output, re.MULTILINE)
+    if err:
+        raise ValueError(f"Cannot read the start page ({err[1].strip()})")
+    if "not found" in output or "No such file" in output:
+        raise ValueError("nac-urlpsa is not on the NAC yet -- install the App service first.")
+    raise ValueError(f"Cannot read the start page: {output.strip()[:120] or 'no output'}")
 
 
 TASKS: list[Task] = [
@@ -928,6 +944,7 @@ TASKS: list[Task] = [
     Task(
         id="browser_set_start_page",
         name="Browser: set start page",
+        read_current=_read_start_page,
         category="Custom",
         description=(
             "Set the NAC's start page (coding value URL_PSA): the page Connected Apps loads when "

@@ -260,8 +260,10 @@ page is part of the script, so the updater stays one file.
   update. It tries for 2 minutes. At boot the browser got its page window at
   about 69 s and then loaded its start page over ours, so for the first 3
   minutes of uptime the page is put back, 3 loads at most.
-- Not shown for the manager's inbox, for versions already installed, or for a
-  refused older release: a stick left in the car must not open it at every start.
+- Also shown for the inbox (a file sent from the manager or a phone), without
+  the texts about the drive (`stick:0` in `status.js`). Not for the one-time
+  setup (`--apply-setup`).
+- Not shown for versions already installed, or for a refused older release: a stick left in the car must not open it at every start.
 
 A release older than an installed app is refused, unless `nac-allow-older.txt`
 is on the stick or it comes from the manager. Versions from 9000 on are test

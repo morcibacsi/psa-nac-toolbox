@@ -103,7 +103,8 @@ app. It installs on its own or next to a release or single updates. See
 ## On the NAC's screen
 
 When the NAC installs or removes something from a stick, it opens
-**Connected Apps** by itself. Keep the car on and the drive connected until the
+**Connected Apps** by itself. It does the same for an update sent from a phone
+or the NAC UART Manager; the page then says nothing about a drive. Keep the car on and the drive connected until the
 green message says you can remove it. Check the result above that message to
 see whether the update succeeded. If something failed, the page shows the
 first problem and tells you if it saved the report on the drive.
@@ -125,7 +126,8 @@ Update NAC apps**. Click **Browse…** to select a release or a
 `nac-update-*.tar.gz` archive. Choose **Use this folder** for a folder
 with one archive per app. Run **Set up the USB updater**
 first if the NAC is running an older updater. The Task reports each
-package's result and the NAC keeps it in `update.log`. Existing app
+package's result and the NAC keeps it in `update.log`. The NAC's screen shows
+the progress too. Existing app
 settings are kept, just as when the packages are installed from a stick.
 
 ## Removing an app

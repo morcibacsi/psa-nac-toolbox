@@ -13,9 +13,10 @@
 # and writes what it did to nac-update-result.txt on the stick (and to
 # /Data/mnt-wt/custom/update.log). A stick is handled once per plug-in, also
 # when it is plugged in again before the next round.
-# NAC UART Manager submits the same packages through an inbox under CUSTOM.
-# While it changes something from a stick, or has a problem to report, it opens
-# the NAC's browser with a page that shows the progress and the result.
+# NAC UART Manager submits the same packages through an inbox under CUSTOM
+# (so does nac-appserver, for a file sent from a phone).
+# While it changes something, or has a problem to report, it opens the NAC's
+# browser with a page that shows the progress and the result.
 #
 #   40-usbupdate.sh             the loop
 #   40-usbupdate.sh --once      one round, then exit
@@ -157,8 +158,8 @@ ui_status() {                # ui_status true|false(busy) TITLE TEXT
         printf 'nacUpdate({busy:%s,bad:%s,step:%s,total:%s,title:"%s",text:"%s",lines:[' \
             "$1" "${BAD:-0}" "$STEP" "$TOTAL" "$(echo "$2" | js_text)" "$(echo "$3" | js_text)"
         tail -n +2 "$RES" | js_text | sed 's/.*/"&",/'
-        printf '""],release:"%s",saved:%s,error:"%s"});\n' \
-            "${REL:-}" "${SAVED:-0}" "$(printf '%s' "$FIRST_ERROR" | tr '\n' ' ' | js_text)"
+        printf '""],release:"%s",saved:%s,error:"%s",stick:%s});\n' \
+            "${REL:-}" "${SAVED:-0}" "$(printf '%s' "$FIRST_ERROR" | tr '\n' ' ' | js_text)" "${STICK:-0}"
     } > "$UIDIR/status.new" && mv -f "$UIDIR/status.new" "$UIDIR/status.js"
 }
 
@@ -180,7 +181,8 @@ ui_done() {                  # the result; no page if there was nothing to do
     else
         title="Nothing was updated"
     fi
-    text="You can remove the drive."
+    text="You can use the NAC again."
+    [ -n "$STICK" ] && text="You can remove the drive."
     [ -n "$BAD" ] && [ -n "$SAVED" ] &&
         text="$text The details below are also on it, in $RESULT_NAME."
     mkdir -p "$UIDIR"
@@ -188,7 +190,7 @@ ui_done() {                  # the result; no page if there was nothing to do
     ui_open
 }
 
-ui_open() {                  # bring the page up, once per stick
+ui_open() {                  # bring the page up, once per update
     [ -z "$UI_SHOWN" ] || return 0
     UI_SHOWN=1
     ui_page > "$UIDIR/update.html"
@@ -245,7 +247,7 @@ ui_page() {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>USB update</title>
+<title>NAC update</title>
 <style>
 body { margin:0; background:#0b141e; color:#eef3f7; font:16px/1.3 sans-serif; }
 #box { position:absolute; top:0; bottom:0; left:20px; right:20px; max-height:363px; }
@@ -287,7 +289,8 @@ button svg, #notice svg { width:1.35em; height:1.35em; margin-right:.45em; strok
 #up { top:0; }
 #down { bottom:0; }
 #log button svg { margin:0; }
-.removing #arrow, .finished #drive, .finished #keep { display:none; }
+.removing #arrow, .finished #drive, .finished #keep, #screen, .sent #stick { display:none; }
+.sent #screen { display:inline; }
 .removing #minus, .finished #safe, .success #done, .failed #problem { display:inline; }
 .finished #notice { background:#102c2b; color:#69e4be; }
 .success #panel { color:#5cdeb2; }
@@ -311,15 +314,19 @@ button svg, #notice svg { width:1.35em; height:1.35em; margin-right:.45em; strok
     <div id="header">
         <button id="details"><svg class="accent" viewBox="0 0 96 96"><path d="M18 10h43l17 17v59H18ZM60 10v19h18M32 43h32M32 56h32M32 69h18"/></svg>Details</button>
         <button id="back"><svg viewBox="0 0 96 96"><path d="M62 14L28 48l34 34"/></svg>Back</button>
-        <div id="heading"><h1 id="headingText">USB update</h1><div id="source">USB drive</div></div>
+        <div id="heading"><h1 id="headingText">NAC update</h1><div id="source">&nbsp;</div></div>
     </div>
     <div id="main">
         <div id="panel" class="accent"><div class="cell">
             <svg viewBox="0 0 96 96" aria-hidden="true">
                 <g id="drive">
-                    <g stroke="#edf5ff" stroke-width="3">
+                    <g id="stick" stroke="#edf5ff" stroke-width="3">
                         <path d="M20 33V10H50V33M29 18v6m12-6v6M29 74h12"/>
                         <rect x="14" y="33" width="42" height="52" rx="8"/>
+                    </g>
+                    <g id="screen" stroke="#edf5ff" stroke-width="3">
+                        <rect x="6" y="24" width="50" height="38" rx="6"/>
+                        <path d="M31 62v12M19 74h24"/>
                     </g>
                     <path id="arrow" d="M76 22v42M64 52l12 12 12-12M63 74h26"/>
                     <path id="minus" d="M63 48h26"/>
@@ -333,7 +340,7 @@ button svg, #notice svg { width:1.35em; height:1.35em; margin-right:.45em; strok
                     <path stroke-width="6" d="M48 34v23m0 12v1"/>
                 </g>
             </svg>
-            <b id="label">USB update</b>
+            <b id="label">NAC update</b>
         </div></div>
         <div id="info"><div class="cell">
             <div id="context"></div>
@@ -349,13 +356,14 @@ button svg, #notice svg { width:1.35em; height:1.35em; margin-right:.45em; strok
         <button id="down" aria-label="Scroll down"><svg viewBox="0 0 96 96"><path d="M15 32l33 32 33-32"/></svg></button>
     </div>
     <div id="notice">
-        <span id="keep"><svg viewBox="0 0 96 96"><path d="M45 13Q48 7 52 13L90 79Q92 85 85 85H11Q4 85 7 79ZM48 36v22m0 12v1"/></svg>Keep the car on and the USB drive connected.</span>
-        <span id="safe"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="39"/><path d="M29 49l13 13 25-28"/></svg>You can remove the USB drive.</span>
+        <span id="keep"><svg viewBox="0 0 96 96"><path d="M45 13Q48 7 52 13L90 79Q92 85 85 85H11Q4 85 7 79ZM48 36v22m0 12v1"/></svg><span id="keepText">Keep the car on.</span></span>
+        <span id="safe"><svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="39"/><path d="M29 49l13 13 25-28"/></svg><span id="safeText">The update has ended.</span></span>
     </div>
 </div>
 <script>
 'use strict';
 var busy = true, inLog = false, lines = [], lastStatus = '';
+var stick = false;      // from a USB drive; otherwise sent from a phone or the PC manager
 function el(id) { return document.getElementById(id); }
 function show(id, visible) { el(id).style.display = visible ? 'block' : 'none'; }
 function text(id, value) { el(id).textContent = value; }
@@ -399,7 +407,7 @@ function view(details) {
     show('main', !details);
     el('back').style.display = details || !busy ? 'inline-block' : 'none';
     show('details', !details && lines.length > 0);
-    text('headingText', details ? 'Update details' : 'USB update');
+    text('headingText', details ? 'Update details' : stick ? 'USB update' : 'NAC update');
     if (details) { edges(); }
 }
 el('details').onclick = function () { view(true); };
@@ -446,12 +454,14 @@ function results(s) {
 }
 function problem(error) {
     if (/: invalid NAC release archive$/.test(error)) {
-        return 'The release archive is invalid. Copy a fresh release to the drive.';
+        return 'The release archive is invalid. ' +
+            (stick ? 'Copy a fresh release to the drive.' : 'Download it again and send it once more.');
     }
     if (/: install\.sh failed,/.test(error)) {
         var app = error.split(':')[0];
         return (Object.prototype.hasOwnProperty.call(names, app) ? names[app] : app) +
-            ' failed to install. Remove the drive and plug it in again to retry.';
+            ' failed to install. ' +
+            (stick ? 'Remove the drive and plug it in again to retry.' : 'Send the update again to retry.');
     }
     return error.length > 92 ? 'See Details for the full error message.' : error;
 }
@@ -462,8 +472,12 @@ function nacUpdate(s) {
     lastStatus = key;
     busy = s.busy;
     lines = s.lines.slice(0, -1);
-    text('source', s.release ? 'NAC release ' + s.release : 'USB drive');
-    document.body.className = busy ? (removing ? 'removing' : '') : 'finished ' + (s.bad ? 'failed' : 'success');
+    stick = !!s.stick;
+    text('source', s.release ? 'NAC release ' + s.release : stick ? 'USB drive' : 'Sent to the NAC');
+    text('keepText', stick ? 'Keep the car on and the USB drive connected.' : 'Keep the car on until the update finishes.');
+    text('safeText', stick ? 'You can remove the USB drive.' : 'You can use the NAC again.');
+    document.body.className = (stick ? '' : 'sent ') +
+        (busy ? (removing ? 'removing' : '') : 'finished ' + (s.bad ? 'failed' : 'success'));
     if (busy) {
         label = removing ? 'Removing' : starting ? 'Starting apps' : 'Installing';
         context = removing ? 'Removing app' : starting ? 'Applying the update' :
@@ -473,7 +487,7 @@ function nacUpdate(s) {
         el('fill').style.width = (s.total ? Math.round(100 * s.step / (s.total + 1)) : 5) + '%';
     } else {
         label = s.bad ? (s.title === 'Nothing was updated' ? 'Update failed' : 'Incomplete') : 'Complete';
-        context = s.bad ? 'USB update' : 'USB update complete';
+        context = (stick ? 'USB update' : 'NAC update') + (s.bad ? '' : ' complete');
         title = s.title;
         if (s.bad) { description = problem(s.error); }
     }
@@ -885,7 +899,11 @@ install_pkg() {              # install_pkg DIR APP NAME [release|setup]
         start_services "$new"
     fi
     if [ -z "$ok" ]; then
-        fail "$app: install.sh failed, plug the stick in again to retry"
+        if [ -n "$STICK" ]; then
+            fail "$app: install.sh failed, plug the stick in again to retry"
+        else
+            fail "$app: install.sh failed, install it again to retry"
+        fi
         return 1
     fi
     # the updater's own line comes after its self-test (handle_stick)
@@ -1153,7 +1171,9 @@ handle_source() {            # handle_source DIR [manager|maps]; maps: only thos
     : > "$RES"
     BAD= FIRST_ERROR= CHANGED= REL= SAVED= UI_SHOWN= STEP=0 TOTAL=0
     UI=1
-    [ "$source" = manager ] && UI=     # the manager shows it on the PC
+    [ -n "$NAC_SETUP_APPLY" ] && UI=   # the one-time setup reports in its own way
+    STICK=1
+    [ "$source" = manager ] && STICK=  # sent from the PC manager or a phone
     if [ "$source" = manager ]; then
         if [ -n "$NAC_SETUP_APPLY" ]; then
             say "NAC setup, $(date '+%Y-%m-%d %H:%M:%S')"

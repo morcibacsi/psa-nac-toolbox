@@ -48,7 +48,7 @@ On the phone, **USB updates** has **Install an update from this device**. Tap
 
 The phone sends it to the NAC, and the USB updater installs it within a few
 seconds. The page shows how it goes and then the updater's result, which also
-goes to the update log. In that log it shows as "NAC manager package update",
+goes to the update log. The NAC's screen shows the progress as well. In that log it shows as "NAC manager package update",
 the same as an update from the PC manager.
 
 - A release or app update older than what is installed asks first.

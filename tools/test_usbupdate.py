@@ -719,10 +719,11 @@ def test_an_older_release_when_asked_for(r: Result) -> None:
     has(r.stick_result(), "topswipe: installed 5 (was 12)", "aanav: installed 5 (was manager)")
 
 
-@case(OLDER + "mkdir -p $CUSTOM/.update-inbox/job-r; cp $C/pkgs/* $CUSTOM/.update-inbox/job-r/; run_once")
+@case(OLDER + "mkdir -p $CUSTOM/.update-inbox/job-r; cp $C/pkgs/* $CUSTOM/.update-inbox/job-r/; run_once; screen")
 def test_an_older_release_from_the_manager(r: Result) -> None:
     has(r.file("custom/.update-inbox/job-r/nac-update-result.txt"), "topswipe: installed 5 (was 12)")
-    assert not any("nac-usbupdate-ui" in name for name in r.files), "the manager shows the progress itself"
+    has(r.out, "screen shown")
+    has(r.file("state/nac-usbupdate-ui/status.js"), "busy:false", "NAC release 5 is installed", "stick:0")
 
 
 TEST_BUILD = OLDER + 'echo 9003 > "$CUSTOM/apps/topswipe/VERSION"\n'
@@ -761,7 +762,15 @@ def test_screen_shows_a_release(r: Result) -> None:
 def test_screen_result(r: Result) -> None:
     has(r.out, 'nacUpdate({busy:false,bad:0,step:1,total:1,title:"The update is finished",'
                'text:"You can remove the drive.",lines:["alpha: installed 1",\n'
-               '""],release:"",saved:1,error:""});')
+               '""],release:"",saved:1,error:"",stick:1});')
+
+
+@case("mkpkg a1; mkdir -p $CUSTOM/.update-inbox/job-phone-1; cp $C/pkgs/nac-update-a1.tar.gz "
+      "$CUSTOM/.update-inbox/job-phone-1/; run_once; screen; cat $STATE/nac-usbupdate-ui/status.js >> $C/out.txt")
+def test_screen_shows_an_update_sent_to_the_nac(r: Result) -> None:
+    has(r.out, "screen shown", 'text:"You can use the NAC again."', '"alpha: installed 1"', "stick:0")
+    assert r.out.count("load file://") == 1
+    assert "drive" not in r.file(STATUS)
 
 
 @case("mkpkg a1; plug nac-update-a1.tar.gz; run_once; screen; rm -rf $STATE/nac-usbupdate-ui $DBUS_NOTE.*; "

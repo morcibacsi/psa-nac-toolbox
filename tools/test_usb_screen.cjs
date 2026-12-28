@@ -13,7 +13,7 @@ const html = script.split("ui_page() {\n    cat << 'EOF'\n")[1].split('\nEOF\n')
 acorn.parse(html.split('<script>')[1].split('</script>')[0], {ecmaVersion: 5});
 const prior = ['NAC release 18', 'aafs: installed 18', 'aanav: installed 18', 'aawifi: installed 18'];
 const installing = {busy:true, bad:0, release:'18', step:4, total:6, title:'Installing NAC release 18',
-    text:'App service (4 of 6)', lines:prior.concat(''), saved:0, error:''};
+    text:'App service (4 of 6)', lines:prior.concat(''), saved:0, error:'', stick:1};
 const success = {...installing, busy:false, step:6, title:'NAC release 18 is installed',
     text:'You can remove the drive.', lines:prior.concat('appserver: installed 18','topswipe: installed 18','usbupdate: installed 18','')};
 const failed = {...success, bad:1, title:"The update isn't complete", saved:1,
@@ -106,10 +106,16 @@ async function check(browser, dir, width, height) {
         partial: failed,
         invalid: {...failed, title:'Nothing was updated', release:'', saved:0, error:'bad: invalid NAC release archive'},
         single: {...installing, release:'', total:1, step:1, text:'Android Auto full screen (1 of 1)', lines:['']},
-        earlierFailure: {...installing, bad:1, error:failed.error}
+        earlierFailure: {...installing, bad:1, error:failed.error},
+        sent: {...installing, stick:0},
+        sentSuccess: {...success, stick:0},
+        sentFailed: {...failed, stick:0, saved:0}
     })) {
         await set(s);
         await layout(name);
+        assert.equal(/drive|USB drive/i.test(await page.locator('#notice').innerText()), !!s.stick, name);
+        if (!s.busy) { assert.equal(await visible('stick'), false); }
+        else { assert.ok(await visible('stick') === !!s.stick && await visible('screen') === !s.stick, name); }
         if (s.bad && !s.busy) { assert.equal(await panelColour(), 'rgb(255, 191, 99)'); }
     }
     await set({...failed, error:'x'.repeat(240), lines:Array(22).fill('<b>literal</b>' + 'x'.repeat(120)).concat('')});

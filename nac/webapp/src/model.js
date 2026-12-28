@@ -1,6 +1,8 @@
 // The NAC page's logic, without components: reading nac-appserver's settings.json reply,
 // the controls' limits and texts, and the order of writes to settings.json.
 
+import {t, tn, N} from './i18n.js';
+
 // The settings.json API this page was written for (nacpage.json and settings.json "api").
 export const API = 1;
 
@@ -37,16 +39,18 @@ function validSetting(s) {
 // isn't one this page understands (another API version, or not this service's reply).
 export function readSettings(data) {
     if (!data || typeof data !== 'object' || !Array.isArray(data.apps)) {
-        return {problem: 'The App service sent no app list.'};
+        return {problem: t('The App service sent no app list.')};
     }
     if (data.api !== API) {
-        return {problem: 'This page needs settings API ' + API + ', the App service has ' + data.api + '.'};
+        return {problem: t('This page needs settings API {page}, the App service has {service}.',
+            {page: API, service: data.api})};
     }
     const apps = data.apps.filter(app => app && typeof app.app === 'string').map(app => {
-        const settings = Array.isArray(app.settings) ? app.settings.filter(validSetting) : null;
+        const settings = Array.isArray(app.settings) ?
+            app.settings.filter(validSetting).map(s => put(s, 'label', t(s.label))) : null;
         return {
             app: app.app,
-            title: typeof app.title === 'string' && app.title ? app.title : TITLES[app.app] || app.app,
+            title: t(typeof app.title === 'string' && app.title ? app.title : TITLES[app.app] || app.app),
             version: typeof app.version === 'string' ? app.version : '',
             // The process tracked for aanav is the optional monitor. The hook runs inside Android Auto.
             running: app.app !== 'aanav' && typeof app.running === 'boolean' ? app.running : null,
@@ -61,11 +65,11 @@ export function readSettings(data) {
 
 // Names for the apps without a description of their own (their records in apps/).
 export const TITLES = {
-    appserver: 'App service',
-    usbupdate: 'USB updates',
-    aanav: 'Android Auto turns',
-    aawifi: 'Wireless Android Auto',
-    topswipe: 'Swipe volume'
+    appserver: N('App service'),
+    usbupdate: N('USB updates'),
+    aanav: N('Android Auto turns'),
+    aawifi: N('Wireless Android Auto'),
+    topswipe: N('Swipe volume')
 };
 
 // "manager": installed by nac-uart-manager, not from a USB stick.
@@ -93,19 +97,22 @@ export function olderText(update, apps) {
         /^[0-9]+$/.test(app.version) && +app.version > +update.version &&
         (+app.version < TEST_FROM || +update.version >= TEST_FROM))[0];
     if (!newer) { return ''; }
-    return (update.kind === 'release' ? 'NAC release ' + update.version : update.name + ' ' + update.version) +
-        ' is older than what is installed (' + newer.app + ': ' + newer.version + ').';
+    return t('{file} is older than what is installed ({installed}).', {
+        file: update.kind === 'release' ? t('NAC release {version}', {version: update.version}) :
+            update.name + ' ' + update.version,
+        installed: newer.app + ': ' + newer.version});
 }
 
 export function versionText(version) {
-    return !version ? 'version unknown' : version === 'manager' ? 'installed by the manager' : 'version ' + version;
+    return !version ? t('version unknown') : version === 'manager' ? t('installed by the manager') :
+        t('version {version}', {version});
 }
 
 // One line under an app's name in the list.
 export function appSummary(app) {
     const parts = [versionText(app.version)];
-    if (app.running === true) { parts.push('running'); }
-    if (app.problem) { parts.push('settings unreadable'); } else if (!app.settings) { parts.push('no settings'); }
+    if (app.running === true) { parts.push(t('running')); }
+    if (app.problem) { parts.push(t('settings unreadable')); } else if (!app.settings) { parts.push(t('no settings')); }
     return parts.join(' · ');
 }
 
@@ -136,13 +143,14 @@ export function zoneOf(app, values) {
     const y0 = edge('ZONE_Y0', 0, SCREEN.h);
     const y1 = Math.max(y0, edge('ZONE_Y1', SCREEN.h, SCREEN.h));
     const pct = (n, size) => Math.round(n / size * 100000) / 1000 + '%';
-    const drag = values.AXIS === 'y' ? 'up and down' : 'left and right';
+    const area = {width: x1 - x0, height: y1 - y0, x0, y0, x1, y1, w: SCREEN.w, h: SCREEN.h};
     return {x0, x1, y0, y1, on: values.ENABLED !== false,
         box: {left: pct(x0, SCREEN.w), width: pct(x1 - x0, SCREEN.w), top: pct(y0, SCREEN.h),
             height: pct(y1 - y0, SCREEN.h)},
-        text: (values.ENABLED === false ? 'Off. ' : '') + 'A drag ' + drag + ' that starts in the area changes the ' +
-            'volume. Area: ' + (x1 - x0) + ' x ' + (y1 - y0) + ' pixels, from ' + x0 + ',' + y0 + ' to ' + x1 + ',' +
-            y1 + ' of the ' + SCREEN.w + ' x ' + SCREEN.h + ' screen.'};
+        text: (values.ENABLED === false ? t('Off') + '. ' : '') + (values.AXIS === 'y' ?
+            t('A drag up and down that starts in the area changes the volume.') :
+            t('A drag left and right that starts in the area changes the volume.')) + ' ' +
+            t('Area: {width} x {height} pixels, from {x0},{y0} to {x1},{y1} of the {w} x {h} screen.', area)};
 }
 
 // The range an int may take now: its own, narrowed by the other end of its pair.
@@ -159,27 +167,43 @@ export function limits(app, setting, values) {
 // A typed int: {value} when it is a whole number within lo..hi, else {error}.
 export function parseInt10(text, lo, hi) {
     const trimmed = String(text).replace(/^\s+|\s+$/g, '');
-    if (!/^-?[0-9]{1,9}$/.test(trimmed)) { return {error: 'A whole number, ' + lo + ' to ' + hi}; }
+    if (!/^-?[0-9]{1,9}$/.test(trimmed)) { return {error: t('A whole number, {lo} to {hi}', {lo, hi})}; }
     const value = Number(trimmed);
-    if (value < lo || value > hi) { return {error: 'Must be ' + lo + ' to ' + hi}; }
+    if (value < lo || value > hi) { return {error: t('Must be {lo} to {hi}', {lo, hi})}; }
     return {value};
 }
 
 // The help text under a setting's label.
 export function rangeText(setting, lo, hi) {
     if (setting.type === 'int') {
-        return lo + ' to ' + hi + (lo !== setting.min || hi !== setting.max ? ' (keeps the area from crossing)' : '') +
-            ', default ' + setting.default;
+        const values = {lo, hi, value: setting.default};
+        return lo !== setting.min || hi !== setting.max ?
+            t('{lo} to {hi} (keeps the area from crossing), default {value}', values) :
+            t('{lo} to {hi}, default {value}', values);
     }
-    if (setting.type === 'enum') { return 'Default ' + setting.default; }
-    return 'Default ' + (setting.default ? 'on' : 'off');
+    if (setting.type === 'enum') { return t('Default {value}', {value: setting.default}); }
+    return setting.default ? t('Default on') : t('Default off');
 }
 
 // What happened after a save (the POST reply's "applied").
 export function appliedText(applied) {
-    return applied === 'reloaded' ? 'Saved, in use now' :
-        applied === 'restarting' ? 'Saved, applying changes' :
-        applied === 'not running' ? 'Saved; used when the app runs' : 'Saved; used from the next start';
+    return applied === 'reloaded' ? t('Saved, in use now') :
+        applied === 'restarting' ? t('Saved, applying changes') :
+        applied === 'not running' ? t('Saved; used when the app runs') : t('Saved; used from the next start');
+}
+
+// A text of nac-appserver's (a status row's value, an error; serverTexts.js), in the page's language
+// where there is a translation. Some carry a number or a name.
+export function serverText(text) {
+    let m = /^(\d+) km\/h from (the map|the NAC's own navigation)(: .*)?$/.exec(text);
+    if (m) {
+        return (m[2] === 'the map' ? t('{n} km/h from the map', {n: m[1]}) :
+            t('{n} km/h from the NAC\'s own navigation', {n: m[1]})) + (m[3] || '');
+    }
+    m = /^(No limit on this road|Off)(: .*)$/.exec(text);
+    if (m) { return t(m[1]) + m[2]; }
+    m = /^Not enough space: (\d+) MB needed, (\d+) MB free$/.exec(text);
+    return m ? t('Not enough space: {need} MB needed, {free} MB free', {need: m[1], free: m[2]}) : t(text);
 }
 
 // The settings' values by key.
@@ -219,7 +243,7 @@ export function readLogs(data) {
     const text = s => typeof s === 'string' ? s : '';
     return {
         drives: data.drives.filter(d => d && typeof d.id === 'string').map(d => ({id: d.id,
-            name: text(d.name) || 'USB drive', size: size(d.size), free: size(d.free)})),
+            name: text(d.name) || t('USB drive'), size: size(d.size), free: size(d.free)})),
         copy: {state: data.copy.state, files: size(data.copy.files), bytes: size(data.copy.bytes),
             folder: text(data.copy.folder), error: text(data.copy.error)},
         download: data.download && typeof data.download.state === 'string' ? {number: size(data.download.number),
@@ -229,19 +253,21 @@ export function readLogs(data) {
 
 export function bytesText(n) {
     const units = [[1e9, 'GB'], [1e6, 'MB'], [1e3, 'kB']].filter(unit => n >= unit[0])[0];
-    return units ? (Math.round(n / units[0] * 10) / 10) + ' ' + units[1] : n + ' bytes';
+    return units ? (Math.round(n / units[0] * 10) / 10) + ' ' + units[1] : tn(n, '{n} byte', '{n} bytes');
 }
 
 // The ID is on it too: two drives of one kind have the same name.
 export function driveText(drive) {
-    return bytesText(drive.free) + ' free of ' + bytesText(drive.size) + ' · ' + drive.id;
+    return t('{free} free of {size}', {free: bytesText(drive.free), size: bytesText(drive.size)}) + ' · ' + drive.id;
 }
 
 export function copyText(copy) {
-    const files = copy.files + (copy.files === 1 ? ' file' : ' files') + ', ' + bytesText(copy.bytes);
-    if (copy.state === 'copying') { return 'Copying... ' + (copy.files ? files : '') + ' Leave the drive plugged in.'; }
-    if (copy.state === 'failed') { return 'Not copied: ' + copy.error; }
-    return 'Copied ' + files + ' to ' + copy.folder + '. You can remove the drive.';
+    const files = tn(copy.files, '{n} file', '{n} files') + ', ' + bytesText(copy.bytes);
+    if (copy.state === 'copying') {
+        return t('Copying... {files} Leave the drive plugged in.', {files: copy.files ? files : ''});
+    }
+    if (copy.state === 'failed') { return t('Not copied: {why}', {why: serverText(copy.error)}); }
+    return t('Copied {files} to {folder}. You can remove the drive.', {files, folder: copy.folder});
 }
 
 // A theme palette posted by the bridge app ({fill, bright, text, dim, chip}, as its theme.js

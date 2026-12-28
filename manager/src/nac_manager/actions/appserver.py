@@ -56,6 +56,7 @@ class InstallAppServer(Action):
                 f"copy {asv.BIN} and {asv.URLPSA_BIN} (over SSH, SHA-256 checked)",
                 f"copy {asv.START}",
                 f"copy {asv.PAGE} (the NAC settings page) and {asv.PAGE_LOADER} (opens it on its own)",
+                "copy the page's settings and translations: " + ", ".join(asv.PAGE_DATA),
                 f"start it: sh {asv.START}",
                 "wait for its first check: it reads the NAC's start page (URL_PSA) and, when that names "
                 f"a bridge, downloads the app from it into {asv.WWW}",
@@ -96,8 +97,8 @@ class InstallAppServer(Action):
             # one line of 40 KB or so: over SSH, like a program
             remote_files.copy(self._runner, asv.PAGE, remote_files.read(asv.PAGE), "644",
                               uploader=self.uploader, binary=True)
-            remote_files.copy(self._runner, asv.PAGE_LOADER, remote_files.read(asv.PAGE_LOADER), "644",
-                              uploader=self.uploader)
+            for path in (asv.PAGE_LOADER, *asv.PAGE_DATA):
+                remote_files.copy(self._runner, path, remote_files.read(path), "644", uploader=self.uploader)
         except remote_files.CopyError as e:
             self._complete_substep(step, "error")
             return _fail(journal, start, str(e))

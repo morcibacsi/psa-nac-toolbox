@@ -1863,6 +1863,30 @@ def test_nac_page():
             p.wait(5)
 
 
+def test_language():
+    with tempfile.TemporaryDirectory() as www:
+        custom = os.path.join(www, "custom")
+        share = os.path.join(custom, "share", "appserver")
+        os.makedirs(share)
+        texts = {"texts": {"Off": "Ki", "Vertical": "Függőleges → \"%s\"", "{n} files": ["{n} файл", "{n} файла"]}}
+        with open(os.path.join(share, "lang-hu.json"), "w", encoding="utf-8") as f:
+            json.dump(texts, f, ensure_ascii=False, indent=1)
+        with open(os.path.join(share, "settings"), "w") as f:
+            f.write("title=x\n")
+        p, port = start(www, "-s", "", "-A", "", "-M", "-C", custom)
+        try:
+            got = api(port, "language.json", {"lang": "hu"})
+            check(got == {"ok": True, "data": texts}, f"language.json: {got}")
+            for data in ({"lang": "de"}, {"lang": "../hu"}, {"lang": "hu.json"}, {"lang": ""}, {"lang": 5}, None):
+                got = api(port, "language.json", data)
+                check(got and got.get("ok") is False and "data" not in got, f"language.json {data}: {got}")
+            got = api(port, "language.json", {"lang": "hu"}, "POST")
+            check(got and got.get("ok") is False, f"language.json is only read: {got}")
+        finally:
+            p.terminate()
+            p.wait(5)
+
+
 def test_cluster_sender():
     with tempfile.TemporaryDirectory() as www:
         sock, conf, sink = (os.path.join(www, n) for n in ("aanav.sock", "aanav.conf", "sink"))
@@ -2195,6 +2219,7 @@ test_speedlimit_settings()
 test_settings_restart()
 test_settings_clash()
 test_nac_page()
+test_language()
 test_phone_page()
 test_cluster_sender()
 test_cluster_popup_sender()

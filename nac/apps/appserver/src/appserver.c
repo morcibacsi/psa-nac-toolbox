@@ -23,7 +23,8 @@
  *       GET media.json: the source playing and Android Auto's track (media.h);
  *       GET mediaart.json its cover (base64 PNG).
  *       GET and POST settings.json: the custom apps' settings, for the NAC
- *       settings page (settings.h). GET and POST logs.json: the USB drives, and
+ *       settings page, and GET language.json that page's translations
+ *       (settings.h). GET and POST logs.json: the USB drives, and
  *       copying the apps' logs to one (logcopy.h). GET nacpage.json: {"title","api","size",
  *       "id"} when that page (NAC_PAGE under -C) is there, else an error.
  *   /?nacpage=1[&offset=N&bundleId=ID]            the NAC settings page as
@@ -923,6 +924,16 @@ static void api_call(struct conn *c, const char *path)
         if (settings_api(request, &settings)) {
             ws_text(c->fd, settings ? settings : "{\"ok\":false,\"error\":\"no memory\"}");
             free(settings);
+            free(request);
+            ws_close(c, 1000, NULL);
+            return;
+        }
+    }
+    if (strstr(request, "language.json")) {
+        char *language = NULL;
+        if (settings_language(request, &language)) {
+            ws_text(c->fd, language ? language : "{\"ok\":false,\"error\":\"no memory\"}");
+            free(language);
             free(request);
             ws_close(c, 1000, NULL);
             return;

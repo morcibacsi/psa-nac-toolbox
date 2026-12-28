@@ -1,3 +1,5 @@
+import {t} from './i18n.js';
+
 // Presets only change the four edges. The native coordinate range comes from
 // the installed app, independent of the browser's own SD/HD/WHD viewport.
 const edges = ['ZONE_X0', 'ZONE_X1', 'ZONE_Y0', 'ZONE_Y1'];
@@ -10,9 +12,9 @@ export function areaPresets(settings) {
     const h = bounds.ZONE_Y1.max;
     const strip = Math.round(w * 0.075);
     return [
-        {title: 'Top bar', values: edges.map(k => bounds[k].default)},
-        {title: 'Left edge', values: [0, strip, 0, h]},
-        {title: 'Right edge', values: [w - strip, w, 0, h]}
+        {title: t('Top bar'), values: edges.map(k => bounds[k].default)},
+        {title: t('Left edge'), values: [0, strip, 0, h]},
+        {title: t('Right edge'), values: [w - strip, w, 0, h]}
     ].filter(p => p.values[0] < p.values[1] && p.values[2] < p.values[3] &&
         edges.every((k, i) => p.values[i] >= bounds[k].min && p.values[i] <= bounds[k].max))
         .map(p => {
@@ -27,7 +29,7 @@ export function areaName(settings, values) {
     if (match) { return match.title; }
     const top = edges.every(k => typeof values[k] === 'number') && values.ZONE_X0 === 0 &&
         values.ZONE_Y0 === 0 && values.ZONE_X1 > values.ZONE_Y1 * 3;
-    return top ? 'Custom top bar' : 'Custom area';
+    return top ? t('Custom top bar') : t('Custom area');
 }
 
 // Smaller travel per volume step means greater sensitivity. The middle stop
@@ -57,11 +59,12 @@ export function updateInfo(log) {
         } else if (log[i] && log[i] !== 'selftest: ok') { lines.unshift(log[i]); }
     }
     if (!header) {
-        return {title: 'No USB result', date: 'No recent entry', release: 'Unknown', lines: []};
+        return {title: t('No USB result'), date: t('No recent entry'), release: t('Unknown'), lines: []};
     }
     const date = /^(\d{4})-(\d\d)-(\d\d)/.exec(header);
-    const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-    const when = date && months[+date[2] - 1] ? +date[3] + ' ' + months[+date[2] - 1] + ' ' + date[1] : header;
+    const months = t('Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec').split(' ');
+    const month = date && months[+date[2] - 1];
+    const when = month ? t('{day} {month} {year}', {day: +date[3], month, year: date[1]}) : header;
     let release = '', attempted = '', installed = 0, unchanged = 0, removed = 0;
     const issues = [];
     lines.forEach(line => {
@@ -75,8 +78,9 @@ export function updateInfo(log) {
         else { issues.push(line); }
     });
     const invalid = issues.some(line => /invalid NAC release archive/.test(line));
-    const title = invalid ? 'Invalid archive' : issues.length ? 'Check update log' :
-        installed ? 'Update complete' : removed ? 'Removal complete' : unchanged ? 'Already up to date' : 'Result unknown';
-    return {title, date: when, release: release || attempted || 'Unknown', attempted: !!attempted,
+    const title = invalid ? t('Invalid archive') : issues.length ? t('Check update log') :
+        installed ? t('Update complete') : removed ? t('Removal complete') :
+        unchanged ? t('Already up to date') : t('Result unknown');
+    return {title, date: when, release: release || attempted || t('Unknown'), attempted: !!attempted,
         lines, installed, unchanged, removed, issues: issues.length, invalid};
 }

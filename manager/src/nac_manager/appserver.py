@@ -22,6 +22,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from nac_manager.bundle import CATALOG
 from nac_manager.shell.quoting import shell_quote
 
 BIN = "/Data/mnt-wt/custom/bin/nac-appserver"
@@ -36,6 +37,11 @@ PAGE = "/Data/mnt-wt/custom/share/appserver/nac-page.js"
 # Opens that page on its own, without the bridge's web app (Tasks: Browser, open a URL).
 PAGE_LOADER = "/Data/mnt-wt/custom/share/appserver/nac-page.html"
 PAGE_LOADER_URL = "file://" + PAGE_LOADER
+# The page's other files: the App service's settings description (phone access, language) and the
+# translations, lang-<code>.json (docs/guides/TRANSLATING.md).
+PAGE_DATA = [path for path in (f"/Data/mnt-wt/custom/{rel}" for rel in CATALOG["appserver"]["files"]
+                               if rel.startswith("share/"))
+             if path not in (PAGE, PAGE_LOADER)]
 PIDFILE = "/tmp/nac-appserver.pid"
 LOG = "/tmp/nac-custom/60-appserver.log"
 PORT = 18300
@@ -125,7 +131,8 @@ def stop_command() -> str:
 
 
 def remove_command(keep_copy: bool = False) -> str:
-    files = " ".join(shell_quote(f) for f in (BIN, URLPSA_BIN, START, START + ".bak", PAGE, PAGE_LOADER))
+    files = " ".join(shell_quote(f) for f in (BIN, URLPSA_BIN, START, START + ".bak", PAGE, PAGE_LOADER,
+                                                *(p + s for p in PAGE_DATA for s in ("", ".bak"))))
     www = "" if keep_copy else f"rm -rf {shell_quote(WWW)}; "
     return (f"rm -f {files}; rmdir {shell_quote(PAGE.rsplit('/', 1)[0])} 2>/dev/null; "
             f"{www}echo AS_REMOVED")

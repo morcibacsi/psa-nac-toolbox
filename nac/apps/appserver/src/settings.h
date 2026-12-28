@@ -41,6 +41,11 @@
  *   speedlimit has two such rows after its settings: what it does now, its maps.
  *   "log" is the end of CUSTOM/update.log (what the USB sticks did).
  *
+ * GET language.json, data {"lang":"hu"}: that translation of the page,
+ *   CUSTOM/share/appserver/lang-hu.json, as it is: {"ok":true,"data":<the file>};
+ *   {"ok":false,...} when there is none. LANGUAGE in the App service's settings
+ *   says which one the page asks for (nac/webapp/src/i18n.js).
+ *
  * POST settings.json, data {"app":"topswipe","key":"STEP_PX","value":90}:
  *   the key must be described and the value fit its type and range (bool:
  *   true/false or 1/0, written as 1/0; int: a whole number; enum: one of the
@@ -71,6 +76,9 @@ const char *settings_dir(void);
 /* 1 when the api=1 request is for settings.json, with its reply in *reply
  * (malloc'd; NULL: no memory); 0 when it is for another path. */
 int settings_api(const char *request, char **reply);
+
+/* The same for language.json */
+int settings_language(const char *request, char **reply);
 
 /* For the service's other requests with data of one text member, read as
  * strictly as settings.json's: 1 when the request is for path, with its method

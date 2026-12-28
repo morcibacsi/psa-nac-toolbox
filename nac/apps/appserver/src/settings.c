@@ -25,6 +25,7 @@
 #define MAX_DESC 16384      /* bytes of a description */
 #define MAX_CONF 65536      /* bytes of a settings file */
 #define MAX_FILES 8192      /* bytes of an app's FILES */
+#define MAX_LANG 131072     /* bytes of a translation (the page takes 65536 characters) */
 #define LOG_BYTES 4096      /* the end of update.log read */
 #define LOG_LINES 20
 #define MAX_PROCS 1024
@@ -1340,5 +1341,30 @@ int settings_request(const char *request, const char *path, const char *key, cha
         if (member.t == J_STR)
             snprintf(value, value_size, "%s", member.s);
     }
+    return 1;
+}
+
+int settings_language(const char *request, char **reply)
+{
+    char method[8], lang[8], path[512];
+    int found = settings_request(request, "language.json", "lang", method, sizeof method, lang, sizeof lang);
+    *reply = NULL;
+    if (!found)
+        return 0;
+    if (found < 0 || strcmp(method, "GET") || !name_ok(lang, 7, "")) {   /* letters and digits: no path */
+        *reply = error_reply("language.json: GET with data {\"lang\"}");
+        return 1;
+    }
+    snprintf(path, sizeof path, "%s/share/appserver/lang-%s.json", root, lang);
+    char *text = read_file(path, MAX_LANG, NULL);
+    if (!text) {
+        *reply = error_reply("no translation %s: %s", lang, strerror(errno));
+        return 1;
+    }
+    size_t size = strlen(text) + 32;
+    struct out o = { malloc(size), 0, size };
+    put(&o, "{\"ok\":true,\"data\":%s}", text);
+    free(text);
+    *reply = o.p;
     return 1;
 }

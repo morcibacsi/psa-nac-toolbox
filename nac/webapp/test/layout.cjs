@@ -140,7 +140,7 @@ async function check(browser, width, height) {
         const members = main === '#android' ? ['aawifi', 'aafs'] : [main];
         for (const app of apps.filter(a => members.includes(a.app))) {
             for (const s of app.settings || []) {
-                if (s.type !== 'status') { assert.ok(seen.has(s.key), height + ' unreachable ' + s.key); }
+                if (s.type !== 'status' && s.key !== 'LANGUAGE') { assert.ok(seen.has(s.key), height + ' unreachable ' + s.key); }
             }
         }
         await back();
@@ -182,7 +182,9 @@ async function check(browser, width, height) {
     await all('logs');
     await back();
     await click('.st-acts button:last-child');
+    seen.clear();
     await all('settings');
+    assert.ok(seen.has('LANGUAGE'));
     await go('#about');
     await all('about');
     assert.ok(await page.locator('.st-side [data-testid="np-qr"]').isVisible());
@@ -271,7 +273,7 @@ async function checkRemote(browser, width, height) {
     await page.click('#np-aanav-CLUSTER');
     await page.click('[data-key="#guidance"]');
     await checkWidth();
-    assert.equal(await page.locator('.np-guidance .st-row').count(), 9);
+    assert.equal(await page.locator('.np-guidance .st-row').count(), 10);
     assert.match(await page.locator('[data-path="LANE_TEST"]').innerText(), /only while parked/i);
     if (process.env.NAC_SHOTS) {
         await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-guidance.png')});
@@ -401,12 +403,64 @@ async function checkRemote(browser, width, height) {
     console.log(width + ' x ' + height + ' remote Android Auto, navigation, swipe volume, service, updates, logs and speed limits passed');
 }
 
+// The views in a translation, whose texts are longer than the English ones: nothing cut off sideways.
+async function checkLanguage(browser, width, height, code) {
+    const page = await browser.newPage({viewport: {width, height}});
+    page.setDefaultTimeout(3000);
+    const app = service(false);
+    app.settings.find(s => s.key === 'LANGUAGE').value = code;
+    await page.setContent('<!DOCTYPE html><body></body>');
+    await page.addScriptTag({content: 'window.fake = ' + fakeServer.toString()});
+    await page.evaluate(([apps, lang, file]) => {
+        window.NAC_ENDPOINT = 'ws://127.0.0.1:18300/';
+        window.server = window.fake(window, {api: 1, apps, log: ['NAC USB update, 2026-12-16 00:14:05', 'topswipe: installed 3 (was 2)']});
+        window.server.languages = {[lang]: file};
+    }, [['aawifi', 'aafs', 'aanav', 'topswipe'].map(description).concat({app: 'usbupdate', version: '4'}, app, speedLimits()),
+        code, JSON.parse(fs.readFileSync(path.join(__dirname, '../../apps/appserver/share/appserver/lang-' + code + '.json'), 'utf8'))]);
+    await page.addScriptTag({path: path.join(__dirname, '../dist/nac-page.js')});
+    const issues = [];
+    async function look(name) {
+        if (process.env.NAC_SHOTS) {
+            await page.screenshot({path: path.join(process.env.NAC_SHOTS, [code, width, name.replace(/#/g, '')].join('-') + '.png')});
+        }
+        issues.push(...(await page.evaluate(() => Array.from(document.querySelectorAll(
+            '.sc-body,.st-bar,.st-title,.np-tile,.st-row,.st-lbl,.st-ititle,.st-isum,.st-ctl,.np-caption,button'))
+            .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 2)
+            .map(el => el.className + ' "' + el.textContent.slice(0, 60) + '"')
+            .concat(Array.from(document.querySelectorAll('.np-tile')).filter(el => el.scrollHeight > el.clientHeight + 2)
+                .map(el => 'too high: ' + el.textContent)))).map(text => name + ': ' + text));
+    }
+    const views = [['#android', '#android-advanced'], ['aanav', '#guidance'], ['topswipe', '#zone', '#bounds'],
+        ['topswipe', '#gesture', '#movement'], ['usbupdate', '#result'], ['#log'], ['#more'], ['#more', 'appserver'],
+        ['#more', 'speedlimit']];
+    await page.waitForSelector('.np-tiles');
+    await look('home');
+    for (const view of views) {
+        for (const key of view) { await page.click('[data-key="' + key + '"]'); await look(key); }
+        for (let i = 0; i < view.length; i++) { await page.click('.st-back'); }
+    }
+    await page.click('.st-acts button:last-child');
+    await look('settings');
+    await page.click('[data-path="LANGUAGE"] .st-pick');
+    await look('languages');
+    await page.click('.st-opt:first-child');
+    await look('changed');
+    await page.click('.st-back');
+    await look('leave');
+    await page.close();
+    assert.deepEqual(issues, [], code + ' ' + width + ' x ' + height);
+    console.log(width + ' x ' + height + ' ' + code + ' passed');
+}
+
 (async () => {
     const browser = await chromium.launch({channel: 'chrome', headless: true, args: ['--disable-gpu']});
     try {
         for (const [w, h] of [[320, 568], [390, 844], [844, 390], [1366, 768]]) {
             await checkRemote(browser, w, h);
         }
-        for (const [w, h] of [[800, 363], [1280, 582], [1280, 620], [1280, 720]]) { await check(browser, w, h); }
+        for (const [w, h] of [[800, 363], [1280, 582], [1280, 620], [1280, 720]]) {
+            await check(browser, w, h);
+            for (const code of ['hu', 'pl', 'ru']) { await checkLanguage(browser, w, h, code); }
+        }
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

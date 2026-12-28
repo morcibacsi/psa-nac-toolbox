@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react';
 import {Row, Switch} from './shared/ui';
-import {readLogs} from './model';
+import {readLogs, serverText} from './model';
+import {t, tn, N} from './i18n';
 import {areaName, areaPresets, sensitivity} from './toolboxModel';
 
 function Link({item, hint, enter}) {
@@ -13,17 +14,17 @@ function Link({item, hint, enter}) {
 function Toggle({row, label, on, flip, changed, state}) {
     return <Row path={row.setting.key} label={label} onTap={flip} changed={changed}
         tip={state && state.text} bad={!!(state && state.bad)}>
-        <span className="np-toggle">{on ? 'On' : 'Off'}</span>
+        <span className="np-toggle">{on ? t('On') : t('Off')}</span>
         <Switch id={'np-' + row.app.app + '-' + row.setting.key} label={label} on={on} onToggle={flip}/>
     </Row>;
 }
 
 const guidanceGroups = [
-    ['Directions', ['START', 'TURN_IMAGE', 'STREET_MAP', 'QUIET_NAV']],
-    ['Track title', ['TRACK_PROJECTION']],
-    ['Lane guidance', ['LANES', 'LANE_TEXT']],
-    ['Diagnostics', ['LANE_TEST', 'LOG', 'CLUSTER_OFFSET']],
-    ['Other settings', []]
+    [N('Directions'), ['START', 'TURN_IMAGE', 'STREET_MAP', 'QUIET_NAV']],
+    [N('Track title'), ['TRACK_PROJECTION']],
+    [N('Lane guidance'), ['LANES', 'LANE_TEXT']],
+    [N('Diagnostics'), ['LANE_TEST', 'LOG', 'CLUSTER_OFFSET']],
+    [N('Other settings'), []]
 ];
 
 export function GuidanceDetails({rows, renderRow}) {
@@ -31,7 +32,7 @@ export function GuidanceDetails({rows, renderRow}) {
     return <div className="np-guidance">{guidanceGroups.map(([title, keys]) => {
         const group = rows.filter(({setting}) => keys.length ? keys.indexOf(setting.key) >= 0 :
             !guidanceGroups.some(entry => entry[1].indexOf(setting.key) >= 0));
-        return group.length ? <section key={title}><h2>{title}</h2>{group.map(renderRow)}</section> : null;
+        return group.length ? <section key={title}><h2>{t(title)}</h2>{group.map(renderRow)}</section> : null;
     })}</div>;
 }
 
@@ -43,18 +44,18 @@ export function ServiceDetails({rows, values, saved, states, edit, latest, rende
     const changed = values.PHONE !== saved.PHONE;
     return <div className="np-service">
         {access && <div className="np-access">
-            <Toggle row={access} label="Phone and PC access" on={values.PHONE} changed={changed}
+            <Toggle row={access} label={t('Phone and PC access')} on={values.PHONE} changed={changed}
                 state={states['appserver/PHONE']} flip={() => edit(access, !latest.current.appserver.PHONE)}/>
             {remote && changed && !values.PHONE ?
-                <div role="alert" className="st-bad">Applying this change will disconnect this device.
-                    Turn access back on from the NAC.</div> :
-                <div>When enabled, anyone on the Bridge Wi-Fi can change settings.
-                    {!remote && <div>Add /nac to the Bridge’s web address.</div>}</div>}
+                <div role="alert" className="st-bad">
+                    {t('Applying this change will disconnect this device. Turn access back on from the NAC.')}</div> :
+                <div>{t('When enabled, anyone on the Bridge Wi-Fi can change settings.')}
+                    {!remote && <div>{t('Add /nac to the Bridge’s web address.')}</div>}</div>}
         </div>}
         {elm.length > 0 && <div className="np-elm">
-            <h2>ELM327 <span>Edit in NAC Manager</span></h2>
+            <h2>ELM327 <span>{t('Edit in NAC Manager')}</span></h2>
             {elm.map(({setting}) => <Row key={setting.key} path={setting.key} mods="np-status-row"
-                label={setting.label.replace(/^ELM327 /, '')}>{setting.value}</Row>)}
+                label={setting.label.replace(/^ELM327 /, '')}>{serverText(setting.value)}</Row>)}
         </div>}
         {other.map(renderRow)}
     </div>;
@@ -86,23 +87,23 @@ export function SwipeDetails({item, values, saved, states, edit, latest, enter, 
         }) || link.links.some(hasError);
     }
     function hint(link) {
-        if (hasError(link)) { return 'Check the highlighted value'; }
+        if (hasError(link)) { return t('Check the highlighted value'); }
         if (link.key === '#zone') { return area; }
-        if (link.key === '#bounds') { return 'Set the four edges in pixels'; }
-        if (link.key === '#gesture') { return 'Sensitivity and direction'; }
-        if (link.key === '#movement') { return 'Step size, dead zone and limits'; }
+        if (link.key === '#bounds') { return t('Set the four edges in pixels'); }
+        if (link.key === '#gesture') { return t('Sensitivity and direction'); }
+        if (link.key === '#movement') { return t('Step size, dead zone and limits'); }
         return '';
     }
     function control(row) {
         const s = row.setting;
         if (s.key === 'AXIS' && s.type === 'enum' && s.choices.length === 2 &&
             s.choices.indexOf('x') >= 0 && s.choices.indexOf('y') >= 0) {
-            return <Toggle key={s.key} row={row} label="Vertical swipe" on={values.AXIS === 'y'}
+            return <Toggle key={s.key} row={row} label={t('Vertical swipe')} on={values.AXIS === 'y'}
                 changed={saved.AXIS !== values.AXIS} state={states['topswipe/AXIS']}
                 flip={() => edit(row, latest.current.topswipe.AXIS === 'x' ? 'y' : 'x')}/>;
         }
         if (s.type === 'bool' && (s.key === 'ENABLED' || s.key === 'INVERT')) {
-            return <Toggle key={s.key} row={row} label={s.key === 'INVERT' ? 'Reverse direction' : 'Swipe to change volume'}
+            return <Toggle key={s.key} row={row} label={s.key === 'INVERT' ? t('Reverse direction') : t('Swipe to change volume')}
                 on={values[s.key]} changed={saved[s.key] !== values[s.key]} state={states['topswipe/' + s.key]}
                 flip={() => edit(row, !latest.current.topswipe[s.key])}/>;
         }
@@ -114,12 +115,12 @@ export function SwipeDetails({item, values, saved, states, edit, latest, enter, 
             aria-pressed={preset.title === area} onClick={() => choose(preset)}>
             {preset.title}{preset.title === area && <span aria-hidden="true">✓</span>}
         </button>)}
-        {amount && <Row label="Sensitivity" stack tip={values.STEP_PX + ' px per step'} changed={values.STEP_PX !== saved.STEP_PX}>
+        {amount && <Row label={t('Sensitivity')} stack tip={t('{n} px per step', {n: values.STEP_PX})} changed={values.STEP_PX !== saved.STEP_PX}>
             <span className="st-step">
-                <button type="button" aria-label="Decrease sensitivity" disabled={amount.minus === null}
+                <button type="button" aria-label={t('Decrease sensitivity')} disabled={amount.minus === null}
                     onClick={() => adjust('minus')}>−</button>
                 <span className="np-amount">{amount.label}</span>
-                <button type="button" aria-label="Increase sensitivity" disabled={amount.plus === null}
+                <button type="button" aria-label={t('Increase sensitivity')} disabled={amount.plus === null}
                     onClick={() => adjust('plus')}>+</button>
             </span>
         </Row>}
@@ -129,30 +130,32 @@ export function SwipeDetails({item, values, saved, states, edit, latest, enter, 
 }
 
 function UsbDrive({bridge}) {
-    const [status, setStatus] = useState('Checking…');
+    const [status, setStatus] = useState(t('Checking…'));
     useEffect(() => bridge.request('GET', 'logs.json', null, (problem, reply) => {
         const data = !problem && readLogs(reply);
-        setStatus(!data ? 'Unavailable' : data.drives.length > 1 ? data.drives.length + ' detected' :
-            data.drives.length ? 'Detected' : 'None detected');
+        setStatus(!data ? t('Unavailable') : data.drives.length > 1 ?
+            tn(data.drives.length, '{n} detected', '{n} detected') :
+            data.drives.length ? t('Detected') : t('None detected'));
     }), [bridge]);
-    return <Row label="USB drive">{status}</Row>;
+    return <Row label={t('USB drive')}>{status}</Row>;
 }
 
 export function UsbDetails({bridge, item, update, enter}) {
     if (item.key === '#result') {
         return <div className="np-detail np-usb np-four">
             {update.lines.length ? <div>
-                <Row label="Packages">{update.invalid ? 'Invalid archive' : update.installed + ' installed'}</Row>
-                <Row label="Installation">{update.invalid ? 'Rejected' : update.title}</Row>
-                <Row label="Errors">{update.issues ? update.issues + ' flagged' : 'None reported'}</Row>
-            </div> : <div className="np-empty">No recent USB update details.</div>}
-            <Link item={item.links[0]} hint="Recent updates and USB export" enter={enter}/>
+                <Row label={t('Packages')}>{update.invalid ? t('Invalid archive') :
+                    tn(update.installed, '{n} installed', '{n} installed')}</Row>
+                <Row label={t('Installation')}>{update.invalid ? t('Rejected') : update.title}</Row>
+                <Row label={t('Errors')}>{update.issues ? tn(update.issues, '{n} flagged', '{n} flagged') : t('None reported')}</Row>
+            </div> : <div className="np-empty">{t('No recent USB update details.')}</div>}
+            <Link item={item.links[0]} hint={t('Recent updates and USB export')} enter={enter}/>
             {update.lines.length > 0 && <pre className="np-log">{update.lines.join('\n')}</pre>}
         </div>;
     }
     return <div className="np-detail np-usb">
         <UsbDrive bridge={bridge}/>
-        <Row label={update.attempted ? 'Attempted release' : 'Release'}>{update.release}</Row>
-        <Link item={item.links[0]} hint="Last installation" enter={enter}/>
+        <Row label={update.attempted ? t('Attempted release') : t('Release')}>{update.release}</Row>
+        <Link item={item.links[0]} hint={t('Last installation')} enter={enter}/>
     </div>;
 }

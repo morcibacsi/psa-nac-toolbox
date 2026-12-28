@@ -1,5 +1,6 @@
 import {useEffect, useLayoutEffect, useState} from 'react';
 import {qrCode} from './qr';
+import {t} from './i18n';
 
 // The App service view on the NAC: a QR code of the phone page's address
 // (http://<NAC's Wi-Fi address>:18303/, from nac-appserver's GET phone.json), so a phone on the same
@@ -21,19 +22,19 @@ export default function PhoneQr({bridge, on}) {
     if (!phone) { return null; }
     let body;
     if (!phone.on) {
-        body = <div>Switch on Phone and PC access above and apply it: a QR code for your phone appears here.</div>;
+        body = <div>{t('Switch on Phone and PC access above and apply it: a QR code for your phone appears here.')}</div>;
     } else if (typeof phone.url !== 'string') {
-        body = <div>The NAC isn't connected to a Wi-Fi network, so a phone can't reach it.</div>;
+        body = <div>{t('The NAC isn\'t connected to a Wi-Fi network, so a phone can\'t reach it.')}</div>;
     } else {
         const code = qrCode(phone.url);
         body = <div>
-            <div>Scan this with the phone's camera to open this page on the phone. The phone must be on the same
-                Wi-Fi network as the NAC.</div>
+            <div>{t('Scan this with the phone\'s camera to open this page on the phone. The phone must be on the same ' +
+                'Wi-Fi network as the NAC.')}</div>
             {code ? <QrImage code={code} /> : null}
             <div className="np-qr-url" data-testid="np-qr-url">{phone.url}</div>
         </div>;
     }
-    return <div className="np-note" data-testid="np-qr"><div className="np-note-title">Open on a phone</div>{body}</div>;
+    return <div className="np-note" data-testid="np-qr"><div className="np-note-title">{t('Open on a phone')}</div>{body}</div>;
 }
 
 // Dark modules on white with the 4-module quiet zone the standard asks for.
@@ -46,6 +47,6 @@ function QrImage({code}) {
         }
     }
     return <svg className="np-qr" width="240" height="240" viewBox={'0 0 ' + n + ' ' + n}
-        shape-rendering="crispEdges" role="img" aria-label="QR code">
+        shape-rendering="crispEdges" role="img" aria-label={t('QR code')}>
         <rect width={n} height={n} fill="#fff" /><path d={path} fill="#000" /></svg>;
 }

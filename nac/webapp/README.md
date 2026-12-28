@@ -12,6 +12,14 @@ bridge's web app. The plan, and the contract with the bridge app, are in
   `GET settings.json` and `POST settings.json` (the format is in
   `nac/apps/appserver/src/settings.h`), and `GET logs.json` and `POST logs.json`
   for copying the logs to a USB drive (`nac/apps/appserver/src/logcopy.h`).
+  `GET language.json` for a translation, only when the App service has the
+  `LANGUAGE` setting: an older one would pass the request on to the bridge.
+- **Languages:** `src/i18n.js` chooses the language and translates; the
+  translations are files next to the page on the NAC
+  (`nac/apps/appserver/share/appserver/lang-*.json`), not part of the script.
+  `npm run lang` checks them against the sources. See
+  [the guide](../../docs/guides/TRANSLATING.md). The NAC's language comes from
+  the browser's user agent (`LANG:en-GB`).
 - **Opening and closing:** the script starts by itself where it is written into
   a page. The bridge app posts `{type: 'nac-open', theme}` and
   `{type: 'nac-theme', theme}` (`theme`: `{fill, bright, text, dim, chip}`).
@@ -74,9 +82,9 @@ npm.cmd test
   in `dist/nac-page.json` after rebuilding. The [payload builder](../nac_payload.py)
   supplies that page to the manager and USB packages. The USB builder checks
   the page against the source hash before packaging it.
-- `test` builds, then runs `test/model.test.mjs` (the logic) and
+- `test` builds, then runs `test/model.test.mjs` (the logic),
   `test/page.test.cjs` (the built page in jsdom, against a fake
-  nac-appserver).
+  nac-appserver) and `test/lang.test.cjs` (the translations).
 - The tool versions are pinned to the bridge app's lock file.
 
 For the optional layout test, make Playwright available to Node and install

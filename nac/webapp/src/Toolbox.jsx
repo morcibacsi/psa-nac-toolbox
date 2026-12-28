@@ -1,5 +1,6 @@
 import {Nav, Row, Switch} from './shared/ui';
-import {appSummary, versionText, zoneOf} from './model';
+import {appSummary, versionText, zoneOf, serverText} from './model';
+import {t} from './i18n';
 import {summary} from './catalog';
 import {areaName, updateInfo} from './toolboxModel';
 import {repoUrl, repoText, qrSize, qrPath} from './repoLink';
@@ -27,32 +28,33 @@ export function Icon({name}) {
 }
 
 export function Home({items, values, showStatus, open, log, phone}) {
-    return <nav className="np-tiles" aria-label="Apps">{items.map((item, i) =>
+    return <nav className="np-tiles" aria-label={t('Apps')}>{items.map((item, i) =>
         <button type="button" className="np-tile" key={item.key} data-key={item.key} onClick={() => open(item.key)}
             style={{left: (i % 3) * 33.83 + '%', top: i < 3 ? '0%' : '52%'}}>
             <Icon name={item.icon} /><span className="st-ititle">{item.title}</span>
             {showStatus ? <span className={item.apps.some(app => app.running) ? 'st-isum np-running' : 'st-isum'}>
                 {item.key === 'usbupdate' ? updateInfo(log).title :
-                    item.key === '#log' && phone ? 'Download or copy to USB' : summary(item, values)}</span> : null}
+                    item.key === '#log' && phone ? t('Download or copy to USB') : summary(item, values)}</span> : null}
         </button>)}</nav>;
 }
 
-export function Settings({apps, showStatus, toggle, open, about}) {
+export function Settings({apps, showStatus, toggle, open, about, children}) {
     return <div>
-        <Row label="Home screen status" tip="Show details below tiles until you close the toolbox." onTap={toggle}>
-            <Switch label="Home screen status" on={showStatus} onToggle={toggle} />
+        {children}
+        <Row label={t('Home screen status')} tip={t('Show details below tiles until you close the toolbox.')} onTap={toggle}>
+            <Switch label={t('Home screen status')} on={showStatus} onToggle={toggle} />
         </Row>
-        <h2 className="np-pick-title">Installed apps</h2>
-        <Nav label="Installed apps" items={apps.map(app => ({key: app.app, title: app.title, summary: appSummary(app)}))}
+        <h2 className="np-pick-title">{t('Installed apps')}</h2>
+        <Nav label={t('Installed apps')} items={apps.map(app => ({key: app.app, title: app.title, summary: appSummary(app)}))}
             onOpen={open} />
-        <Nav label="About" items={[{key: '#about', title: 'About', summary: repoText}]} onOpen={about} />
+        <Nav label={t('About')} items={[{key: '#about', title: t('About'), summary: repoText}]} onOpen={about} />
     </div>;
 }
 
 // The project page's QR code, made by tools/make_repo_qr.py, with a white 4-module quiet zone.
 function RepoQr() {
     const side = qrSize + 8;
-    return <svg viewBox={'-4 -4 ' + side + ' ' + side} className="np-qr" role="img" aria-label={'QR code of ' + repoUrl}
+    return <svg viewBox={'-4 -4 ' + side + ' ' + side} className="np-qr" role="img" aria-label={t('QR code of {url}', {url: repoUrl})}
         shape-rendering="crispEdges" data-testid="np-qr">
         <rect x="-4" y="-4" width={side} height={side} fill="#fff"/>
         <path d={qrPath} fill="#000"/>
@@ -62,7 +64,7 @@ function RepoQr() {
 export function AboutSummary() {
     return <div className="np-visual"><div>
         <RepoQr/>
-        <div className="np-caption">Scan with your phone</div>
+        <div className="np-caption">{t('Scan with your phone')}</div>
         <div className="np-zone-text">{repoText}</div>
     </div></div>;
 }
@@ -71,14 +73,14 @@ export function AboutSummary() {
 export function About({phone}) {
     return <div className="np-about">
         <section className="np-facts">
-            <div className="np-fact"><div className="np-fact-label">Project page</div>
+            <div className="np-fact"><div className="np-fact-label">{t('Project page')}</div>
                 <div className="np-fact-value">{phone ?
                     <a href={repoUrl} target="_blank" rel="noopener" data-testid="np-repo-link">{repoText}</a> :
                     <span data-testid="np-repo-link">{repoText}</span>}</div></div>
-            <div className="np-fact"><div className="np-fact-label">What you find there</div>
-                <div className="np-fact-value">Source code, guides, releases and issue reports</div></div>
+            <div className="np-fact"><div className="np-fact-label">{t('What you find there')}</div>
+                <div className="np-fact-value">{t('Source code, guides, releases and issue reports')}</div></div>
         </section>
-        {!phone && <div className="np-zone-text">Scan the code with your phone to open the page.</div>}
+        {!phone && <div className="np-zone-text">{t('Scan the code with your phone to open the page.')}</div>}
         {phone && <div className="np-about-qr"><RepoQr/></div>}
     </div>;
 }
@@ -87,7 +89,9 @@ export function SwipeSummary({item, values, compact}) {
     const swipe = values.topswipe || {};
     const zone = zoneOf('topswipe', swipe);
     const vertical = swipe.AXIS === 'y';
-    const raise = vertical ? (swipe.INVERT ? 'down' : 'up') : (swipe.INVERT ? 'left' : 'right');
+    const raise = vertical ?
+        (swipe.INVERT ? t('Swipe down to turn up the volume') : t('Swipe up to turn up the volume')) :
+        (swipe.INVERT ? t('Swipe left to turn up the volume') : t('Swipe right to turn up the volume'));
     const precise = item.key === '#bounds';
     const b = zone.box;
     return <div className={compact ? 'np-compact' : 'np-visual'}><div className="np-zone"
@@ -107,10 +111,9 @@ export function SwipeSummary({item, values, compact}) {
         <div className="np-caption">{areaName(item.apps[0].settings, swipe)}</div>
         <div className="np-zone-text">{precise ?
             (zone.x1 - zone.x0) + ' x ' + (zone.y1 - zone.y0) + ' px' :
-            vertical ? 'Vertical swipe' : 'Horizontal swipe'}</div>
+            vertical ? t('Vertical swipe') : t('Horizontal swipe')}</div>
         <div className="np-zone-text">{precise ?
-            'From ' + zone.x0 + ', ' + zone.y0 + ' to ' + zone.x1 + ', ' + zone.y1 :
-            'Swipe ' + raise + ' to turn up the volume'}</div>
+            t('From {x0}, {y0} to {x1}, {y1}', zone) : raise}</div>
     </div></div>;
 }
 
@@ -127,6 +130,10 @@ function Display({full}) {
     </svg>;
 }
 
+function runningText(app) {
+    return app.running === true ? ' · ' + t('running') : app.running === false ? ' · ' + t('not running') : '';
+}
+
 export function PlatformSummary({item, values, compact}) {
     const display = values[item.platform.display];
     const hasDisplay = display && typeof display.FULLSCREEN === 'boolean';
@@ -135,13 +142,12 @@ export function PlatformSummary({item, values, compact}) {
     return <div className={compact ? 'np-compact np-platform-summary' : 'np-visual np-platform-summary'}><div>
         {hasDisplay ? <Display full={display.FULLSCREEN && display.HIDE_COLUMNS !== false}/> : <Icon name={item.icon}/>}
         <div className="np-caption">{summary(item, values)}</div>
-        {managed ? <div className="np-head">Both apps installed by NAC Manager</div> :
+        {managed ? <div className="np-head">{t('Both apps installed by NAC Manager')}</div> :
             item.apps.map(app => <div key={app.app} className="np-head">
-            {app.app === item.platform.wireless ? 'Wireless' : 'Display'} · {versionText(app.version)}
-            {app.running === true ? ' · running' : app.running === false ? ' · not running' : ''}
+            {app.app === item.platform.wireless ? t('Wireless') : t('Display')} · {versionText(app.version)}{runningText(app)}
         </div>)}
         {advanced && item.apps.some(app => app.apply === 'restart') &&
-            <div className="np-zone-text">Applying changes may interrupt Android Auto.</div>}
+            <div className="np-zone-text">{t('Applying changes may interrupt Android Auto.')}</div>}
     </div></div>;
 }
 
@@ -150,7 +156,7 @@ export function NavigationSummary({item, values, compact}) {
     const nav = values.aanav || {};
     const enabled = nav.ENABLED;
     const caption = app.problem || typeof enabled !== 'boolean' ? summary(item, values) :
-        !enabled ? 'Directions off' : nav.CLUSTER ? 'On the cluster' : 'Directions on';
+        !enabled ? t('Directions off') : nav.CLUSTER ? t('On the cluster') : t('Directions on');
     return <div className={compact ? 'np-compact np-navigation' : 'np-visual np-navigation'}><div>
         {compact && item.key === '#guidance' ? <Icon name="aanav"/> :
             <svg className="np-map" viewBox="0 0 340 142" aria-hidden="true">
@@ -166,7 +172,7 @@ export function NavigationSummary({item, values, compact}) {
             </svg>}
         <div className="np-caption">{caption}</div>
         <div className="np-head">{versionText(app.version)}</div>
-        {app.apply === 'restart' && <div className="np-zone-text">Applying changes may restart Android Auto.</div>}
+        {app.apply === 'restart' && <div className="np-zone-text">{t('Applying changes may restart Android Auto.')}</div>}
     </div></div>;
 }
 
@@ -181,10 +187,10 @@ export function SpeedSummary({item, values, compact}) {
             <text x="48" y="60" text-anchor="middle" fill="#111" font-weight="bold"
                 font-size={limit[1].length > 2 ? 30 : 36} font-family="sans-serif">{limit[1]}</text>
         </svg> : <Icon name="speedlimit"/>}
-        <div className="np-caption">{on ? 'Map limits on' : 'Map limits off'}</div>
+        <div className="np-caption">{on ? t('Map limits on') : t('Map limits off')}</div>
         <div className="np-head">{versionText(app.version)}</div>
-        {on ? !compact && state && <div className="np-zone-text">{state}</div> :
-            <div className="np-zone-text">The NAC’s own navigation sends the limit.</div>}
+        {on ? !compact && state && <div className="np-zone-text">{serverText(state)}</div> :
+            <div className="np-zone-text">{t('The NAC’s own navigation sends the limit.')}</div>}
     </div></div>;
 }
 
@@ -200,8 +206,8 @@ export function SpeedStatus({rows}) {
         const s = row.setting;
         const lines = s.key === 'MAPS' ? String(s.value).split(', ') : [String(s.value)];
         return <div key={s.key} className="np-fact" data-status={s.key}>
-            <div className="np-fact-label">{s.key === 'STATE' ? 'Now' : s.key === 'MAPS' ? 'Installed maps' : s.label}</div>
-            {lines.map((line, i) => <div key={i} className="np-fact-value">{line}</div>)}
+            <div className="np-fact-label">{s.key === 'STATE' ? t('Now') : s.key === 'MAPS' ? t('Installed maps') : s.label}</div>
+            {lines.map((line, i) => <div key={i} className="np-fact-value">{serverText(line)}</div>)}
         </div>;
     })}</section>;
 }
@@ -211,9 +217,9 @@ export function ServiceSummary({app, compact}) {
     return <div className={compact ? 'np-compact' : 'np-visual'}><div>
         <Icon name="appserver"/>
         <div className={'np-caption' + (app.running ? ' np-running' : '')}>
-            {app.running === null ? 'App service' : app.running ? 'Running' : 'Not running'}
+            {app.running === null ? t('App service') : app.running ? t('Running') : t('Not running')}
         </div>
-        <div className="np-head">{versionText(app.version)}{readOnly && ' · read-only'}</div>
+        <div className="np-head">{versionText(app.version)}{readOnly && ' · ' + t('read-only')}</div>
     </div></div>;
 }
 
@@ -227,27 +233,26 @@ export function Preview({item, values, update, remote}) {
     }
     if (item.key === '#log') {
         return <div className="np-visual"><div><Icon name="logs"/>
-            <div className="np-caption">Save before restart</div>
-            <div className="np-zone-text">Most logs are cleared when the NAC restarts.</div>
+            <div className="np-caption">{t('Save before restart')}</div>
+            <div className="np-zone-text">{t('Most logs are cleared when the NAC restarts.')}</div>
         </div></div>;
     }
     if (item.icon === 'topswipe') { return <SwipeSummary item={item} values={values}/>; }
     if (update) {
         return <div className="np-visual"><div><Icon name="usbupdate"/>
-            <div className="np-caption">{item.key === '#result' ? 'USB update log' : update.title}</div>
-            <div className="np-zone-text">{remote && item.key !== '#result' && 'Last USB update · '}{update.date}</div>
+            <div className="np-caption">{item.key === '#result' ? t('USB update log') : update.title}</div>
+            <div className="np-zone-text">{remote && item.key !== '#result' && t('Last USB update') + ' · '}{update.date}</div>
         </div></div>;
     }
     return <div className="np-visual"><div>
         <Icon name={item.icon} />
         {item.apps.map(app => <div key={app.app} className="np-info">
             <strong>{app.title}</strong>
-            <div className="np-head">{versionText(app.version)}
-                {app.running === true ? ' · running' : app.running === false ? ' · not running' : ''}
-                {app.settings && app.settings.length ? (app.settings.some(s => s.type !== 'status') ?
-                    (app.apply === 'reload' ? ' · changes are used at once' :
-                        app.apply === 'restart' ? ' · changes may restart the app' : ' · changes are used from the next start') :
-                    ' · read-only') : ''}
+            <div className="np-head">{versionText(app.version)}{runningText(app)}
+                {app.settings && app.settings.length ? ' · ' + (app.settings.some(s => s.type !== 'status') ?
+                    (app.apply === 'reload' ? t('changes are used at once') :
+                        app.apply === 'restart' ? t('changes may restart the app') : t('changes are used from the next start')) :
+                    t('read-only')) : ''}
             </div>
         </div>)}
     </div></div>;

@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {Button} from './shared/ui';
 import {updateFile, olderText} from './model';
+import {t} from './i18n';
 
 const POLL = 2000;
 const PATIENCE = 5 * 60 * 1000;     // for the updater to finish, nac-appserver restarts included
@@ -30,7 +31,7 @@ export default function PhoneUpdate({base, http, apps, onDone, state, setState})
             cancel.current = null;
             let reply = null;
             try { reply = JSON.parse(text); } catch (e) { reply = null; }
-            done(reply ? '' : status ? 'Unexpected answer (HTTP ' + status + ')' : 'No connection to the NAC', reply);
+            done(reply ? '' : status ? t('Unexpected answer (HTTP {status})', {status}) : t('No connection to the NAC'), reply);
         }, progress);
     }
     function follow(job, since) {
@@ -39,34 +40,34 @@ export default function PhoneUpdate({base, http, apps, onDone, state, setState})
             if (reply && reply.ok && reply.state === 'done') {
                 const lines = reply.result.split('\n').filter(line => line);
                 const bad = lines.some(line => !/: installed |is already installed$|^NAC (manager package|release) |: not used, /.test(line));
-                setState({bad, text: bad ? 'Finished with problems:' : 'Installed.', lines});
+                setState({bad, text: bad ? t('Finished with problems:') : t('Installed.'), lines});
                 onDone();
             } else if (reply && reply.ok && reply.state === 'gone') {
-                setState({bad: true, text: 'The NAC no longer knows this update. See the log below.'});
+                setState({bad: true, text: t('The NAC no longer knows this update. See the log below.')});
                 onDone();
             } else if (late) {
                 setState({bad: true, text: reply && reply.state === 'waiting' ?
-                    'The USB updater hasn\'t taken the file. Is it installed and running?' :
-                    'No result from the NAC yet. Look at the log below later.'});
+                    t('The USB updater hasn\'t taken the file. Is it installed and running?') :
+                    t('No result from the NAC yet. Look at the log below later.')});
             } else {
-                setState({busy: true, job, since, text: !reply ? 'Installing (waiting for the NAC to answer)...' :
-                    reply.state === 'waiting' ? 'Waiting for the USB updater...' : 'Installing...'});
+                setState({busy: true, job, since, text: !reply ? t('Installing (waiting for the NAC to answer)...') :
+                    reply.state === 'waiting' ? t('Waiting for the USB updater...') : t('Installing...')});
                 timer.current = setTimeout(() => follow(job, since), POLL);
             }
         });
     }
     function upload(file) {
         setAsk(null);
-        setState({busy: true, text: 'Sending ' + file.name + '...'});
+        setState({busy: true, text: t('Sending {file}...', {file: file.name})});
         send('POST', base + 'update/' + encodeURIComponent(file.name), file, (problem, reply) => {
             if (problem || !reply.ok) {
-                setState({bad: true, text: 'Not sent: ' + (problem || reply.error)});
+                setState({bad: true, text: t('Not sent: {why}', {why: problem || reply.error})});
             } else {
                 const since = Date.now();
-                setState({busy: true, job: reply.job, since, text: 'Sent. Waiting for the USB updater...'});
+                setState({busy: true, job: reply.job, since, text: t('Sent. Waiting for the USB updater...')});
                 follow(reply.job, since);
             }
-        }, part => setState({busy: true, text: 'Sending ' + file.name + ': ' + Math.round(part * 100) + '%'}));
+        }, part => setState({busy: true, text: t('Sending {file}: {percent}%', {file: file.name, percent: Math.round(part * 100)})}));
     }
     function chosen(e) {
         const file = e.target.files && e.target.files[0];
@@ -74,9 +75,9 @@ export default function PhoneUpdate({base, http, apps, onDone, state, setState})
         if (!file) { return; }
         const update = updateFile(file.name);
         if (!update) {
-            setState({bad: true, text: file.name + ' isn\'t a NAC update file. Choose nac-release-<version>.tar.gz, ' +
+            setState({bad: true, text: t('{file} isn\'t a NAC update file. Choose nac-release-<version>.tar.gz, ' +
                 'nac-update-<app>-<version>.tar.gz or nac-speedmap-<region>-<date>.dat, renamed back if the ' +
-                'phone added something like " (1)" to the name.'});
+                'phone added something like " (1)" to the name.', {file: file.name})});
             return;
         }
         const older = olderText(update, apps);
@@ -87,18 +88,19 @@ export default function PhoneUpdate({base, http, apps, onDone, state, setState})
     return <div className="np-transfers" data-testid="np-upload">
         <input ref={input} type="file" accept=".gz,.dat" style={{display: 'none'}} onChange={chosen}
             data-testid="np-upload-file" />
-        {ask ? <div className="np-downgrade" role="alertdialog" aria-label="Install older version" data-testid="np-upload-ask">
-            <h2>Install an older version?</h2>
-            <div>{ask.text} Installation will briefly stop affected apps.</div>
-            <div className="np-btns np-confirm"><Button onClick={() => setAsk(null)}>Cancel</Button>
-                <Button primary onClick={() => upload(ask.file)}>Install</Button></div></div> :
+        {ask ? <div className="np-downgrade" role="alertdialog" aria-label={t('Install older version')} data-testid="np-upload-ask">
+            <h2>{t('Install an older version?')}</h2>
+            <div>{ask.text} {t('Installation will briefly stop affected apps.')}</div>
+            <div className="np-btns np-confirm"><Button onClick={() => setAsk(null)}>{t('Cancel')}</Button>
+                <Button primary onClick={() => upload(ask.file)}>{t('Install')}</Button></div></div> :
             <div className="np-transfer">
-                <div><h2>Install an update from this device</h2>
-                    Choose a NAC release, app update or speed limit map.
-                    <strong className="np-install-warning">Installation starts immediately and briefly stops affected apps.</strong>
+                <div><h2>{t('Install an update from this device')}</h2>
+                    {t('Choose a NAC release, app update or speed limit map.')}{' '}
+                    <strong className="np-install-warning">
+                        {t('Installation starts immediately and briefly stops affected apps.')}</strong>
                 </div>
                 <div className="np-btns"><Button primary disabled={busy} onClick={() => input.current.click()}>
-                    Choose file</Button></div>
+                    {t('Choose file')}</Button></div>
             </div>}
         {state ? <div className={'np-copy' + (state.bad ? ' st-bad' : '')} role="status"
             data-testid="np-upload-status">{state.text}</div> : null}

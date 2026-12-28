@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {Button} from './shared/ui';
-import {readLogs, bytesText} from './model';
+import {readLogs, bytesText, serverText} from './model';
+import {t} from './i18n';
 
 const POLL = 1000;
 const PATIENCE = 30000;     // for the download to start, and for the NAC to answer
@@ -20,7 +21,7 @@ export default function LogDownload({bridge, url}) {
         cancel.current = bridge.request('GET', 'logs.json', null, (problem, reply) => {
             cancel.current = null;
             const read = problem ? null : readLogs(reply);
-            done(problem ? problem.message : read ? '' : 'Unexpected answer from the App service.', read && read.download);
+            done(problem ? serverText(problem.message) : read ? '' : t('Unexpected answer from the App service.'), read && read.download);
         });
     }
     // before: the number of the last download before this one (null: this one was seen running); since: the last sign of progress
@@ -30,8 +31,8 @@ export default function LogDownload({bridge, url}) {
             if (download && (active(download) || download.number !== before)) {
                 show(download);
             } else if (late) {
-                setState({bad: true, text: problem ? 'No connection to the NAC. Check the download in the browser.' :
-                    'The download didn\'t start. Try again.'});
+                setState({bad: true, text: problem ? t('No connection to the NAC. Check the download in the browser.') :
+                    t('The download didn\'t start. Try again.')});
             } else {
                 later(before, since);
             }
@@ -41,15 +42,16 @@ export default function LogDownload({bridge, url}) {
         const size = bytesText(download.bytes);
         if (active(download)) {
             setState(download.state === 'preparing' ? preparing :
-                {busy: true, button: 'Downloading...', text: 'Downloading... ' + size + ' so far.'});
+                {busy: true, button: t('Downloading...'), text: t('Downloading... {size} so far.', {size})});
             later(null, Date.now());                        // seen running: the next other state is its end
         } else if (download.state === 'done') {
-            setState({text: 'Download finished (' + size + '). The ZIP file is with this device\'s downloads.'});
+            setState({text: t('Download finished ({size}). The ZIP file is with this device\'s downloads.', {size})});
         } else {
-            setState({bad: true, text: 'The download was interrupted. Try again.'});
+            setState({bad: true, text: t('The download was interrupted. Try again.')});
         }
     }
-    const preparing = {busy: true, button: 'Preparing...', text: 'Collecting the logs on the NAC. The download starts by itself.'};
+    const preparing = {busy: true, button: t('Preparing...'),
+        text: t('Collecting the logs on the NAC. The download starts by itself.')};
 
     function tap() {
         clearTimeout(timer.current);
@@ -57,7 +59,7 @@ export default function LogDownload({bridge, url}) {
         setState(preparing);
         ask((problem, download) => {
             if (problem) {
-                setState({bad: true, text: 'Not downloaded: ' + problem});
+                setState({bad: true, text: t('Not downloaded: {why}', {why: problem})});
             } else if (download && active(download)) {      // another device's, or from before a reload
                 show(download);
             } else {
@@ -65,7 +67,7 @@ export default function LogDownload({bridge, url}) {
                 if (download) {
                     later(download.number, Date.now());
                 } else {                                    // an App service from before "download"
-                    setState({text: 'Download requested. It can take a minute to start.'});
+                    setState({text: t('Download requested. It can take a minute to start.')});
                 }
             }
         });
@@ -83,9 +85,9 @@ export default function LogDownload({bridge, url}) {
     const busy = !!state && !!state.busy;
     return <div>
         <div className="np-transfer" data-testid="np-download">
-            <div><h2>This device</h2>Save all logs in one ZIP file.</div>
+            <div><h2>{t('This device')}</h2>{t('Save all logs in one ZIP file.')}</div>
             <div className="np-btns"><Button primary disabled={busy} onClick={tap}>
-                {busy ? state.button : 'Download logs'}</Button></div>
+                {busy ? state.button : t('Download logs')}</Button></div>
         </div>
         {state ? <div className={'np-copy' + (state.bad ? ' st-bad' : '')} role="status"
             data-testid="np-download-status">{state.text}</div> : null}

@@ -5,7 +5,8 @@
     "description": "The NAC settings page: a Preact page opened from the bridge's web app, served by nac-appserver",
     "scripts": {
         "build": "webpack --config webpack.config.js && node check-page.cjs",
-        "test": "npm run build && node --test test/model.test.mjs test/page.test.cjs",
+        "test": "npm run build && node --test test/model.test.mjs test/page.test.cjs test/lang.test.cjs",
+        "lang": "node lang.cjs",
         "check-shared": "node check-shared.cjs"
     },
     "dependencies": {

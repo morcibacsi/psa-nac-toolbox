@@ -1,9 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {Frame, Nav, Row, Switch, Choice, Options, Stepper, Button, RefreshButton} from './shared/ui';
 import {readSettings, appSummary, versionText, stepOf, limits, parseInt10, rangeText, appliedText, valuesOf,
-    changes, put, putIn} from './model';
+    changes, put, putIn, serverText} from './model';
 import Logs from './Logs';
-import {catalog, summary} from './catalog';
+import {catalog, summary, languageRows} from './catalog';
+import {t, tn, N, setLanguage, chosenLanguage, languageName} from './i18n';
 import {Settings, Home, Icon, Preview, ServiceSummary, PlatformSummary, NavigationSummary, SwipeSummary,
     SpeedSummary, SpeedStatus, About} from './Toolbox';
 import {SwipeDetails, UsbDetails, ServiceDetails, GuidanceDetails} from './ToolboxDetails';
@@ -12,35 +13,43 @@ import PhoneUpdate from './PhoneUpdate';
 import PhoneQr from './PhoneQr';
 
 const settingDescriptions = {
-    'topswipe/ZONE_X0': ['Left edge (px)'],
-    'topswipe/ZONE_X1': ['Right edge (px)'],
-    'topswipe/ZONE_Y0': ['Top edge (px)'],
-    'topswipe/ZONE_Y1': ['Bottom edge (px)'],
-    'topswipe/STEP_PX': ['Step size (px)', 'Shorter steps increase sensitivity.'],
-    'topswipe/DEADZONE_PX': ['Dead zone (px)', 'Distance ignored at the start of a swipe.'],
-    'topswipe/MAX_STEPS': ['Step limit', 'Maximum volume steps per touch report.'],
-    'aawifi/WIRELESS': ['Wireless Android Auto', 'Restarts Bluetooth'],
-    'aafs/FULLSCREEN': ['Full screen', 'Restarts Bluetooth'],
-    'aawifi/CLIENT_OFF': ['Pause NAC Wi-Fi', 'Disconnect from other Wi-Fi networks during a wireless session.'],
-    'aawifi/IDLE': ['Hotspot timeout (seconds)', 'Turn off the hotspot when no phone or session is connected.'],
-    'aawifi/RESCUE': ['Automatic recovery', 'Restart Bluetooth or reset Wi-Fi if stuck, even with wireless off. Never during calls or sessions.'],
-    'aawifi/STUCK': ['Connection timeout (seconds)', 'How long to wait for a phone to start Android Auto before treating it as stuck.'],
-    'aafs/HIDE_COLUMNS': ['Hide side columns', 'Hide the NAC side panels while Android Auto is in full screen.'],
-    'aanav/ENABLED': ['Turn-by-turn directions', 'Receive directions from Android Auto.'],
-    'aanav/CLUSTER': ['Show on cluster', 'Show turns on the car’s displays.'],
-    'aanav/START': ['Request directions', 'Ask the phone to start sending turns.'],
-    'aanav/TURN_IMAGE': ['Turn images', 'Receive turn graphics from the phone on the next connection.'],
-    'aanav/STREET_MAP': ['Street name characters', 'Replace letters the displays cannot show.'],
-    'aanav/QUIET_NAV': ['Hide NAC guidance', 'Hide the NAC’s own directions while Android Auto guides.'],
-    'aanav/TRACK_PROJECTION': ['Android Auto track layout', 'Send the track title to the cluster as Android Auto instead of USB. Some clusters show no title then.'],
-    'aanav/LANES': ['Request lane guidance', 'Experimental. Request lane data using Android Auto 1.6 on the next connection.'],
-    'aanav/LANE_TEXT': ['Lane details', 'Add street, distance remaining and arrival time to the lane image.'],
-    'aanav/LANE_TEST': ['Test junction images', 'Experimental. Only while parked with no route active. Cycles through nine images.'],
-    'aanav/LOG': ['Navigation logging', 'Record directions, including street names, and the NAC system log.'],
-    'aanav/CLUSTER_OFFSET': ['Cluster signal ID offset', 'Only for firmware the app does not recognize.'],
-    'appserver/AMP_HOLD': ['Amplifier prompt mute (ms)', 'Experimental, for cars with a HiFi amplifier. Against a burst of loud music when a voice prompt starts. 0 is off, try 60 first. Longer cuts the start of the prompt.'],
-    'speedlimit/ENABLED': ['Speed limits from OpenStreetMap', 'Send the map’s limit to the car in place of the NAC’s own.'],
-    'speedlimit/LOG': ['Speed limit logging', 'Record the position, road and limit every second. The log shows where you drove.']
+    'topswipe/ZONE_X0': [N('Left edge (px)')],
+    'topswipe/ZONE_X1': [N('Right edge (px)')],
+    'topswipe/ZONE_Y0': [N('Top edge (px)')],
+    'topswipe/ZONE_Y1': [N('Bottom edge (px)')],
+    'topswipe/STEP_PX': [N('Step size (px)'), N('Shorter steps increase sensitivity.')],
+    'topswipe/DEADZONE_PX': [N('Dead zone (px)'), N('Distance ignored at the start of a swipe.')],
+    'topswipe/MAX_STEPS': [N('Step limit'), N('Maximum volume steps per touch report.')],
+    'aawifi/WIRELESS': [N('Wireless Android Auto'), N('Restarts Bluetooth')],
+    'aafs/FULLSCREEN': [N('Full screen'), N('Restarts Bluetooth')],
+    'aawifi/CLIENT_OFF': [N('Pause NAC Wi-Fi'), N('Disconnect from other Wi-Fi networks during a wireless session.')],
+    'aawifi/IDLE': [N('Hotspot timeout (seconds)'), N('Turn off the hotspot when no phone or session is connected.')],
+    'aawifi/RESCUE': [N('Automatic recovery'),
+        N('Restart Bluetooth or reset Wi-Fi if stuck, even with wireless off. Never during calls or sessions.')],
+    'aawifi/STUCK': [N('Connection timeout (seconds)'),
+        N('How long to wait for a phone to start Android Auto before treating it as stuck.')],
+    'aafs/HIDE_COLUMNS': [N('Hide side columns'), N('Hide the NAC side panels while Android Auto is in full screen.')],
+    'aanav/ENABLED': [N('Turn-by-turn directions'), N('Receive directions from Android Auto.')],
+    'aanav/CLUSTER': [N('Show on cluster'), N('Show turns on the car’s displays.')],
+    'aanav/START': [N('Request directions'), N('Ask the phone to start sending turns.')],
+    'aanav/TURN_IMAGE': [N('Turn images'), N('Receive turn graphics from the phone on the next connection.')],
+    'aanav/STREET_MAP': [N('Street name characters'), N('Replace letters the displays cannot show.')],
+    'aanav/QUIET_NAV': [N('Hide NAC guidance'), N('Hide the NAC’s own directions while Android Auto guides.')],
+    'aanav/TRACK_PROJECTION': [N('Android Auto track layout'),
+        N('Send the track title to the cluster as Android Auto instead of USB. Some clusters show no title then.')],
+    'aanav/LANES': [N('Request lane guidance'),
+        N('Experimental. Request lane data using Android Auto 1.6 on the next connection.')],
+    'aanav/LANE_TEXT': [N('Lane details'), N('Add street, distance remaining and arrival time to the lane image.')],
+    'aanav/LANE_TEST': [N('Test junction images'),
+        N('Experimental. Only while parked with no route active. Cycles through nine images.')],
+    'aanav/LOG': [N('Navigation logging'), N('Record directions, including street names, and the NAC system log.')],
+    'aanav/CLUSTER_OFFSET': [N('Cluster signal ID offset'), N('Only for firmware the app does not recognize.')],
+    'appserver/AMP_HOLD': [N('Amplifier prompt mute (ms)'),
+        N('Experimental, for cars with a HiFi amplifier. Against a burst of loud music when a voice prompt starts. 0 is off, try 60 first. Longer cuts the start of the prompt.')],
+    'speedlimit/ENABLED': [N('Speed limits from OpenStreetMap'),
+        N('Send the map’s limit to the car in place of the NAC’s own.')],
+    'speedlimit/LOG': [N('Speed limit logging'),
+        N('Record the position, road and limit every second. The log shows where you drove.')]
 };
 
 // One setting's control. Module-level, so the int input keeps its focus across renders.
@@ -48,24 +57,24 @@ const settingDescriptions = {
 function SettingRow({app, setting, value, text, lo, hi, state, changed, onSet, onStep, onFlip, onText, onPick}) {
     const id = 'np-' + app + '-' + setting.key;
     // The save's outcome, then the range (an error alone, so it stands out)
-    const range = rangeText(setting, lo, hi);
+    const range = isLanguage(app, setting) ? '' : rangeText(setting, lo, hi);
     const description = settingDescriptions[app + '/' + setting.key];
-    const label = description ? description[0] :
-        setting.key === 'ENABLED' && app === 'topswipe' ? 'Swipe to change volume' : setting.label;
-    const tip = !state || !state.text ? range : state.bad ? state.text : state.text + ' · ' + range;
+    const label = description ? t(description[0]) :
+        setting.key === 'ENABLED' && app === 'topswipe' ? t('Swipe to change volume') : setting.label;
+    const tip = !state || !state.text ? range : state.bad || !range ? state.text : state.text + ' · ' + range;
     let control;
     if (setting.type === 'bool') {
-        control = <span><span className="np-toggle">{value ? 'On' : 'Off'}</span>
+        control = <span><span className="np-toggle">{value ? t('On') : t('Off')}</span>
             <Switch on={value} label={description ? label : setting.label} id={id} onToggle={onFlip} /></span>;
     } else if (setting.type === 'enum') {
         control = <Choice label={setting.label} value={value} onPick={onSet}
-            onOpen={onPick} choices={setting.choices.map(c => ({value: c, label: c}))} />;
+            onOpen={onPick} choices={choicesOf(app, setting)} />;
     } else {
         control = <Stepper id={id} label={description ? label : setting.label} text={text} numeric
             down={typeof value === 'number' && value > lo} up={typeof value === 'number' && value < hi}
             onStep={onStep} onInput={onText} />;
     }
-    const help = description && description[1];
+    const help = description && description[1] && t(description[1]);
     const hint = !help ? tip : setting.type === 'int' ? <span>{help}<br/>{tip}</span> :
         <span>{help}{setting.key === 'WIRELESS' || setting.key === 'FULLSCREEN' ? ' · ' : ' '}
             {state && state.text ? tip : <span style={{whiteSpace: 'nowrap'}}>{tip}</span>}</span>;
@@ -73,6 +82,11 @@ function SettingRow({app, setting, value, text, lo, hi, state, changed, onSet, o
         bad={!!(state && state.bad)}
         stack={!!description && setting.type === 'int'}
         changed={changed} onTap={setting.type === 'bool' ? onFlip : null}>{control}</Row>;
+}
+
+function isLanguage(app, setting) { return app === 'appserver' && setting.key === 'LANGUAGE'; }
+function choicesOf(app, setting) {
+    return setting.choices.map(c => ({value: c, label: isLanguage(app, setting) ? languageName(c) : c}));
 }
 
 function Notice({title, children}) {
@@ -102,8 +116,8 @@ export default function App({bridge, onClose, phone, http}) {
 
     const apps = loaded ? loaded.apps : [];
     const tiles = catalog(apps);
-    const settings = {key: '#settings', title: 'Settings',
-        links: tiles.concat({key: '#about', title: 'About', icon: 'about', apps: [], rows: [], links: []})};
+    const settings = {key: '#settings', title: t('Settings'), rows: languageRows(apps),
+        links: tiles.concat({key: '#about', title: t('About'), icon: 'about', apps: [], rows: [], links: []})};
     let current = null;
     let links = tiles.concat(settings);
     const valid = [];
@@ -132,23 +146,38 @@ export default function App({bridge, onClose, phone, http}) {
     }
 
     function load() {
-        if (request.current || dirty) { return; }
+        if (!dirty) { read(''); }
+    }
+    // Reads the settings, then the texts in the page's language, which the settings say: both
+    // before showing anything, so the page doesn't change its language while it is looked at.
+    function read(done) {
+        if (request.current) { return; }
         setLoading(true);
         setError('');
         request.current = bridge.request('GET', 'settings.json', null, (problem, data) => {
             request.current = null;
-            setLoading(false);
-            if (problem) { setError(problem.message); return; }
-            const read = readSettings(data);
-            setError(read.problem || '');
-            if (read.problem) { return; }
-            setLoaded(read);
-            const shown = {};
-            read.apps.forEach(app => { shown[app.app] = valuesOf(app); });
-            setSaved(shown);
-            reset(shown);
-            setPicker(null);
+            if (problem) { setLoading(false); setError(serverText(problem.message)); return; }
+            const lang = chosenLanguage(readSettings(data).apps || [], window.navigator);
+            if (lang === 'en') { setLanguage('en', null); show(data, done); return; }
+            request.current = bridge.request('GET', 'language.json', {lang}, (missing, file) => {
+                request.current = null;
+                setLanguage(lang, missing ? null : file);       // none: English
+                show(data, done);
+            });
         });
+    }
+    function show(data, done) {
+        setLoading(false);
+        const read = readSettings(data);
+        setError(read.problem || '');
+        if (read.problem) { return; }
+        setLoaded(read);
+        const shown = {};
+        read.apps.forEach(app => { shown[app.app] = valuesOf(app); });
+        setSaved(shown);
+        reset(shown);
+        setPicker(null);
+        if (done) { setMessage(t(done)); }
     }
 
     useEffect(() => {
@@ -202,7 +231,7 @@ export default function App({bridge, onClose, phone, http}) {
         const s = row.setting;
         const id = idOf(row);
         if (s.type === 'status') {
-            return <Row key={id} path={s.key} label={s.label} mods="np-status-row">{s.value}</Row>;
+            return <Row key={id} path={s.key} label={s.label} mods="np-status-row">{serverText(s.value)}</Row>;
         }
         const value = values[name][s.key];
         const range = s.type === 'int' ? limits(name, s, values[name]) : {lo: 0, hi: 0};
@@ -235,11 +264,11 @@ export default function App({bridge, onClose, phone, http}) {
         function send(i) {
             const change = pending[i];
             const id = change.app + '/' + change.key;
-            setProgress('Saving ' + (i + 1) + ' of ' + pending.length + '...');
+            setProgress(t('Saving {n} of {all}...', {n: i + 1, all: pending.length}));
             request.current = bridge.request('POST', 'settings.json', change, (problem, reply) => {
                 request.current = null;
                 if (problem || !reply || reply.value !== change.value) {
-                    const text = 'Not saved: ' + (problem ? problem.message : 'Unexpected response');
+                    const text = t('Not saved: {why}', {why: problem ? serverText(problem.message) : t('Unexpected response')});
                     setStates(all => put(all, id, {bad: true, text}));
                     setError(id + ' · ' + text);
                     setProgress('');
@@ -251,14 +280,16 @@ export default function App({bridge, onClose, phone, http}) {
                 setProgress('');
                 setTexts({});
                 if (next) { navigate(next); }
-                setMessage('Changes saved');
+                if (pending.some(c => c.app === 'appserver' && c.key === 'LANGUAGE')) {
+                    read(N('Changes saved'));       // again, in the new language
+                } else { setMessage(t('Changes saved')); }
             });
         }
         send(0);
     }
 
-    const title = leave ? 'Unsaved changes' : open ? open.setting.label :
-        phone && key === '#gesture' ? 'Gestures' : current ? current.title : 'NAC Toolbox';
+    const title = leave ? t('Unsaved changes') : open ? open.setting.label :
+        phone && key === '#gesture' ? t('Gestures') : current ? current.title : 'NAC Toolbox';
     const update = (key === 'usbupdate' || key === '#result') && updateInfo(loaded.log);
     const logs = key === '#log';
     const about = key === '#about';
@@ -270,43 +301,43 @@ export default function App({bridge, onClose, phone, http}) {
     const speed = key === 'speedlimit' && rows.length && !current.apps[0].problem;
     const side = current && (logs || about || (current.apps && current.apps.length)) && !leave && !open && !busy ?
         <Preview item={current} values={values} update={update} remote={!!phone} /> : null;
-    const context = logs ? (drives ? 'Choose a drive' : 'Export and history') :
-        about ? 'Project page' :
-        service ? (rows.some(row => row.setting.key === 'PHONE') ? 'Remote access' : 'Service details') :
-        update ? 'Updater ' + versionText(current.apps[0].version) :
-        speed ? (phone ? 'OpenStreetMap' : 'Changes are used at once') :
-        phone && key === 'topswipe' ? 'Volume control' :
-        navigation ? (advanced ? 'Navigation' : 'Android Auto') :
-        advanced ? platform.title : platform ? 'App settings' :
+    const context = logs ? (drives ? t('Choose a drive') : t('Export and history')) :
+        about ? t('Project page') :
+        service ? (rows.some(row => row.setting.key === 'PHONE') ? t('Remote access') : t('Service details')) :
+        update ? t('Updater {version}', {version: versionText(current.apps[0].version)}) :
+        speed ? (phone ? 'OpenStreetMap' : t('Changes are used at once')) :
+        phone && key === 'topswipe' ? t('Volume control') :
+        navigation ? (advanced ? t('Navigation') : 'Android Auto') :
+        advanced ? platform.title : platform ? t('App settings') :
         current && current.apps && current.apps.length ?
         (current.title === current.apps[0].title ?
-            appSummary(current.apps[0]) : current.apps[0].title) : plural(apps.length, 'app');
-    const status = progress || (loading ? 'Reading the settings...' : error ||
-        (invalid.length ? (phone && swipe ? 'Check value' : 'Check the highlighted value before applying') : pending.length ?
-            plural(pending.length, 'unsaved change') : message || context));
+            appSummary(current.apps[0]) : current.apps[0].title) : tn(apps.length, '{n} app', '{n} apps');
+    const status = progress || (loading ? t('Reading the settings...') : error ||
+        (invalid.length ? (phone && swipe ? t('Check value') : t('Check the highlighted value before applying')) :
+            pending.length ? tn(pending.length, '{n} unsaved change', '{n} unsaved changes') : message || context));
     let body;
     if (busy) {
         body = <div className="np-empty">{status}</div>;
     } else if (!loaded) {
-        body = <Notice title="The settings can't be read">
-            {error}. If the App service on the NAC is older than this page, update it (USB stick or the manager).
-            <div className="np-btns"><Button primary onClick={load}>Try again</Button></div></Notice>;
+        body = <Notice title={t('The settings can\'t be read')}>
+            {error}. {t('If the App service on the NAC is older than this page, update it (USB stick or the manager).')}
+            <div className="np-btns"><Button primary onClick={load}>{t('Try again')}</Button></div></Notice>;
     } else if (leave) {
-        body = <Notice title={invalid.length ? 'Fix the invalid value or discard your edits.' : 'Apply changes before leaving?'}>
+        body = <Notice title={invalid.length ? t('Fix the invalid value or discard your edits.') : t('Apply changes before leaving?')}>
             <div className="np-btns">
-                <Button onClick={() => setLeave(null)}>Stay</Button>
-                <Button onClick={() => { reset(saved); setError(''); navigate(leave); }}>Discard</Button>
-                <Button primary disabled={!!invalid.length} onClick={apply}>Apply</Button>
+                <Button onClick={() => setLeave(null)}>{t('Stay')}</Button>
+                <Button onClick={() => { reset(saved); setError(''); navigate(leave); }}>{t('Discard')}</Button>
+                <Button primary disabled={!!invalid.length} onClick={apply}>{t('Apply')}</Button>
             </div></Notice>;
     } else if (open) {
         const s = open.setting;
-        body = <Options choices={s.choices.map(c => ({value: c, label: c}))} value={values[open.app.app][s.key]}
+        body = <Options choices={choicesOf(open.app.app, s)} value={values[open.app.app][s.key]}
             onPick={choice => { setPicker(null); edit(open, choice); }} />;
     } else if (!current) {
         body = <Home items={tiles} values={values} showStatus={showStatus} open={enter} log={loaded.log} phone={phone} />;
     } else if (key === '#settings') {
         body = <Settings apps={apps} showStatus={showStatus} toggle={() => setShowStatus(v => !v)} open={installed}
-            about={() => enter('#about')} />;
+            about={() => enter('#about')}>{rows.map(renderRow)}</Settings>;
     } else if (about) {
         body = <About phone={!!phone}/>;
     } else if (key === '#log') {
@@ -326,10 +357,10 @@ export default function App({bridge, onClose, phone, http}) {
                 null}
             {phone && <div className="np-compact">
                 <Icon name="usbupdate"/><strong>{update.title}</strong>
-                <div>Last USB update · {update.date}</div>
+                <div>{t('Last USB update')} · {update.date}</div>
             </div>}
             <UsbDetails bridge={bridge} item={current} update={update} enter={enter}/>
-            {current.apps[0].problem && <Notice title="USB updates">{current.apps[0].problem}</Notice>}
+            {current.apps[0].problem && <Notice title={t('USB updates')}>{current.apps[0].problem}</Notice>}
             {rows.map(renderRow)}
         </div>;
     } else if (speed) {
@@ -349,29 +380,32 @@ export default function App({bridge, onClose, phone, http}) {
         const items = links.map(item => ({
             key: item.key, title: item.title,
             summary: key === '#more' || item.key === '#log' ? summary(item, values) : item.rows.some(row => invalid.indexOf(idOf(row)) >= 0) ?
-                'Check the highlighted value' : plural(item.rows.length, 'setting')
+                t('Check the highlighted value') : tn(item.rows.length, '{n} setting', '{n} settings')
         }));
         body = <div className={platform || navigation ? 'np-platform np-controls ' + (advanced ? 'np-advanced' : 'np-primary') :
             key === 'topswipe' ? 'np-primary' : ''}>
             {platform && phone && <PlatformSummary item={current} values={values} compact/>}
             {navigation && phone && <NavigationSummary item={current} values={values} compact/>}
             {current.apps.map(app => app.problem ?
-                <Notice key={app.app} title="The settings description can't be read">{app.problem}</Notice> :
+                <Notice key={app.app} title={t('The settings description can\'t be read')}>{app.problem}</Notice> :
                 !app.settings || !app.settings.length ? <div key={app.app} className="np-empty">
-                    {app.title}: This app has no settings to change here.</div> : null)}
+                    {app.title}: {t('This app has no settings to change here.')}</div> : null)}
             {key === '#guidance' ? <GuidanceDetails rows={rows} renderRow={renderRow}/> : rows.map(renderRow)}
-            {items.length ? <Nav items={items} label="More settings" onOpen={enter} /> : null}
+            {items.length ? <Nav items={items} label={t('More settings')} onOpen={enter} /> : null}
         </div>;
     }
     const actions = leave || busy || open || drives ? null : dirty ?
-        <Button primary disabled={!!invalid.length} onClick={apply}>Apply</Button> :
+        <Button primary disabled={!!invalid.length} onClick={apply}>{t('Apply')}</Button> :
         <span><RefreshButton onClick={load} /><Button onClick={() => current ? go([]) : enter('#settings')}>
-            <Icon name={current ? 'home' : 'settings'} />{current ? 'Home' : 'Settings'}</Button></span>;
+            <Icon name={current ? 'home' : 'settings'} />{current ? t('Home') : t('Settings')}</Button></span>;
     const responsive = logs || update || service || platform || navigation || swipe || speed || about;
-    return <Frame wide={!!side} mods={responsive ? 'np np-responsive' : 'np'} label="NAC apps and settings" title={title} status={status}
+    // The shared Frame's Back button gets its text from the styles.
+    const backText = t('Back');
+    const backStyle = !phone && backText !== 'Back' &&
+        '.np .st-back{width:auto;padding:0 .7em 0 2.1em;}.np .st-back:before{content:"' + backText.replace(/["\\<]/g, '') + '";}';
+    return <div>{backStyle && <style type="text/css">{backStyle}</style>}<Frame wide={!!side} mods={responsive ? 'np np-responsive' : 'np'} label={t('NAC apps and settings')} title={title} status={status}
         kind={error || invalid.length ? 'error' : ''} statusId="np-status" onBack={back} backDisabled={!!progress}
-        nav={side} resetKey={key + '|' + picker + '|' + !!leave + '|' + !!drives} actions={actions}>{body}</Frame>;
+        nav={side} resetKey={key + '|' + picker + '|' + !!leave + '|' + !!drives} actions={actions}>{body}</Frame></div>;
 }
 
 function idOf(row) { return row.app.app + '/' + row.setting.key; }
-function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }

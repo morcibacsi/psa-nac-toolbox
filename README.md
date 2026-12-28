@@ -90,6 +90,13 @@ session the secured coding store checks; see
 
 ![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Navigation, Swipe volume, USB updates, Logs and App service](docs/images/nac-toolbox-settings.png)
 
+**It speaks your language:** the page follows the language set on the NAC, also when you change it
+while the page is open. It's in English, Hungarian, Polish and Russian so far, or choose one yourself
+under **Settings → Language of this page**. To add yours, see the
+[translation guide](docs/guides/TRANSLATING.md): it's mostly translating one text file.
+
+![The same NAC Toolbox page in Polish](docs/images/nac-toolbox-settings-pl.png)
+
 ## NAC UNCHAINED
 
 [**NAC UNCHAINED**](https://github.com/Omelnyk55/nac_unchained) by Omelnyk55 is a popular set of

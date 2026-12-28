@@ -83,7 +83,7 @@ _SETTING_PARAMS["aafs"] = [
 an_defaults = an.AanavSettings()
 _SETTING_PARAMS["aanav"] = [
     _setting_param("aanav", key, f"Android Auto turns — {an.HELP.get(key, key)}", getattr(an_defaults, key))
-    for key in (*an.SWITCHES, "CLUSTER_OFFSET")
+    for key in (*an.SWITCHES, *an.NUMBERS)
 ]
 _SETTING_PARAMS["aanav"].append(_setting_param(
     "aanav", "MAP", "Android Auto turns — street-name replacements (from>to, space separated)",

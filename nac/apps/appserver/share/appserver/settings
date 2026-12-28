@@ -6,4 +6,3 @@ apply=live
 # KEY  TYPE  RANGE  DEFAULT  LABEL
 PHONE  bool  -      0        "Open this page from a phone on the bridge's Wi-Fi (http://<bridge>/nac)"
 LANGUAGE enum auto|en|hu|pl|ru auto "Language of this page"
-AMP_HOLD int  0..400 0       "Cars with a HiFi amplifier: mute this long when a voice prompt starts (ms, 0: off)"

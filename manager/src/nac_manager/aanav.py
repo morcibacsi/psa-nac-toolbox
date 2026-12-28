@@ -49,11 +49,17 @@ HELP = {
     "CLUSTER": "1 = also show the turns on the car's displays (CAN 0x169, street name; nac-appserver)",
     "STREET_MAP": "1 = in street names for the displays, replace letters as the MAP lines say",
     "CLUSTER_OFFSET": "only for a firmware the App service doesn't know: added to the displays' signal IDs from 900 up (docs/research/SENSOR_INJECT_44.md)",
+    "MUSIC_DUCK": "for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts: "
+                  "lower the music for this many ms, try 800; 0 = off (at the next prompt)",
 }
 SWITCHES = ("ENABLED", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT", "QUIET_NAV",
             "TRACK_PROJECTION", "LANE_TEST", "LOG")
 # CLUSTER_OFFSET's range: cluster.h's CLUSTER_OFFSET_MAX (docs/research/SENSOR_INJECT_44.md)
 OFFSET_MAX = 200
+# MUSIC_DUCK's range: duck.h's DUCK_MAX_MS
+DUCK_MAX = 3000
+# the settings that are numbers, and their highest value
+NUMBERS = {"MUSIC_DUCK": DUCK_MAX, "CLUSTER_OFFSET": OFFSET_MAX}
 
 # Street name replacements, for letters a display can't draw (the bench MATT shows
 # "ő" as "_"): the same defaults as CLUSTER_DEFAULT_MAP in nac/apps/appserver/src/cluster.h.
@@ -75,13 +81,13 @@ class AanavSettings:
     TRACK_PROJECTION: int = 0
     LANE_TEST: int = 0  # experiment, off by default
     LOG: int = 0       # the directions have the route in them: only when asked for
+    MUSIC_DUCK: int = 0
     CLUSTER_OFFSET: int = 0
     MAP: tuple[tuple[str, str], ...] = DEFAULT_MAP
 
     def errors(self) -> dict[str, str]:
         errs = {k: "0 or 1" for k in SWITCHES if getattr(self, k) not in (0, 1)}
-        if not 0 <= self.CLUSTER_OFFSET <= OFFSET_MAX:
-            errs["CLUSTER_OFFSET"] = f"0 to {OFFSET_MAX}"
+        errs |= {k: f"0 to {top}" for k, top in NUMBERS.items() if not 0 <= getattr(self, k) <= top}
         problems = [p for p in (map_problem(f, t) for f, t in self.MAP) if p]
         if len(self.MAP) > MAP_MAX:
             problems.append(f"at most {MAP_MAX} replacements")
@@ -126,7 +132,7 @@ def render_conf(s: AanavSettings) -> bytes:
         "# Written by nac-uart-manager (Tasks > Android Auto turn-by-turn: settings); edits by hand are fine.",
         "",
     ]
-    for key in SWITCHES + ("CLUSTER_OFFSET",):
+    for key in (*SWITCHES, *NUMBERS):
         line = f"{key}={getattr(s, key)}"
         lines.append(f"{line:<18} # {HELP[key]}")
     lines += [
@@ -165,8 +171,8 @@ def parse_conf(text: str) -> AanavSettings:
         key, value = kv
         if key in SWITCHES and value[:1] in ("0", "1"):
             setattr(s, key, int(value[0]))
-        elif key == "CLUSTER_OFFSET" and value.isascii() and value.isdigit() and int(value) <= OFFSET_MAX:
-            s.CLUSTER_OFFSET = int(value)
+        elif key in NUMBERS and value.isascii() and value.isdigit() and int(value) <= NUMBERS[key]:
+            setattr(s, key, int(value))
         elif key == "MAP":
             seen_map = True
             if ">" in value:

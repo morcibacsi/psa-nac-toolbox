@@ -16,4 +16,5 @@ QUIET_NAV    bool  -      1        "Keep the NAC's own navigation off the displa
 TRACK_PROJECTION bool - 0       "Send the track in the cluster's Android Auto layout (some clusters show nothing)"
 LANE_TEST    bool  -      0        "Experiment: show the display's 9 junction pictures (only while parked, without a route)"
 LOG          bool  -      0        "Log the directions and the NAC's system log (to find problems)"
+MUSIC_DUCK   int  0..3000 0      "Cars with a HiFi amplifier: lower the music this long when a voice prompt starts (ms, 0: off)"
 CLUSTER_OFFSET int 0..200 0        "Cluster signal ID offset, only for a firmware the app does not know"

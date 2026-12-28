@@ -32,6 +32,8 @@
  *     also waits 2 minutes for the car before its Bluetooth pairing step, so
  *     the hook hands the service the pairing request itself, with the phone
  *     remembered from the last real one ("Bluetooth at 1.6" below).
+ *  7. with MUSIC_DUCK above 0 in CONF_PATH, lowers the music for that long when
+ *     a voice prompt starts ("the music at a prompt" below).
  *
  * It changes nothing else: every other call goes to the real functions. It is
  * a no-op in any process other than the projection service, and when
@@ -54,6 +56,7 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "duck.h"
 #include "navpb.h"
 #include "nmelib.h"
 
@@ -905,6 +908,213 @@ int CinemoCreateAndroidAuto(void **out)
         emit("status", "\"msg\":\"another vtable, not hooked\"");
     }
     return rc;
+}
+
+/* ---- the music at a prompt (MUSIC_DUCK) ------------------------------------ */
+
+/* Cinemo's libNmeAudioDevice.so plays the music on hw:imxesai,1 and each voice
+ * prompt on hw:imxspdif,0, which it opens for every part of an announcement.
+ * It calls libasound.so.2 by name, so these come first (LD_PRELOAD); everything
+ * goes on to the real ones. Opening the voice's device starts the time, and
+ * the music is lowered as it is written, before the at most 100 ms the sound
+ * card has queued. With LOG=1 the log also has the music's level as the phone
+ * sent it, which shows when the phone itself lowered it.
+ *
+ * Nothing is read or logged on the music's thread. */
+#define MUSIC_DEVICE "imxesai"
+#define VOICE_DEVICE "imxspdif"
+#define PCM_PLAYBACK 0
+#define PCM_S16_LE 2
+#define PCM_NONE (-38)              /* -ENOSYS: no libasound */
+#define DUCK_SAMPLES (2 * 16384)    /* more than the device's whole buffer */
+#define LEVEL_MS 50
+#define LEVEL_COUNT 40
+
+typedef int (*pcm_open_fn)(void **pcm, const char *name, int stream, int mode);
+typedef int (*pcm_close_fn)(void *pcm);
+typedef long (*pcm_write_fn)(void *pcm, const void *buffer, unsigned long frames);
+
+static struct duck g_duck;
+static void *volatile g_music, *volatile g_voice;
+static volatile int g_music_new;    /* its format isn't known yet */
+static int g_music_rate, g_music_channels;  /* 0 channels: a format we leave alone */
+static volatile int g_levels_on;
+static volatile long g_levels_start;
+static unsigned g_level_sum[LEVEL_COUNT], g_level_n[LEVEL_COUNT];
+
+static void *alsa(const char *name)
+{
+    static void *lib;
+    if (!lib)
+        lib = dlopen("libasound.so.2", RTLD_LAZY | RTLD_NOLOAD);  /* its caller has it loaded */
+    return lib ? dlsym(lib, name) : NULL;
+}
+
+/* The settings, at each prompt: on the voice's thread, which is about to open a device anyway */
+static int duck_setting(int *log)
+{
+    static char buf[8192];
+    int fd, n, ms;
+
+    pthread_mutex_lock(&g_lock);
+    *log = logging();
+    fd = open(CONF_PATH, O_RDONLY | O_CLOEXEC);
+    n = fd >= 0 ? (int)read(fd, buf, sizeof buf - 1) : 0;
+    if (fd >= 0)
+        close(fd);
+    buf[n > 0 ? n : 0] = 0;
+    ms = duck_conf(buf);
+    pthread_mutex_unlock(&g_lock);
+    return ms;
+}
+
+static void levels_log(void)
+{
+    char text[LEVEL_COUNT * 7 + 1];
+    int n = 0, used = LEVEL_COUNT;
+
+    if (!g_levels_on)
+        return;
+    g_levels_on = 0;
+    while (used && !g_level_n[used - 1])
+        used--;
+    text[0] = 0;
+    for (int i = 0; i < used; i++)
+        n += snprintf(text + n, sizeof text - n, i ? ",%u" : "%u",
+                      g_level_n[i] ? g_level_sum[i] / g_level_n[i] : 0);
+    emit("status", "\"msg\":\"music at a prompt\",\"start\":%ld,\"step\":%d,\"levels\":\"%s\"", g_levels_start,
+         LEVEL_MS, text);
+}
+
+int snd_pcm_open(void **pcm, const char *name, int stream, int mode)
+{
+    static pcm_open_fn real;
+    int log = 0, ms = 0, voice, rc;
+
+    if (!real)
+        real = (pcm_open_fn)alsa("snd_pcm_open");
+    if (!real)
+        return PCM_NONE;
+    if (!name || stream != PCM_PLAYBACK || !active())
+        return real(pcm, name, stream, mode);
+    voice = strstr(name, VOICE_DEVICE) != NULL;
+    if (voice && g_music) {
+        ms = duck_setting(&log);
+        duck_start(&g_duck, now_ms(), ms);
+        if (log) {
+            g_levels_on = 0;
+            memset(g_level_sum, 0, sizeof g_level_sum);
+            memset(g_level_n, 0, sizeof g_level_n);
+            g_levels_start = now_ms();
+            g_levels_on = 1;
+        }
+    }
+    rc = real(pcm, name, stream, mode);
+    if (rc == 0 && voice) {
+        g_voice = *pcm;
+    } else if (rc == 0 && strstr(name, MUSIC_DEVICE)) {
+        g_music_new = 1;
+        g_music = *pcm;
+    }
+    if (ms && log)
+        emit("status", "\"msg\":\"music lowered for a prompt\",\"ms\":%d", ms);
+    return rc;
+}
+
+int snd_pcm_close(void *pcm)
+{
+    static pcm_close_fn real;
+    int voice = pcm && pcm == g_voice, rc;
+
+    if (!real)
+        real = (pcm_close_fn)alsa("snd_pcm_close");
+    if (!real)
+        return PCM_NONE;
+    if (pcm && pcm == g_music)
+        g_music = NULL;
+    if (voice)
+        g_voice = NULL;
+    rc = real(pcm);
+    if (voice)
+        levels_log();
+    return rc;
+}
+
+/* Only 16-bit music in one or two channels is touched */
+static void music_format(void *pcm)
+{
+    static unsigned long params[1024 / sizeof(unsigned long)];  /* snd_pcm_hw_params_t: 604 bytes */
+    unsigned long (*size)(void) = (unsigned long (*)(void))alsa("snd_pcm_hw_params_sizeof");
+    int (*current)(void *, void *) = (int (*)(void *, void *))alsa("snd_pcm_hw_params_current");
+    int (*format)(const void *, int *) = (int (*)(const void *, int *))alsa("snd_pcm_hw_params_get_format");
+    int (*channels)(const void *, unsigned *) =
+        (int (*)(const void *, unsigned *))alsa("snd_pcm_hw_params_get_channels");
+    int (*rate)(const void *, unsigned *, int *) =
+        (int (*)(const void *, unsigned *, int *))alsa("snd_pcm_hw_params_get_rate");
+    unsigned c = 0, r = 0;
+    int f = -1, dir = 0;
+
+    g_music_channels = 0;
+    if (!size || !current || !format || !channels || !rate || size() > sizeof params)
+        return;
+    memset(params, 0, sizeof params);
+    if (current(pcm, params) < 0 || format(params, &f) < 0 || channels(params, &c) < 0 ||
+        rate(params, &r, &dir) < 0 || f != PCM_S16_LE || c < 1 || c > 2 || r < 8000)
+        return;
+    g_music_rate = (int)r;
+    g_music_channels = (int)c;
+}
+
+static long pcm_write(pcm_write_fn real, void *pcm, const void *buffer, unsigned long frames)
+{
+    static short out[DUCK_SAMPLES];
+    long now, rc;
+
+    if (!real)
+        return PCM_NONE;
+    if (!pcm || pcm != g_music || !buffer || (!duck_busy(&g_duck) && !g_levels_on))
+        return real(pcm, buffer, frames);
+    if (g_music_new) {
+        g_music_new = 0;
+        music_format(pcm);
+    }
+    if (!g_music_channels || frames > DUCK_SAMPLES / 2)
+        return real(pcm, buffer, frames);
+    now = now_ms();
+    if (duck_busy(&g_duck)) {
+        duck_scale(&g_duck, now, g_music_rate, g_music_channels, buffer, out, (int)frames);
+        rc = real(pcm, out, frames);
+        if (rc > 0)
+            duck_done(&g_duck, now, g_music_rate, (int)rc);
+    } else {
+        rc = real(pcm, buffer, frames);
+    }
+    long at = (now - g_levels_start) / LEVEL_MS;
+    if (rc > 0 && g_levels_on && at >= 0 && at < LEVEL_COUNT) {
+        const short *s = buffer;
+        unsigned sum = 0;   /* at most 16384 * 32768 */
+        for (long i = 0; i < rc; i++, s += g_music_channels)
+            sum += (unsigned)(*s < 0 ? -*s : *s);
+        g_level_sum[at] += sum / (unsigned)rc;
+        g_level_n[at]++;
+    }
+    return rc;
+}
+
+long snd_pcm_writei(void *pcm, const void *buffer, unsigned long frames)
+{
+    static pcm_write_fn real;
+    if (!real)
+        real = (pcm_write_fn)alsa("snd_pcm_writei");
+    return pcm_write(real, pcm, buffer, frames);
+}
+
+long snd_pcm_mmap_writei(void *pcm, const void *buffer, unsigned long frames)
+{
+    static pcm_write_fn real;
+    if (!real)
+        real = (pcm_write_fn)alsa("snd_pcm_mmap_writei");
+    return pcm_write(real, pcm, buffer, frames);
 }
 
 /* ---- turn pictures: the navigation configuration in Cinemo's metapool ------ */

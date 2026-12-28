@@ -95,13 +95,6 @@ def test_finds_the_exporters_call(monkeypatch):
         ft.exportmute(bytes(d))
 
 
-def test_finds_the_amplifiers_timer():
-    words = {0x200 + o: w for o, w in ft.AMP_WORDS.items()} | {0x100: ft.AMP_WORDS[0]}
-    assert ft.amphold(bytes(elf(words))) == 0x200
-    with pytest.raises(ft.NotFound):
-        ft.amphold(bytes(elf(words | {0x2B0: 0})))
-
-
 def test_the_lines_are_written_as_in_the_source():
     for source, _, read, _, line in ft.TABLES:
         text = source.read_text(encoding="utf-8")

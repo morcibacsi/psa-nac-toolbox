@@ -1,6 +1,6 @@
 /* navmute.c against a child process that looks like NavigationApp: its name, and
  * a mapped file with the library's name and the words navmute checks. Then the
- * same with ExportController and ExternalAmpDelegate. */
+ * same with ExportController. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <signal.h>
@@ -223,70 +223,6 @@ static void export_tests(void)
     unlink(path);
 }
 
-/* ---- ExternalAmpDelegate ------------------------------------------------- */
-
-static void fill_amp(unsigned at)
-{
-    unsigned *timer = program + at / 4;
-    timer[-1] = 0xe12fff3c; timer[0] = AMPHOLD_OWN_TIMER; timer[1] = 0xe1a00004; timer[2] = 0xe3a02000;
-    timer[AMPHOLD_BRANCH / 4 - 2] = 0xe5d48018; timer[AMPHOLD_BRANCH / 4 - 1] = 0xe1580005;
-    timer[AMPHOLD_BRANCH / 4] = AMPHOLD_OWN_BRANCH;
-}
-
-static void amp_tests(void)
-{
-    /* 42.x, 44.x, and across a page's end */
-    static const unsigned places[] = {0x225c0, 0x226e0, 0x20ffc};
-    const char *why = "";
-    char path[64];
-    int ask, answer;
-    pid_t pid;
-    snprintf(path, sizeof path, "%s" AMPHOLD_PROGRAM, dir);
-    CHECK(amphold_timer(60) == AMPHOLD_OWN_TIMER && amphold_timer(255) == 0xe3a010ff &&
-              amphold_timer(256) == 0xe3a01f40 && amphold_timer(300) == 0xe3a01f4b &&
-              amphold_timer(303) == 0xe3a01f4b && amphold_timer(400) == 0xe3a01f64, "the timer's numbers");
-    CHECK(amphold_set(60, &why) == 0 && strstr(why, "running"), "no amplifier: %s", why);
-    for (int i = 0; i < 3; i++) {
-        unsigned timer = places[i] / 4, branch = (places[i] + AMPHOLD_BRANCH) / 4;
-        memset(program, 0x5a, sizeof program);
-        program[100] = AMPHOLD_OWN_TIMER;  /* the same instruction elsewhere */
-        fill_amp(places[i]);
-        pid = start_program(path, AMPHOLD_PROCESS, &ask, &answer);
-        CHECK(amphold_set(0, &why) == 1 && differing(ask, answer) == 0, "place %d: nothing to undo", i);
-        CHECK(amphold_set(60, &why) == 2 && differing(ask, answer) == 1 && seen[branch] == AMPHOLD_OUR_BRANCH,
-              "place %d: 60 ms: only the branch: %s", i, why);
-        CHECK(amphold_set(60, &why) == 1, "place %d: again: already so", i);
-        CHECK(amphold_set(300, &why) == 2 && differing(ask, answer) == 2 && seen[timer] == 0xe3a01f4b,
-              "place %d: 300 ms", i);
-        CHECK(amphold_set(5000, &why) == 2 && differing(ask, answer) == 2 && seen[timer] == amphold_timer(AMPHOLD_MAX),
-              "place %d: no longer than the most", i);
-        CHECK(amphold_set(0, &why) == 2 && differing(ask, answer) == 0, "place %d: as it was", i);
-        stop(pid);
-    }
-    /* There twice: neither is touched. The last place found is looked at first, so
-     * these two are elsewhere. */
-    program[(places[2] + 4) / 4]++;
-    fill_amp(0x10000);
-    fill_amp(0x18000);
-    pid = start_program(path, AMPHOLD_PROCESS, &ask, &answer);
-    CHECK(amphold_set(60, &why) == 0 && strstr(why, "other code") && differing(ask, answer) == 0, "twice: %s", why);
-    stop(pid);
-    memset(program, 0x5a, sizeof program);
-    fill_amp(places[1]);
-    program[(places[1] + AMPHOLD_BRANCH) / 4]++;
-    pid = start_program(path, AMPHOLD_PROCESS, &ask, &answer);
-    CHECK(amphold_set(60, &why) == 0 && differing(ask, answer) == 0, "another branch is left alone: %s", why);
-    stop(pid);
-    fill_amp(places[1]);
-    pid = start_program(path, AMPHOLD_PROCESS, &ask, &answer);
-    CHECK(amphold_set(152, &why) == 2 && differing(ask, answer) == 2, "held: %s", why);
-    navmute_end();
-    CHECK(differing(ask, answer) == 0, "the service's end undoes it");
-    CHECK(amphold_set(60, &why) == 0 && strstr(why, "ending") && differing(ask, answer) == 0, "and it stays so: %s", why);
-    stop(pid);
-    unlink(path);
-}
-
 int main(void)
 {
     const char *why = "";
@@ -301,14 +237,6 @@ int main(void)
         _exit(failures != 0);
     }
     CHECK(waitpid(other, &status, 0) == other && status == 0, "ExportController's tests: %x", (unsigned)status);
-    other = fork();
-    if (!other) {
-        failures = 0;
-        amp_tests();
-        fflush(stdout);
-        _exit(failures != 0);
-    }
-    CHECK(waitpid(other, &status, 0) == other && status == 0, "ExternalAmpDelegate's tests: %x", (unsigned)status);
     snprintf(lib, sizeof lib, "%s" NAVMUTE_LIBRARY ".1.0.0", dir);
     other_build_tests();
     build = &navmute_libs[0];

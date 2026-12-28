@@ -131,10 +131,10 @@ $(OUT)/stub/libpthread.so.0: common/lib_stub.c | $(OUT)
 	mkdir -p $(OUT)/stub
 	$(CC) $(ARCH_FLAGS) -O2 -shared -fPIC -nostdlib -fno-builtin -w -DSTUB_LIBPTHREAD -Wl,-soname,libpthread.so.0 -o $@ $<
 
-$(OUT)/libnac-aanav.so: apps/aanav/src/aanav.c apps/aanav/src/navpb.c apps/aanav/src/navpb.h apps/aanav/src/nmelib.c apps/aanav/src/nmelib.h $(AANAV_STUBS) | $(OUT)
+$(OUT)/libnac-aanav.so: apps/aanav/src/aanav.c apps/aanav/src/navpb.c apps/aanav/src/navpb.h apps/aanav/src/nmelib.c apps/aanav/src/nmelib.h apps/aanav/src/duck.c apps/aanav/src/duck.h $(AANAV_STUBS) | $(OUT)
 	$(CC) $(CFLAGS) $(ARCH_FLAGS) -DVERSION=\"$(VERSION)\" -fPIC -shared -fno-stack-protector \
 	  -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -U_TIME_BITS -U_FILE_OFFSET_BITS -nostdlib \
-	  -o $@ apps/aanav/src/aanav.c apps/aanav/src/navpb.c apps/aanav/src/nmelib.c -L$(OUT)/stub -l:libc.so.6 -l:libdl.so.2 -l:libpthread.so.0 -lgcc \
+	  -o $@ apps/aanav/src/aanav.c apps/aanav/src/navpb.c apps/aanav/src/nmelib.c apps/aanav/src/duck.c -L$(OUT)/stub -l:libc.so.6 -l:libdl.so.2 -l:libpthread.so.0 -lgcc \
 	  -Wl,-soname,libnac-aanav.so -Wl,--hash-style=sysv -Wl,-z,now -Wl,-z,defs
 	$(STRIP) --strip-unneeded $@
 
@@ -186,6 +186,9 @@ $(OUT)/aanavmon-host: apps/aanav/src/aanavmon.c | $(OUT)
 $(OUT)/test_nmelib: apps/aanav/src/test_nmelib.c apps/aanav/src/nmelib.c apps/aanav/src/nmelib.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -o $@ apps/aanav/src/test_nmelib.c apps/aanav/src/nmelib.c
 
+$(OUT)/test_duck: apps/aanav/src/test_duck.c apps/aanav/src/duck.c apps/aanav/src/duck.h | $(OUT)
+	$(HOSTCC) $(CFLAGS) -o $@ apps/aanav/src/test_duck.c apps/aanav/src/duck.c
+
 $(OUT)/test_navpb: apps/aanav/src/test_navpb.c apps/aanav/src/navpb.c apps/aanav/src/navpb.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -o $@ apps/aanav/src/test_navpb.c apps/aanav/src/navpb.c
 
@@ -211,7 +214,7 @@ $(OUT)/test_media: apps/appserver/src/test_media.c apps/appserver/src/media.c ap
 $(OUT)/test_securetime: tools/securetime/test_securetime.c tools/securetime/datetime.c tools/securetime/datetime.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -o $@ tools/securetime/test_securetime.c tools/securetime/datetime.c
 
-test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_securetime
+test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_duck $(OUT)/test_securetime
 	$(OUT)/test_topswipe
 	python3 tools/liveview/test_liveview.py $(OUT)
 	python3 apps/appserver/src/test_appserver.py $(OUT)
@@ -223,6 +226,7 @@ test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appse
 	$(OUT)/test_media
 	$(OUT)/test_navpb
 	$(OUT)/test_nmelib
+	$(OUT)/test_duck
 	$(OUT)/test_securetime
 
 clean:

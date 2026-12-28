@@ -23,6 +23,7 @@ const guidanceGroups = [
     [N('Directions'), ['START', 'TURN_IMAGE', 'STREET_MAP', 'QUIET_NAV']],
     [N('Track title'), ['TRACK_PROJECTION']],
     [N('Lane guidance'), ['LANES', 'LANE_TEXT']],
+    [N('Voice prompts'), ['MUSIC_DUCK']],
     [N('Diagnostics'), ['LANE_TEST', 'LOG', 'CLUSTER_OFFSET']],
     [N('Other settings'), []]
 ];

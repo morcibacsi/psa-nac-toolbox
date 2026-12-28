@@ -32,11 +32,11 @@ project by Omelnyk55.
 |---|---|
 | **Wireless Android Auto** | Android Auto without the cable, over the NAC's own Wi-Fi hotspot ([notes](docs/research/AA_WIRELESS.md)) |
 | **Android Auto full screen** | Uses the whole 1920x720 screen instead of a window in the middle ([notes](docs/research/AA_FULLSCREEN.md)) |
-| **Android Auto turns** | Receives the next turn from Android Auto and can show it on the display in the instrument cluster, if that supports it ([notes](docs/research/ANDROID_AUTO.md)) |
+| **Android Auto turns** | Receives the next turn from Android Auto and can show it on the display in the instrument cluster, if that supports it ([notes](docs/research/ANDROID_AUTO.md)). Experimental, off by default: for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts, lowers the music at that moment; not tried in a car yet |
 | **Swipe volume** | Drag along the top bar of the screen to change the volume |
 | **Speed limits** | Sends the speed limit from OpenStreetMap instead of the old TomTom map; you make and renew the map yourself ([guide](docs/guides/SPEED_LIMITS.md)) |
 | **Texts** | Your own words in the NAC's interface, for example for the scents of the air freshener ([guide](docs/guides/TEXTS.md)) |
-| **App service** | Serves the web app of a separate VAN/CAN bridge project, and the NAC settings page, from the NAC itself ([notes](docs/development/WEBAPP_ROADMAP.md)); the settings page can also open on a phone ([guide](docs/guides/NAC_PAGE_ON_PHONE.md)), and is in English, Hungarian, Polish and Russian ([add your language](docs/guides/TRANSLATING.md)). Experimental, off by default: a longer mute when a voice prompt starts, for cars with an external HiFi amplifier where the music gets loud for a moment ([notes](docs/research/ANDROID_AUTO.md)); not tried on a NAC or in a car yet |
+| **App service** | Serves the web app of a separate VAN/CAN bridge project, and the NAC settings page, from the NAC itself ([notes](docs/development/WEBAPP_ROADMAP.md)); the settings page can also open on a phone ([guide](docs/guides/NAC_PAGE_ON_PHONE.md)), and is in English, Hungarian, Polish and Russian ([add your language](docs/guides/TRANSLATING.md)) |
 | **USB updater** | Installs, updates and removes the apps from a FAT32 USB stick ([guide](docs/guides/USB_UPDATES.md)) |
 | **Update unlock** | Lets the NAC install a firmware again when its secure clock has drifted so far that the update's certificate looks expired, and can allow an older or same-version firmware to be reinstalled ([notes](docs/development/SECURE_TIME_UPDATE_FIX.md)) |
 

@@ -784,7 +784,7 @@ static void put_appserver_settings(struct out *o)
     put(o, "]");
 }
 
-int settings_conf_int(const char *file, const char *key, int lo, int hi, int def)
+int settings_conf_flag(const char *file, const char *key, int def)
 {
     char path[512], value[16];
     long v = def;
@@ -792,14 +792,9 @@ int settings_conf_int(const char *file, const char *key, int lo, int hi, int def
     char *conf = read_file(path, MAX_CONF, NULL);
     if (!conf)
         return def;
-    int ok = conf_value(conf, key, value, sizeof value) && parse_long(value, &v) && v >= lo && v <= hi;
+    int ok = conf_value(conf, key, value, sizeof value) && parse_long(value, &v) && (v == 0 || v == 1);
     free(conf);
     return ok ? (int)v : def;
-}
-
-int settings_conf_flag(const char *file, const char *key, int def)
-{
-    return settings_conf_int(file, key, 0, 1, def);
 }
 
 /* ---- programs ----------------------------------------------------------- */

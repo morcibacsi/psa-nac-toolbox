@@ -53,10 +53,13 @@ STUB(readlink)
 /* lanes experiment (aanav.c) */
 STUB(dl_iterate_phdr)
 STUB(memmove)
+/* libgcc's division, on a division by zero */
+STUB(raise)
 #endif
 
 #ifdef STUB_LIBDL
 STUB(dlsym)
+STUB(dlopen)
 #endif
 
 #ifdef STUB_LIBPTHREAD

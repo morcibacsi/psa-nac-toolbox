@@ -36,7 +36,7 @@ def test_settings_description_matches_the_manager():
     switches = [line.split(maxsplit=4) for line in lines if "=" not in line]
     assert [row[:4] for row in switches] == [[key, "bool", "-", str(getattr(defaults, key))]
                                             for key in an.SWITCHES] + \
-        [["CLUSTER_OFFSET", "int", f"0..{an.OFFSET_MAX}", str(defaults.CLUSTER_OFFSET)]]
+        [[key, "int", f"0..{top}", str(getattr(defaults, key))] for key, top in an.NUMBERS.items()]
     assert an.DESCRIPTION.removeprefix(custom) in uu.files_of("aanav")
 
 
@@ -62,6 +62,17 @@ def test_cluster_offset():
     assert an.AanavSettings(CLUSTER_OFFSET=-1).errors() == {"CLUSTER_OFFSET": f"0 to {an.OFFSET_MAX}"}
     # the shipped default file says the same as the defaults
     assert an.parse_conf(rf.read(an.CONF).decode()) == an.AanavSettings()
+
+
+def test_music_duck():
+    # the same range as the hook's; missing or invalid: 0, the last valid one wins
+    header = (Path(__file__).resolve().parents[2] / "nac" / "apps" / "aanav" / "src" / "duck.h").read_text(encoding="utf-8")
+    assert f"#define DUCK_MAX_MS {an.DUCK_MAX}\n" in header and '#define DUCK_KEY "MUSIC_DUCK"\n' in header
+    assert an.AanavSettings().MUSIC_DUCK == 0
+    assert an.parse_conf(f"MUSIC_DUCK=800  # x\nMUSIC_DUCK=x\nMUSIC_DUCK={an.DUCK_MAX + 1}\n").MUSIC_DUCK == 800
+    s = an.AanavSettings(MUSIC_DUCK=800)
+    assert an.parse_conf(an.render_conf(s).decode()) == s
+    assert an.AanavSettings(MUSIC_DUCK=an.DUCK_MAX + 1).errors() == {"MUSIC_DUCK": f"0 to {an.DUCK_MAX}"}
 
 
 def test_street_map():
@@ -486,8 +497,9 @@ def test_settings_are_read_from_the_nac():
             return CommandResult(command="", stdout=self.out, exit_code=0)
 
     values, note = load_settings_values(Runner("AN_CONF\nENABLED=0\nSTART=1\nCLUSTER=1\nCLUSTER_OFFSET=15\n"
-                                               "STREET_MAP=0\nMAP=ő>ö\n"))
+                                               "MUSIC_DUCK=800\nSTREET_MAP=0\nMAP=ő>ö\n"))
     assert values == {"enabled": False, "start": True, "turn_image": True, "cluster": True, "cluster_offset": 15,
+                      "music_duck": 800,
                       "street_map": False, "lanes": False, "lane_text": False, "quiet_nav": True,
                       "track_projection": False, "lane_test": False, "log": False, "map": "ő>ö"}
     assert "loaded" in note

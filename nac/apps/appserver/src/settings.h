@@ -83,4 +83,7 @@ int settings_request(const char *request, const char *path, const char *key, cha
  * read as settings.json reads it; def when the file, the key or a valid value is missing. */
 int settings_conf_flag(const char *file, const char *key, int def);
 
+/* The same for a whole number from lo to hi */
+int settings_conf_int(const char *file, const char *key, int lo, int hi, int def);
+
 #endif

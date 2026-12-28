@@ -15,6 +15,7 @@ them already, and prints the missing line:
 
 FOLDER is an unpacked firmware (with usr/ and etc/ in it). Exits with 1 when a
 line is missing or wrong, or something can't be found. Only reads files.
+It also checks that the amplifier's mute (AMP_HOLD, navmute.c) is found; that has no table.
 Full screen isn't covered. See docs/research/FIRMWARE_FILES.md, "A new firmware".
 """
 
@@ -175,6 +176,20 @@ def exportmute_line(n: tuple[int, ...]) -> str:
     return f"    {{0x{n[0]:05x}, 0x{n[1]:08x}}},"
 
 
+# ExternalAmpDelegate, around its timer's mov r1, #60: navmute.c's amp_around, and the branch
+AMP_WORDS = {-0x04: 0xE12FFF3C, 0x00: 0xE3A0103C, 0x04: 0xE1A00004, 0x08: 0xE3A02000, 0xA8: 0xE5D48018,
+             0xAC: 0xE1580005, 0xB0: 0x8A000032}
+AMP_FILE = "usr/bin/ovip/Audio/ExternalAmpDelegate"
+
+
+def amphold(d: bytes) -> int:
+    """Where the timer is, from the program's start. The service searches for it itself."""
+    lib = Library(d)
+    base = next(start for _, start, _, flags in lib.loaded if flags & 1)
+    return one([a for a in lib.find([AMP_WORDS[0]]) if all(lib.word(a + o) == w for o, w in AMP_WORDS.items())],
+               "ExternalAmpDelegate's timer") - base
+
+
 # --- nmelib.c ----------------------------------------------------------------
 
 # the end of both version requests: minor = 5, major = 1 and the rest of the six bytes
@@ -310,6 +325,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"{source.name}: not in the table, the line for it:\n{line(n)}")
                 bad = 1
+        try:
+            print(f"amplifier's mute (AMP_HOLD): found at 0x{amphold((folder / AMP_FILE).read_bytes()):x}")
+        except (OSError, NotFound, StopIteration, struct.error) as e:
+            print(f"amplifier's mute (AMP_HOLD): can't find it in {AMP_FILE}: {e!r}")
+            bad = 1
     return bad
 
 

@@ -38,6 +38,7 @@ const settingDescriptions = {
     'aanav/LANE_TEST': ['Test junction images', 'Experimental. Only while parked with no route active. Cycles through nine images.'],
     'aanav/LOG': ['Navigation logging', 'Record directions, including street names, and the NAC system log.'],
     'aanav/CLUSTER_OFFSET': ['Cluster signal ID offset', 'Only for firmware the app does not recognize.'],
+    'appserver/AMP_HOLD': ['Amplifier prompt mute (ms)', 'Experimental, for cars with a HiFi amplifier. Against a burst of loud music when a voice prompt starts. 0 is off, try 60 first. Longer cuts the start of the prompt.'],
     'speedlimit/ENABLED': ['Speed limits from OpenStreetMap', 'Send the map’s limit to the car in place of the NAC’s own.'],
     'speedlimit/LOG': ['Speed limit logging', 'Record the position, road and limit every second. The log shows where you drove.']
 };

@@ -1694,6 +1694,45 @@ a music note. The bench MATT shows no title then.
 To try on a NAC: `0x328` on the bus at track changes (only ours), radio and USB after Android
 Auto, and whether the title still shows with the NAC's own text muted.
 
+### The volume jumps at a prompt with an external amplifier (2026-12-28)
+
+**From logs, the program's code and an emulator. Not tried on a NAC or in a car.** The same 508 RXH
+user (JBL amplifier, HiFi telecoding 5) hears the music get much louder for a moment when a
+navigation prompt starts, only when the announcement volume is clearly above the music's.
+
+- **The amplifier has one volume** (`NIV_VOL`), set by `/usr/bin/ovip/Audio/ExternalAmpDelegate`
+  (DLT app `EAD`). A prompt moves it from the music's to the voice's, 3 or 4 -> 7 in the logs.
+- **The NAC doesn't lower the music itself then.** Without an amplifier Android Auto's program sets
+  `Main_Vol_Att(17)` and the audio manager lowers the music in the DSP. With one it sets
+  `External_Ducking(36)`, and the log has no such DSP command. What does lower the music in
+  the car (the amplifier, the DSP or the phone) isn't known.
+- **The mute that should cover the change is cut short.** The delegate mutes, sets the volume to 0
+  and starts a 60 ms timer. A new volume below the old one waits for the timer. One that is equal
+  or higher ends the mute at once ("force stop volume"). In the 12 prompts measured the mute
+  lasted 8-33 ms.
+
+So the likely cause is music at the voice's volume before anything has lowered it. That fits what
+the user hears, but the volume's direction alone would too: the short mute as the cause isn't proven.
+
+`AMP_HOLD` in `etc/appserver.conf` (ms, 0-400, **0 = off, the default**; App service on the NAC
+page, at once) makes every new volume wait for the timer, and sets its length (`amphold_set`,
+`navmute.c`). Two instructions change in the running program: nothing on the disk, no restart. It
+is put back with 0, when the service ends, and at the service's next start if it was killed.
+The program is looked at again every 5 s. Above 255 the time goes in steps of 4 ms.
+
+- The place is searched for by its code and must be there exactly once. It is in all eight
+  firmwares we have; 43.04.27.52, which the user also runs, isn't one of them.
+- In an emulator the program's own code gave a 16 ms mute for 4 -> 7 with the voice's volume 16 ms
+  after the mute, and 60, 152 and 300 ms with `AMP_HOLD` at those values. The volume after the
+  prompt was right too, also for a prompt that ended during the mute.
+- **Not covered:** music at volume 0 before the prompt (no timer runs then, and there is no music).
+- **The price:** the prompt's first syllable is muted for that long, and so is every other change
+  between sources that goes through this mute.
+
+To try in the car, with `LOG=1` in `etc/aanav.conf`: 0, 60, 152 and 300, music 4 and announcements 7,
+over USB and wireless. If 300 doesn't change the burst, the mute isn't the cause, and the
+next idea is to lower the music in the DSP as without an amplifier.
+
 ### The track on the MATT: 0x328 (2026-12-01)
 
 The MATT showed the radio while Android Auto played. It gets the audio

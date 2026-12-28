@@ -67,11 +67,21 @@ static const struct { unsigned offset, word; } export_builder[] = {
     {0x54, 0xe3500007},  /* cmp r0, #7 */
 };
 
+/* around ExternalAmpDelegate's timer, from its MOV */
+static const struct { int offset; unsigned word; } amp_around[] = {
+    {-0x04, 0xe12fff3c},  /* blx ip: the amplifier's volume to 0 */
+    {0x04, 0xe1a00004},   /* mov r0, r4 */
+    {0x08, 0xe3a02000},   /* mov r2, #0: then QObject::startTimer */
+    {AMPHOLD_BRANCH - 8, 0xe5d48018},  /* ldrb r8, [r4, #0x18]: the volume before the mute */
+    {AMPHOLD_BRANCH - 4, 0xe1580005},  /* cmp r8, r5: the new one */
+};
+
 /* The programs changed: the process name (its file's too, if given), and the
  * mapped file the offsets are in */
 struct program { const char *comm, *exe, *mapped; };
 static const struct program navigation = {NAVMUTE_PROCESS, NULL, NAVMUTE_LIBRARY};
 static const struct program exporter = {EXPORTMUTE_PROCESS, EXPORTMUTE_PROGRAM, EXPORTMUTE_PROGRAM};
+static const struct program amplifier = {AMPHOLD_PROCESS, AMPHOLD_PROGRAM, AMPHOLD_PROGRAM};
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int ended;
@@ -287,7 +297,73 @@ static int set_export(const char *pid, int on, const char **why)
     return result;
 }
 
-/* set (set_process, set_speed or set_export) on the running program */
+unsigned amphold_timer(int ms)
+{
+    /* an ARM immediate: 8 bits, here also shifted left by 2 (rotated right by 30) */
+    return ms < 256 ? 0xe3a01000u | (unsigned)ms : 0xe3a01f00u | (unsigned)ms >> 2;
+}
+
+/* The timer's MOV is there, its own or ours, with the branch that belongs to it */
+static int amp_is(int mem, uint64_t at, unsigned *timer, unsigned *branch)
+{
+    unsigned word;
+    for (size_t k = 0; k < sizeof amp_around / sizeof *amp_around; k++)
+        if (!get_word(mem, at + (uint64_t)(int64_t)amp_around[k].offset, &word) || word != amp_around[k].word)
+            return 0;
+    return get_word(mem, at, timer) && (*timer & ~0xfffu) == 0xe3a01000u &&
+           get_word(mem, at + AMPHOLD_BRANCH, branch) &&
+           (*branch == AMPHOLD_OWN_BRANCH || *branch == AMPHOLD_OUR_BRANCH);
+}
+
+/* Where the timer's MOV is, from the program's start; 0 when not exactly once */
+static unsigned find_amp(int mem, uint64_t base)
+{
+    static unsigned known;  /* under the lock: the last place, looked at first */
+    unsigned page[1024], timer, branch, found = 0;
+    if (known && amp_is(mem, base + known, &timer, &branch))
+        return known;
+    for (unsigned from = 0; from < 0x100000; from += sizeof page) {
+        if (pread64(mem, page, sizeof page, (off64_t)(base + from)) != (ssize_t)sizeof page)
+            break;  /* the end of its code */
+        for (unsigned i = 0; i < sizeof page / sizeof *page; i++)
+            if ((page[i] & ~0xfffu) == 0xe3a01000u && amp_is(mem, base + from + 4 * i, &timer, &branch)) {
+                if (found)
+                    return 0;
+                found = from + 4 * i;
+            }
+    }
+    return known = found;
+}
+
+static int set_amp(const char *pid, int ms, const char **why)
+{
+    uint64_t base;
+    int mem = open_memory(pid, AMPHOLD_PROGRAM, &base, why);
+    if (mem < 0)
+        return 0;
+    unsigned at = find_amp(mem, base), timer, branch;
+    int result = 1;
+    if (!at || !amp_is(mem, base + at, &timer, &branch)) {
+        *why = "this firmware's ExternalAmpDelegate has other code";
+        close(mem);
+        return 0;
+    }
+    unsigned want_timer = ms > 0 ? amphold_timer(ms) : AMPHOLD_OWN_TIMER;
+    unsigned want_branch = ms > 0 ? AMPHOLD_OUR_BRANCH : AMPHOLD_OWN_BRANCH;
+    if (timer != want_timer || branch != want_branch) {
+        result = 2;
+        if (pwrite64(mem, &want_timer, sizeof want_timer, (off64_t)(base + at)) != (ssize_t)sizeof want_timer ||
+            pwrite64(mem, &want_branch, sizeof want_branch, (off64_t)(base + at + AMPHOLD_BRANCH)) !=
+                (ssize_t)sizeof want_branch) {
+            *why = "writing its memory failed";
+            result = 0;
+        }
+    }
+    close(mem);
+    return result;
+}
+
+/* set (set_process, set_speed, set_export or set_amp) on the running program */
 static int set_locked(const struct program *program, int (*set)(const char *, int, const char **), int value,
                       const char **why)
 {
@@ -348,6 +424,23 @@ int exportmute_set(int on, const char **why)
     return result;
 }
 
+int amphold_set(int ms, const char **why)
+{
+    const char *ignored;
+    int result = 0;
+    if (!why)
+        why = &ignored;
+    if (ms > AMPHOLD_MAX)
+        ms = AMPHOLD_MAX;
+    pthread_mutex_lock(&lock);
+    if (ms > 0 && ended)
+        *why = "the service is ending";
+    else
+        result = set_locked(&amplifier, set_amp, ms, why);
+    pthread_mutex_unlock(&lock);
+    return result;
+}
+
 void navmute_end(void)
 {
     const char *why;
@@ -356,5 +449,6 @@ void navmute_end(void)
     set_locked(&navigation, set_process, 0, &why);
     set_locked(&navigation, set_speed, -1, &why);
     set_locked(&exporter, set_export, 0, &why);
+    set_locked(&amplifier, set_amp, 0, &why);
     pthread_mutex_unlock(&lock);
 }

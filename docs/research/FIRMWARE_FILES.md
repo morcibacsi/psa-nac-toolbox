@@ -244,6 +244,21 @@ In `/usr/bin/ExportController`, offsets from the start of the program (loaded at
 Our four instructions go to 0x28ff0 in all of them: the code ends at 0x28178-0x28200 and its
 last page at 0x29000. Android Auto is source 10 in all eight. Not run on a NAC yet.
 
+### The amplifier's mute at a prompt
+
+Source: `nac/apps/appserver/src/navmute.c` (`amp_around`). Notes: [ANDROID_AUTO.md](ANDROID_AUTO.md),
+"The volume jumps at a prompt with an external amplifier".
+
+In `/usr/bin/ovip/Audio/ExternalAmpDelegate`, offsets from the start of the program (loaded at 0x8000):
+
+| Firmware | The timer (`mov r1, #60`) | The branch (`bhi`) |
+|---|---|---|
+| 42.01.72.32, 42.03.31.32, 42.03.33.42 | 0x225c0 | 0x22670 |
+| the five 44.x | 0x226e0 | 0x22790 |
+
+There is no table: the service searches for the code around them, and leaves the program alone
+unless it is there exactly once. Not run on a NAC yet.
+
 ### Wireless Android Auto
 
 Source: `nac/apps/aawifi/src/hook.c`, `run_patch_spp()` in `aawifi.c`,

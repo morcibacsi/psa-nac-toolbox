@@ -70,11 +70,37 @@ extern const struct exportmute_build exportmute_builds[EXPORTMUTE_BUILDS];
 /* on: mute it, or unmute it. Same checks, same results as navmute_set. */
 int exportmute_set(int on, const char **why);
 
+/* The volume jump at a prompt with an external amplifier (ANDROID_AUTO.md,
+ * "The volume jumps at a prompt").
+ * ExternalAmpDelegate gives the amplifier its one volume, so a prompt moves it
+ * from the music's to the voice's. It mutes, starts a 60 ms timer, and holds a
+ * lower volume back until that has run out; an equal or higher one ends the mute
+ * at once, after 8-33 ms, with the music still at full level.
+ *
+ * With ms above 0 every volume waits for the timer (a BHI becomes a B), and the
+ * timer runs that long (the number in a MOV). Two aligned instructions, changed
+ * in its memory as above. The place is searched for by its code, not taken from
+ * a table: it has to be there exactly once. */
+#define AMPHOLD_PROCESS "ExternalAmpDele"       /* comm has 15 characters */
+#define AMPHOLD_PROGRAM "/ExternalAmpDelegate"  /* its file */
+#define AMPHOLD_MAX 400                         /* ms */
+#define AMPHOLD_BRANCH 0xb0                     /* the branch, from the timer's MOV */
+#define AMPHOLD_OWN_TIMER 0xe3a0103cu           /* mov r1, #60 */
+#define AMPHOLD_OWN_BRANCH 0x8a000032u          /* bhi: hold it back */
+#define AMPHOLD_OUR_BRANCH 0xea000032u          /* b */
+
+/* ms: hold the mute that long (above 255 in steps of 4), 0: its own code again.
+ * Same results as navmute_set. */
+int amphold_set(int ms, const char **why);
+
+/* "mov r1, #ms" */
+unsigned amphold_timer(int ms);
+
 /* A BL or B (top: 0xeb or 0xea) at at, to to; and where one goes */
 unsigned arm_branch(unsigned top, unsigned at, unsigned to);
 unsigned arm_target(unsigned at, unsigned word);
 
-/* Undoes all three, and refuses to do them from then on: the service is ending */
+/* Undoes all four, and refuses to do them from then on: the service is ending */
 void navmute_end(void);
 
 #endif

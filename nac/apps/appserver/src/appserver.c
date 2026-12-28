@@ -1685,6 +1685,31 @@ static void *keeper_thread(void *arg)
     return NULL;
 }
 
+/* App service's AMP_HOLD (ms, 0: off): the volume jump at a prompt with an external
+ * amplifier (amphold_set in navmute.h). Read every second; ExternalAmpDelegate is
+ * looked at again every 5 s, as it may have been restarted. */
+static void *amp_thread(void *arg)
+{
+    (void)arg;
+    const char *why = "", *said = NULL;
+    int now = -1;
+    for (unsigned tick = 0; !stop; tick++, sleep(1)) {
+        int ms = settings_conf_int(PHONE_CONF, "AMP_HOLD", 0, AMPHOLD_MAX, 0);
+        if (ms == now && (ms == 0 || tick % 5))
+            continue;
+        int result = amphold_set(ms, &why);  /* 0 at the start too: a killed service may have left it */
+        if (result == 2 && ms)
+            say("amplifier: muted for %d ms at a change of volume (AMP_HOLD)", ms);
+        else if (result == 2)
+            say("amplifier: the NAC's own mute again");
+        else if (!result && ms && why != said)
+            say("amplifier: AMP_HOLD=%d not done: %s", ms, why);
+        said = result ? NULL : why;
+        now = ms;
+    }
+    return NULL;
+}
+
 /* --- main ---------------------------------------------------------------------- */
 
 static void write_pidfile(const char *path)
@@ -1835,6 +1860,9 @@ int main(int argc, char **argv)
     pthread_t keeper;
     if (pthread_create(&keeper, &attr, keeper_thread, NULL) != 0)
         say("can't start the copy keeper: %s", strerror(errno));
+    pthread_t amp_keeper;
+    if (pthread_create(&amp_keeper, &attr, amp_thread, NULL) != 0)
+        say("can't start the amplifier's thread: %s", strerror(errno));
     pthread_t link_keeper;
     if (psa_port && pthread_create(&link_keeper, &attr, psa_keeper, NULL) != 0)
         say("can't start the ELM327 keeper: %s", strerror(errno));

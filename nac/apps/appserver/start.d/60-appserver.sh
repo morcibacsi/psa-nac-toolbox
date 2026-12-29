@@ -11,9 +11,10 @@
 # docs/research/BLUETOOTH_SPP.md). Without that line it doesn't touch Bluetooth.
 #
 # It also serves the NAC settings page to phones on the bridge's Wi-Fi at
-# http://<NAC>:18303/, which the bridge's http://<bridge>/nac sends them to. The
-# port is open only on the Wi-Fi client interface (unifi0, the bridge's network;
-# not the NAC's own hotspot on unifi1). nac-appserver answers there only while
+# http://<NAC>:18303/, which the bridge's http://<bridge>/nac sends them to, and
+# to a phone on the NAC's own hotspot during wireless Android Auto. The port is
+# open on those two interfaces only: unifi0 (the Wi-Fi client, the bridge's
+# network) and unifi1 (the hotspot). nac-appserver answers there only while
 # PHONE=1 in /Data/mnt-wt/custom/etc/appserver.conf (App service on the NAC page).
 #
 # It also keeps errorPageEnabled=false, the factory value, in the browser's
@@ -33,7 +34,7 @@ PIDFILE=/tmp/nac-appserver.pid
 ELM327_CONF=/Data/mnt-wt/custom/etc/elm327.conf
 BRW_INI=/Data/mnt-wt/ovip-sys-brw-webbrowser/userdata/brw/uid0bcid0/settings.ini
 PHONE_PORT=18303
-PHONE_IFACE=unifi0
+PHONE_IFACES="unifi0 unifi1"
 
 error_page_on() {
   grep -q '^errorPageEnabled=true' "$BRW_INI" 2>/dev/null &&
@@ -60,10 +61,12 @@ if [ -n "$p" ] && grep -q nac-appserver /proc/$p/cmdline 2>/dev/null; then
   exit 0
 fi
 # The NAC's firewall drops everything by default, in both directions.
-iptables -w -C INPUT -i "$PHONE_IFACE" -p tcp --dport "$PHONE_PORT" -j ACCEPT 2>/dev/null ||
-  iptables -w -I INPUT 1 -i "$PHONE_IFACE" -p tcp --dport "$PHONE_PORT" -j ACCEPT
-iptables -w -C OUTPUT -o "$PHONE_IFACE" -p tcp --sport "$PHONE_PORT" -j ACCEPT 2>/dev/null ||
-  iptables -w -I OUTPUT 1 -o "$PHONE_IFACE" -p tcp --sport "$PHONE_PORT" -j ACCEPT
+for i in $PHONE_IFACES; do
+  iptables -w -C INPUT -i "$i" -p tcp --dport "$PHONE_PORT" -j ACCEPT 2>/dev/null ||
+    iptables -w -I INPUT 1 -i "$i" -p tcp --dport "$PHONE_PORT" -j ACCEPT
+  iptables -w -C OUTPUT -o "$i" -p tcp --sport "$PHONE_PORT" -j ACCEPT 2>/dev/null ||
+    iptables -w -I OUTPUT 1 -o "$i" -p tcp --sport "$PHONE_PORT" -j ACCEPT
+done
 # The ELM327 websocket: a port from 1024 to 65535, else off.
 PORT=$(sed -n 's/^websocket=\([0-9][0-9]*\)[[:space:]]*$/\1/p' "$ELM327_CONF" 2>/dev/null | tail -n 1)
 if [ -n "$PORT" ] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ]; then

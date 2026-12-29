@@ -25,6 +25,16 @@ If Android asks whether to stay connected to a network without internet,
 answer **Stay connected**. Otherwise the phone may try the page over mobile
 data and not find it.
 
+## During wireless Android Auto
+
+The phone is then on the NAC's own hotspot, and the page is at
+`http://172.31.254.1:18303/`. The bridge isn't needed for this, but
+**Phone and PC access** has to be on.
+
+An ordinary browser on the phone may not find it: Android keeps that Wi-Fi for
+Android Auto and sends other apps over mobile data. It needs an app that asks
+Android for the hotspot's network itself.
+
 ## Downloading the logs
 
 On the phone, **Logs** has a **Download logs** button above "Copy logs to USB".
@@ -86,12 +96,12 @@ the same as an update from the PC manager.
 
 - The App service from this release or later, and a bridge firmware with
   `/nac` (PSA VAN-CAN bridge, December 2026 or later).
-- The NAC connected to the bridge's Wi-Fi as a client. The page isn't offered
-  on the NAC's own hotspot.
+- The NAC connected to the bridge's Wi-Fi as a client, or the phone on the NAC's
+  own hotspot (see "During wireless Android Auto").
 
 ## Security
 
-There is no extra password. Anyone connected to the bridge's Wi-Fi can open
-the page and change the settings while phone access is on. The bridge's Wi-Fi
-password protects it, so keep that password private. Switch phone access off
-when you don't need it.
+There is no extra password. Anyone connected to the bridge's Wi-Fi or to the
+NAC's hotspot can open the page, change the settings and install updates while
+phone access is on. The two Wi-Fi passwords protect it, so keep them private.
+Switch phone access off when you don't need it.

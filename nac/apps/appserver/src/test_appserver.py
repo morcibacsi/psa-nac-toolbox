@@ -10,6 +10,7 @@ their time is waiting); one that fails is run again alone.
 """
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -495,8 +496,15 @@ def test_keeping_the_copy():
                                                       "URLPSA_PORT=1\nURLPSA_URL=x\n"))
             check(rc == 1 and "can't connect" in out, f"unreachable bridge: {out}")
             check(files(www)["app-bundle.json"] == app2, "failed checks keep the copy")
+    finally:
+        bridge.close()
 
-        # the running service: no copy at first, the start page changes, a refresh fetches
+
+def test_keeping_the_copy_in_the_service():
+    """The running service: no copy at first, the start page changes, a refresh fetches"""
+    boot, app = b"(function (s) { /* bootloader */ }(this));", envelope(40000, seed=3)
+    bridge = FakeBridge(boot, envelope(9000, seed=4))
+    try:
         with tempfile.TemporaryDirectory() as www:
             page = start_page(www, "URLPSA_KIND=factory\nURLPSA_URL=file:///x\n")
             p, port = start(www, "-u", page, "-i", "0")
@@ -522,8 +530,14 @@ def test_keeping_the_copy():
             finally:
                 p.terminate()
                 p.wait(5)
+    finally:
+        bridge.close()
 
-        # a failed check (at boot: no Wi-Fi yet) is retried after 15 s, without a refresh
+
+def test_keeping_the_copy_retry():
+    """A failed check (at boot: no Wi-Fi yet) is retried after 15 s, without a refresh"""
+    bridge = FakeBridge(b"boot", envelope(9000, seed=4))
+    try:
         with tempfile.TemporaryDirectory() as www:
             page = start_page(www, "URLPSA_KIND=loader\nURLPSA_HOST=127.0.0.1\nURLPSA_PORT=1\nURLPSA_URL=x\n")
             p, port = start(www, "-u", page, "-i", "0")
@@ -1292,13 +1306,13 @@ def test_logcopy():
             check(again["state"] == "done" and again["folder"] != result["folder"], f"its own folder each time: {again}")
 
             # the updater has the drive: wait for it; a lock nobody holds is taken over
-            holder = subprocess.Popen(["sh", "-c", "sleep 30; :", "40-usbupdate.sh"])
+            holder = subprocess.Popen(["sh", "-c", "sleep 30; :", "40-usbupdate.sh"], start_new_session=True)
             os.symlink(f"pid-{holder.pid}", lock)
             copy("5678-EF01")
             time.sleep(1)
             check(get()["copy"]["state"] == "copying" and not os.listdir(os.path.join(media, "5678-EF01")),
                   "waits for the updater")
-            holder.kill()
+            os.killpg(holder.pid, signal.SIGKILL)  # its sleep too: it would keep our stdout open
             holder.wait()
             finished()
             check(get()["copy"]["state"] == "done", f"copied after it: {get()['copy']}")
@@ -1314,8 +1328,17 @@ def test_logcopy():
             p.wait(5)
 
 
-def test_dltlog():
-    """The system log is recorded while LOG=1, in files of a limited size, with the port open only then"""
+class DltLog:
+    """What a test of the system log gets from dltlog_service"""
+
+    PORTS = ["INPUT -i lo -p tcp --dport 3490 -j ACCEPT", "OUTPUT -o lo -p tcp --sport 3490 -j ACCEPT"]
+
+
+@contextlib.contextmanager
+def dltlog_service(segment, conf_text):
+    """The service with stand-ins for iptables and dlt-receive, and files of `segment` bytes;
+    after the test: the port closed and no receiver left"""
+    log = DltLog()
     with tempfile.TemporaryDirectory() as www:
         root, conf = os.path.join(www, "root"), os.path.join(www, "aanav.conf")
         logs = os.path.join(root, "tmp", "nac-syslog")
@@ -1354,40 +1377,15 @@ echo $$ >> {root}/pids
 while :; do head -c 5000 /dev/urandom >> "$2"; sleep 0.1; done
 """)
         program("bin/gzip", 'exec gzip "$@"\n')
-        ports = ["INPUT -i lo -p tcp --dport 3490 -j ACCEPT", "OUTPUT -o lo -p tcp --sport 3490 -j ACCEPT"]
         with open(rules, "w") as f:
-            f.write(ports[0] + "\n")  # left by a service that was killed
-        setting("LOG=0\n")
-        os.environ.update(NAC_DLT_SEGMENT="60000", NAC_DLT_TOTAL="600000")
+            f.write(log.PORTS[0] + "\n")  # left by a service that was killed
+        setting(conf_text)
+        log.logs, log.pids = logs, os.path.join(root, "pids")
+        log.setting, log.listed, log.open_rules = setting, listed, open_rules
+        os.environ.update(NAC_DLT_SEGMENT=str(segment), NAC_DLT_TOTAL=str(segment * 10))
         p, port = start(www, "-s", "", "-A", "", "-M", "-L", root, "-K", conf)
         try:
-            check(wait_for(lambda: open_rules() == []), "a port left open is closed")
-            time.sleep(2)
-            check(listed() == [], f"nothing recorded with LOG=0: {listed()}")
-
-            setting("LOG=1\n")
-            check(wait_for(lambda: len([n for n in listed() if n.endswith(".gz")]) >= 2, 30),
-                  f"full files are compressed: {listed()}")
-            check(open_rules() == ports, f"the port is open on lo only: {open_rules()}")
-            check(os.stat(logs).st_mode & 0o777 == 0o700, "only root can read the folder")
-            packed = os.path.join(logs, [n for n in listed() if n.endswith(".gz")][0])
-            check(subprocess.run(["gzip", "-t", packed]).returncode == 0, "a whole gzip file")
-            check(wait_for(lambda: listed() and not listed()[0].startswith("syslog-0001"), 40),
-                  f"the oldest goes: {listed()}")
-
-            with open(os.path.join(root, "pids")) as f:
-                last = int(f.read().split()[-1])
-            before = listed()[-1]
-            os.kill(last, 9)
-            check(wait_for(lambda: listed()[-1][:11] > before[:11], 25), "the receiver is started again")
-
-            setting("LOG=0\n")
-            check(wait_for(lambda: open_rules() == [], 10), "the port is closed with LOG=0")
-            check(wait_for(lambda: listed() and all(n.endswith(".gz") for n in listed()), 10),
-                  f"what was recorded stays: {listed()}")
-            kept = listed()
-            setting("LOG=1\n")
-            check(wait_for(lambda: open_rules() == ports and listed()[-1] > kept[-1], 10), "on again: goes on")
+            yield log
         finally:
             p.terminate()
             p.wait(30)
@@ -1397,6 +1395,47 @@ while :; do head -c 5000 /dev/urandom >> "$2"; sleep 0.1; done
         with open(os.path.join(root, "pids")) as f:
             pids = [int(v) for v in f.read().split()]
         check(wait_for(lambda: not any(os.path.exists(f"/proc/{pid}") for pid in pids)), "no receiver is left")
+
+
+def test_dltlog():
+    """The system log is recorded while LOG=1, with the port open only then"""
+    with dltlog_service(60000, "LOG=0\n") as log:
+        check(wait_for(lambda: log.open_rules() == []), "a port left open is closed")
+        time.sleep(2)
+        check(log.listed() == [], f"nothing recorded with LOG=0: {log.listed()}")
+
+        log.setting("LOG=1\n")
+        check(wait_for(log.listed, 10), "LOG=1: recorded")
+        check(wait_for(lambda: log.open_rules() == log.PORTS), f"the port is open on lo only: {log.open_rules()}")
+        check(os.stat(log.logs).st_mode & 0o777 == 0o700, "only root can read the folder")
+
+        log.setting("LOG=0\n")
+        check(wait_for(lambda: log.open_rules() == [], 10), "the port is closed with LOG=0")
+        check(wait_for(lambda: log.listed() and all(n.endswith(".gz") for n in log.listed()), 10),
+              f"what was recorded stays: {log.listed()}")
+        kept = log.listed()
+        log.setting("LOG=1\n")
+        check(wait_for(lambda: log.open_rules() == log.PORTS and log.listed()[-1] > kept[-1], 10), "on again: goes on")
+
+
+def test_dltlog_limits():
+    """Files of a limited size, the full ones compressed, the oldest removed"""
+    with dltlog_service(60000, "LOG=1\n") as log:
+        packed = lambda: [n for n in log.listed() if n.endswith(".gz")]
+        check(wait_for(lambda: len(packed()) >= 2, 30), f"full files are compressed: {log.listed()}")
+        check(subprocess.run(["gzip", "-t", os.path.join(log.logs, packed()[-1])]).returncode == 0, "a whole gzip file")
+        check(wait_for(lambda: log.listed() and not log.listed()[0].startswith("syslog-0001"), 40),
+              f"the oldest goes: {log.listed()}")
+
+
+def test_dltlog_receiver_restart():
+    """A receiver that ends is started again (files too large to fill up here: only that makes a new one)"""
+    with dltlog_service(60000000, "LOG=1\n") as log:
+        check(wait_for(lambda: len(log.listed()) == 1 and os.path.exists(log.pids), 10), "recording")
+        before = log.listed()[-1]
+        with open(log.pids) as f:
+            os.kill(int(f.read().split()[-1]), 9)
+        check(wait_for(lambda: log.listed()[-1][:11] > before[:11], 25), "the receiver is started again")
 
 
 def test_appservice_settings():
@@ -2039,11 +2078,13 @@ def test_cluster_sender():
             p.wait(5)
 
 
-def test_cluster_popup_sender():
+@contextlib.contextmanager
+def cluster_guidance(conf_text):
+    """The service with its cluster signals going to a file: (guidance(meters), zooms(), nav socket, sink)"""
     with tempfile.TemporaryDirectory() as www:
         sock, conf, sink = (os.path.join(www, n) for n in ("aanav.sock", "aanav.conf", "sink"))
         with open(conf, "w") as f:
-            f.write("CLUSTER=1\nQUIET_NAV=0\n")  # the NAC's own navigation writes too: ours is repeated
+            f.write(conf_text)
         p, _ = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
         try:
             check(wait_for(lambda: os.path.exists(sock)), "nav socket created")
@@ -2057,88 +2098,114 @@ def test_cluster_popup_sender():
             def zooms():
                 return [call for call in sink_calls(sink) if call.get("946") == "01"]
 
-            guidance(1001)
-            check(wait_for(lambda: len(sink_calls(sink)) >= 2), "base guidance sent")
-            check(zooms() == [], "above 1000 m: no preview")
-            guidance(1000)
-            check(wait_for(lambda: len(zooms()) == 1), "at 1000 m: preview")
-            preview = (zooms() + [{}])[0]
-            # drawn as a junction (the right exit an arrow, straight on plain), the bar full
-            check(preview.get("947") == "01" and preview.get("948") == "13" and preview.get("973") == "00" and
-                  preview.get("960") == "02" and preview.get("964") == "01" and preview.get("972") == "00" and
-                  all(preview.get(str(949 + i)) == "01" for i in range(8)), f"right-turn preview: {preview}")
-            guidance(1000)
-            check(wait_for(lambda: len(zooms()) == 2, 6), "preview expires")
-            check((zooms() + [{}, {}])[1].get("947") == "00", "preview dismissal sent")
-
-            guidance(401)
-            check(wait_for(lambda: any(call.get("97") == "00,10" for call in sink_calls(sink))),
-                  "0x169 still tracks the distance between prompts")
-            check(len(zooms()) == 2, "401 m: no approach yet")
-            guidance(400)
-            check(wait_for(lambda: len(zooms()) == 3), "at 400 m: approach")
-            approach = (zooms() + [{}] * 3)[2]
-            check(approach.get("947") == "01" and approach.get("948") == "10", f"approach zoom: {approach}")
-
-            # standing still: the phone's values stay the same, but the NAC's own navigation may have
-            # cleared the MATT, so 0x169 and the pop-up are sent again all the time, in that order
-            before, start_at = len(sink_calls(sink, repeats=True)), time.time()
-            while time.time() - start_at < 6.5:
-                guidance(400)
-                time.sleep(0.5)
-            again = sink_calls(sink, repeats=True)[before:]
-            if "946" in again[0]:
-                again = again[1:]
-            check(20 <= len(again) <= 28 and all(call.get("97") == "00,10" and call.get("90") == "01" for call in again[::2])
-                  and all(call == approach for call in again[1::2]),
-                  f"standing still: 0x169 and the same pop-up about twice a second: {len(again)}")
-
-            guidance(20)
-            check(wait_for(lambda: len(zooms()) == 4), "approach distance updated")
-            bar = (zooms() + [{}] * 4)[3]
-            check([bar.get(str(949 + i)) for i in range(8)] == ["00"] * 5 + ["01"] * 3,
-                  f"20 m: 3 bar segments lit, the first ones out: {bar}")
-            guidance(1500)
-            check(wait_for(lambda: len(zooms()) == 5), "same-looking turn with a distance jump dismisses the zoom")
-            check((zooms() + [{}] * 5)[4].get("947") == "00", "approach dismissal sent")
-            before = len(sink_calls(sink, repeats=True))
-            time.sleep(2.5)
-            again = sink_calls(sink, repeats=True)[before:]
-            check(not [c for c in again if "946" in c], "closed: not repeated")
-            check(2 <= len([c for c in again if "90" in c]) <= 4 and len([c for c in again if "943" in c]) >= 2,
-                  f"0x169 and the street repeated about once a second: {again}")
-            nav_send(sock, {"type": "focus", "mode": 1})
-            check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
-            # the head-up display: with the pop-up, only changes, although the rest is repeated here
-            check(hud_calls(sink) == [("01", "13", 8), ("00", "1a", 0), ("01", "10", 8), ("01", "02", 3),
-                                      ("00", "1a", 0)], f"the head-up display: {hud_calls(sink)}")
-            before = len(sink_calls(sink, repeats=True))
-            time.sleep(1.5)
-            check(len(sink_calls(sink, repeats=True)) == before, "after the end nothing is repeated")
-            mutes = lambda: [line.strip() for line in open(sink) if line.startswith("navmute")]
-            check(mutes() == [], "QUIET_NAV=0: the NAC's own navigation is left alone")
-
-            # by default it's kept off the displays while guiding: only changes are sent
-            with open(conf, "w") as f:
-                f.write("CLUSTER=1\n")
-            start_at = time.time()
-            while time.time() - start_at < 3:
-                guidance(400)
-                time.sleep(0.5)
-            check(mutes() == ["navmute 1"], f"muted: {mutes()}")
-            before, start_at = len(sink_calls(sink, repeats=True)), time.time()
-            while time.time() - start_at < 3:
-                guidance(400)
-                time.sleep(0.5)
-            check(len(sink_calls(sink, repeats=True)) == before, "muted: nothing is repeated")
-            nav_send(sock, {"type": "focus", "mode": 1})
-            check(wait_for(lambda: mutes() == ["navmute 1", "navmute 0"]), f"guidance over: unmuted: {mutes()}")
-            with open(sink) as f:
-                lines = f.read().splitlines()
-            check(lines[-1] == "navmute 0" and " 944:00" in lines[-2], f"after our own end: {lines[-2:]}")
+            yield guidance, zooms, sock, sink
         finally:
             p.terminate()
             p.wait(5)
+
+
+def test_cluster_popup_sender():
+    # the NAC's own navigation writes too: ours is repeated
+    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, zooms, sock, sink):
+        guidance(1001)
+        check(wait_for(lambda: len(sink_calls(sink)) >= 2), "base guidance sent")
+        check(zooms() == [], "above 1000 m: no preview")
+        guidance(1000)
+        check(wait_for(lambda: len(zooms()) == 1), "at 1000 m: preview")
+        preview = (zooms() + [{}])[0]
+        # drawn as a junction (the right exit an arrow, straight on plain), the bar full
+        check(preview.get("947") == "01" and preview.get("948") == "13" and preview.get("973") == "00" and
+              preview.get("960") == "02" and preview.get("964") == "01" and preview.get("972") == "00" and
+              all(preview.get(str(949 + i)) == "01" for i in range(8)), f"right-turn preview: {preview}")
+        guidance(1000)
+        check(wait_for(lambda: len(zooms()) == 2, 6), "preview expires")
+        check((zooms() + [{}, {}])[1].get("947") == "00", "preview dismissal sent")
+
+        guidance(401)
+        check(wait_for(lambda: any(call.get("97") == "00,10" for call in sink_calls(sink))),
+              "0x169 still tracks the distance between prompts")
+        check(len(zooms()) == 2, "401 m: no approach yet")
+        guidance(400)
+        check(wait_for(lambda: len(zooms()) == 3), "at 400 m: approach")
+        approach = (zooms() + [{}] * 3)[2]
+        check(approach.get("947") == "01" and approach.get("948") == "10", f"approach zoom: {approach}")
+
+        guidance(20)
+        check(wait_for(lambda: len(zooms()) == 4), "approach distance updated")
+        bar = (zooms() + [{}] * 4)[3]
+        check([bar.get(str(949 + i)) for i in range(8)] == ["00"] * 5 + ["01"] * 3,
+              f"20 m: 3 bar segments lit, the first ones out: {bar}")
+        guidance(1500)
+        check(wait_for(lambda: len(zooms()) == 5), "same-looking turn with a distance jump dismisses the zoom")
+        check((zooms() + [{}] * 5)[4].get("947") == "00", "approach dismissal sent")
+        nav_send(sock, {"type": "focus", "mode": 1})
+        check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
+        # the head-up display: with the pop-up, only changes, although the rest is repeated here
+        check(hud_calls(sink) == [("01", "13", 8), ("00", "1a", 0), ("01", "10", 8), ("01", "02", 3),
+                                  ("00", "1a", 0)], f"the head-up display: {hud_calls(sink)}")
+
+
+def test_cluster_repeats():
+    """With QUIET_NAV=0 what is shown is sent again all the time, and nothing after it ends"""
+    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, zooms, sock, sink):
+        guidance(400)
+        check(wait_for(lambda: len(zooms()) == 1), "at 400 m: approach")
+        approach = (zooms() + [{}])[0]
+        check(approach.get("947") == "01" and approach.get("948") == "10", f"approach zoom: {approach}")
+
+        # standing still: the phone's values stay the same, but the NAC's own navigation may have
+        # cleared the MATT, so 0x169 and the pop-up are sent again all the time, in that order
+        before, start_at = len(sink_calls(sink, repeats=True)), time.time()
+        while time.time() - start_at < 6.5:
+            guidance(400)
+            time.sleep(0.5)
+        again = sink_calls(sink, repeats=True)[before:]
+        if "946" in again[0]:
+            again = again[1:]
+        check(20 <= len(again) <= 28 and all(call.get("97") == "00,10" and call.get("90") == "01" for call in again[::2])
+              and all(call == approach for call in again[1::2]),
+              f"standing still: 0x169 and the same pop-up about twice a second: {len(again)}")
+
+        guidance(1500)
+        check(wait_for(lambda: len(zooms()) == 2), "a distance jump dismisses the zoom")
+        before = len(sink_calls(sink, repeats=True))
+        time.sleep(2.5)
+        again = sink_calls(sink, repeats=True)[before:]
+        check(not [c for c in again if "946" in c], "closed: not repeated")
+        check(2 <= len([c for c in again if "90" in c]) <= 4 and len([c for c in again if "943" in c]) >= 2,
+              f"0x169 and the street repeated about once a second: {again}")
+        nav_send(sock, {"type": "focus", "mode": 1})
+        check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
+        check(hud_calls(sink) == [("01", "10", 8), ("00", "1a", 0)],
+              f"the head-up display gets only changes: {hud_calls(sink)}")
+        before = len(sink_calls(sink, repeats=True))
+        time.sleep(1.5)
+        check(len(sink_calls(sink, repeats=True)) == before, "after the end nothing is repeated")
+        mutes = lambda: [line.strip() for line in open(sink) if line.startswith("navmute")]
+        check(mutes() == [], "QUIET_NAV=0: the NAC's own navigation is left alone")
+
+
+def test_cluster_mutes_the_nacs_navigation():
+    """By default it's kept off the displays while guiding: only changes are sent"""
+    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, _, sock, sink):
+        with open(os.path.join(os.path.dirname(sink), "aanav.conf"), "w") as f:  # a change counts at once
+            f.write("CLUSTER=1\n")
+        mutes = lambda: [line.strip() for line in open(sink) if line.startswith("navmute")]
+        start_at = time.time()
+        while time.time() - start_at < 3:
+            guidance(400)
+            time.sleep(0.5)
+        check(mutes() == ["navmute 1"], f"muted: {mutes()}")
+        before, start_at = len(sink_calls(sink, repeats=True)), time.time()
+        while time.time() - start_at < 3:
+            guidance(400)
+            time.sleep(0.5)
+        check(len(sink_calls(sink, repeats=True)) == before, "muted: nothing is repeated")
+        nav_send(sock, {"type": "focus", "mode": 1})
+        check(wait_for(lambda: mutes() == ["navmute 1", "navmute 0"]), f"guidance over: unmuted: {mutes()}")
+        with open(sink) as f:
+            lines = f.read().splitlines()
+        check(lines[-1] == "navmute 0" and " 944:00" in lines[-2], f"after our own end: {lines[-2:]}")
 
 
 def test_cluster_lane_sender():
@@ -2237,6 +2304,8 @@ def test_cluster_lane_sender():
 
 TESTS = [test_serving,
          test_keeping_the_copy,
+         test_keeping_the_copy_in_the_service,
+         test_keeping_the_copy_retry,
          test_car_data,
          test_resume,
          test_relay,
@@ -2249,6 +2318,8 @@ TESTS = [test_serving,
          test_settings,
          test_logcopy,
          test_dltlog,
+         test_dltlog_limits,
+         test_dltlog_receiver_restart,
          test_appservice_settings,
          test_speedlimit_settings,
          test_settings_restart,
@@ -2258,6 +2329,8 @@ TESTS = [test_serving,
          test_phone_page,
          test_cluster_sender,
          test_cluster_popup_sender,
+         test_cluster_repeats,
+         test_cluster_mutes_the_nacs_navigation,
          test_cluster_lane_sender]
 
 
@@ -2267,7 +2340,7 @@ def run_alone(name):
 
 def run_side_by_side():
     names = [t.__name__ for t in TESTS]
-    with ThreadPoolExecutor(8) as pool:
+    with ThreadPoolExecutor(12) as pool:
         results = list(pool.map(run_alone, names))
     bad = []
     for name, result in zip(names, results):

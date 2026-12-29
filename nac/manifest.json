@@ -334,7 +334,7 @@
     "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
     "apps/appserver/src/spy.c": "1f6ed3964774ba15",
     "apps/appserver/src/spy.h": "ea868681c6b2e947",
-    "apps/appserver/src/test_appserver.py": "56393aa8d8ee907c",
+    "apps/appserver/src/test_appserver.py": "57790b16ce1b8173",
     "apps/appserver/src/upload.c": "b0b7529dfce1134d",
     "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
     "common/wire.c": "1504d22b1a5042b5",

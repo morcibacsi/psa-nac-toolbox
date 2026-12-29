@@ -386,12 +386,45 @@ def test_client_off_takes_autoconnect_away_until_client_on(tmp_path):
     the radio the hotspot uses, and every session stalled (2026-12-09)."""
     services = {"wifi_home": ("online", True, True), "wifi_other": ("idle", True, True)}
     rc, calls = run_client_check(tmp_path, services, "client-off")
-    assert rc == 0 and calls == ["SetProperty wifi_home AutoConnect=false", "Disconnect wifi_home"]
+    # the other saved network too: connman joined it instead (2026-12-29)
+    assert rc == 0 and calls == ["SetProperty wifi_home AutoConnect=false", "Disconnect wifi_home",
+                                 "SetProperty wifi_other AutoConnect=false"]
     keep = tmp_path / "var" / "aawifi-client.off"
-    assert keep.read_text().split() == ["/net/connman/service/wifi_home"]
+    assert keep.read_text().split() == ["/net/connman/service/wifi_home", "/net/connman/service/wifi_other"]
     rc, calls = run_client_check(tmp_path, services, "client-on")
     assert rc == 0 and calls[:2] == ["SetProperty wifi_home AutoConnect=true", "Connect wifi_home"]
+    assert "SetProperty wifi_other AutoConnect=true" in calls and "Connect wifi_other" not in calls
     assert not keep.exists() and not (tmp_path / "run" / "client.services").exists()
+
+
+@needs_sh
+def test_client_keep_off_covers_a_network_found_during_the_session(tmp_path):
+    """connman can't change a network it hasn't found: client-off missed one that a scan found
+    two minutes later, connman joined it and three sessions died (2026-12-29, in a car)."""
+    home = {"wifi_home": ("online", True, True)}
+    assert run_client_check(tmp_path, home, "client-keep-off") == (0, [])  # the client isn't off
+    run_client_check(tmp_path, home, "client-off")
+    found = {"wifi_home": ("idle", True, True), "wifi_neighbour": ("idle", False, True),
+             "wifi_late": ("idle", True, True), "wifi_manual": ("idle", True, True)}
+    (tmp_path / "svc" / "wifi_manual.noauto").write_text("")  # the user's own choice
+    rc, calls = run_client_check(tmp_path, found, "client-keep-off")
+    assert rc == 0 and calls == ["SetProperty wifi_late AutoConnect=false"]
+    assert run_client_check(tmp_path, found, "client-keep-off") == (0, [])  # nothing left to do
+    # connman was faster: off it again
+    joined = {**found, "wifi_late": ("association", True, True)}
+    rc, calls = run_client_check(tmp_path, joined, "client-keep-off")
+    assert rc == 0 and calls == ["SetProperty wifi_late AutoConnect=false", "Disconnect wifi_late"]
+    rc, calls = run_client_check(tmp_path, found, "client-on")
+    assert rc == 0 and [c for c in calls if c.startswith("Connect")] == ["Connect wifi_home"]
+    assert "SetProperty wifi_late AutoConnect=true" in calls
+    assert not any("wifi_manual" in c or "wifi_neighbour" in c for c in calls)
+    assert not (tmp_path / "var" / "aawifi-client.off").exists()
+    assert not (tmp_path / "run" / "client.seen").exists()
+
+
+def test_daemon_keeps_the_client_off():
+    c = (Path(__file__).resolve().parents[2] / "nac" / "apps" / "aawifi" / "src" / "aawifi.c").read_text(encoding="utf-8")
+    assert "if (client_off && now - last_keep_off >= 5) {" in c and 'helper_rc(&st, "client-keep-off");' in c
 
 
 @needs_sh

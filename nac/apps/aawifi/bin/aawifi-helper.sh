@@ -8,7 +8,9 @@
 #   aawifi-helper.sh ap-lost              the hotspot went away by itself: only our config out
 #   aawifi-helper.sh client-off           the NAC's Wi-Fi client off (it shares the
 #                                         radio and its scans stall the session),
-#                                         its networks without AutoConnect meanwhile
+#                                         all saved ones without AutoConnect meanwhile
+#   aawifi-helper.sh client-keep-off      the same for a saved network connman finds later
+#                                         (every 5 s while the client is off)
 #   aawifi-helper.sh client-on            the client back on the networks it had
 #   aawifi-helper.sh client-restore       at boot: AutoConnect back where a client-off
 #                                         before the reboot took it
@@ -87,6 +89,48 @@ service_state() {
         grep -A1 '"State"' | sed -n 's/.*string "\([a-z]*\)".*/\1/p' | tail -n 1
 }
 
+# The client off every network, and no saved network in range with AutoConnect: with
+# only the connected one switched off, connman joined another saved one during the
+# session (2026-12-29, in a car: three sessions died). connman can only change a
+# network it lists, so client-keep-off does the same for those found later. $1: who
+# asks, for the event log; client-off also notes in client.services what to connect again.
+# client.seen: networks looked at that need nothing more, so a pass over them is cheap.
+take_off() {
+    for s in $($CM / net.connman.Manager.GetServices 2>/dev/null |
+               sed -n 's/.*object path "\(\/net\/connman\/service\/wifi_[^"]*\)".*/\1/p'); do
+        kept=0
+        grep -qxF "$s" "$KEEP" 2>/dev/null && kept=1
+        [ $kept = 0 ] && grep -qxF "$s" "$R/client.seen" 2>/dev/null && continue
+        case "$(service_state "$s")" in
+        online|ready|association|configuration)
+            [ "$1" = client-off ] && echo "$s" >> "$R/client.services"
+            [ $kept = 1 ] || keep "$s"
+            autoconnect "$s" false
+            $CM "$s" net.connman.Service.Disconnect > /dev/null 2>&1
+            echo "$1: $s"
+            event "$1: $s"
+            ;;
+        *)
+            if [ $kept = 1 ]; then
+                autoconnect_is "$s" true && autoconnect "$s" false
+            elif saved "$s" && autoconnect_is "$s" true; then
+                keep "$s"
+                autoconnect "$s" false
+                event "$1: AutoConnect off on $s"
+            elif [ -n "$(service_state "$s")" ]; then   # not when connman didn't answer
+                echo "$s" >> "$R/client.seen"
+            fi
+            ;;
+        esac
+    done
+}
+# before the change, so a reboot in between can't lose it
+keep() {
+    mkdir -p "${KEEP%/*}"
+    echo "$1" >> "$KEEP"
+}
+saved() { $CM "$1" net.connman.Service.GetProperties 2>/dev/null | grep -A1 '"Favorite"' | grep -q 'boolean true'; }
+
 mkdir -p "$R"
 chmod 700 "$R"
 
@@ -157,22 +201,15 @@ client-off)
     # A Disconnect alone lasts seconds: connman's AutoConnect brings the client
     # back, and it shares the radio with the hotspot again (2026-12-09: the
     # phone went quiet ~7 s into every session, "No PingResponse"). So the
-    # networks lose AutoConnect until client-on (or client-restore).
+    # saved networks lose AutoConnect until client-on (or client-restore).
     : > "$R/client.services"
-    for s in $($CM / net.connman.Manager.GetServices 2>/dev/null |
-               sed -n 's/.*object path "\(\/net\/connman\/service\/wifi_[^"]*\)".*/\1/p'); do
-        case "$(service_state "$s")" in
-        online|ready|association|configuration)
-            echo "$s" >> "$R/client.services"
-            mkdir -p "${KEEP%/*}"
-            grep -qxF "$s" "$KEEP" 2>/dev/null || echo "$s" >> "$KEEP"
-            autoconnect "$s" false
-            $CM "$s" net.connman.Service.Disconnect > /dev/null 2>&1
-            echo "client-off: $s"
-            event "client-off: $s"
-            ;;
-        esac
-    done
+    rm -f "$R/client.seen"
+    take_off client-off
+    exit 0
+    ;;
+client-keep-off)
+    [ -f "$R/client.services" ] || exit 0   # only between client-off and client-on
+    take_off client-keep-off
     exit 0
     ;;
 client-restore)
@@ -199,7 +236,7 @@ client-on)
         event "client-on: $s $st"
         case "$st" in online|ready) ;; *) rc=1 ;; esac
     done
-    rm -f "$R/client.services"
+    rm -f "$R/client.services" "$R/client.seen"
     give_back client-on   # again: a network connman hadn't listed above
     exit $rc
     ;;
@@ -235,7 +272,7 @@ client-check)
     exit 1
     ;;
 *)
-    echo "usage: $0 ap-on SSID KEYFILE | ap-off | ap-lost | client-off | client-on | client-restore | client-check | event TEXT"
+    echo "usage: $0 ap-on SSID KEYFILE | ap-off | ap-lost | client-off | client-keep-off | client-on | client-restore | client-check | event TEXT"
     exit 2
     ;;
 esac

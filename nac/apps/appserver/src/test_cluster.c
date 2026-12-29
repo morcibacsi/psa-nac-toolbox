@@ -738,6 +738,22 @@ int main(void)
     remove(conf);
     signal_number_tests(conf);
 
+    {
+        /* a turn and a distance that arrive just after the caller read the clock */
+        const char *t = "{\"type\":\"turn\",\"road\":\"x\",\"side\":1,\"event\":4}";
+        const char *d = "{\"type\":\"distance\",\"meters\":190}";
+        struct nav_state n;
+        CHECK(nav_feed(t, (int)strlen(t), 10014) && nav_feed(d, (int)strlen(d), 10019), "fed");
+        nav_snapshot(&n, 10000);
+        CHECK(n.active && n.meters == 190 && n.turn_age == 0 && n.distance_age == 0,
+              "newer than now is fresh: active %d, %d m, ages %u %u", n.active, n.meters,
+              (unsigned)n.turn_age, (unsigned)n.distance_age);
+        nav_snapshot(&n, 15013);
+        CHECK(n.active && n.turn_age == 4999, "still active just before 5 s");
+        nav_snapshot(&n, 15020);
+        CHECK(!n.active && n.meters == -1, "stale after 5 s");
+    }
+
     if (failures) {
         printf("%d cluster test(s) failed\n", failures);
         return 1;

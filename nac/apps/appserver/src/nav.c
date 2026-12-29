@@ -32,6 +32,15 @@ static uint32_t now_ms(void)
     return (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
 }
 
+/* ms from then to now. A message can arrive between the caller's now and the lock,
+ * so it can be a little newer than now: 0 then, not 49 days (2026-12-29: that ended
+ * the guidance and closed the pop-up for a moment). */
+static uint32_t age(uint32_t now, uint32_t then)
+{
+    int32_t ms = (int32_t)(now - then);
+    return ms > 0 ? (uint32_t)ms : 0;
+}
+
 /* Anything on the NAC may write to the socket, and the objects go into the
  * reply as they are: only one JSON object of printable text is taken, of a
  * type the hook sends. */
@@ -100,7 +109,7 @@ static size_t put_item(char *out, const char *name, const struct item *it, uint3
 {
     if (!it->set)
         return (size_t)sprintf(out, ",\"%s\":null,\"%sAgeMs\":null", name, name);
-    return (size_t)sprintf(out, ",\"%s\":%s,\"%sAgeMs\":%u", name, it->json, name, (unsigned)(now - it->ms));
+    return (size_t)sprintf(out, ",\"%s\":%s,\"%sAgeMs\":%u", name, it->json, name, (unsigned)age(now, it->ms));
 }
 
 char *nav_reply(uint32_t now)
@@ -109,14 +118,14 @@ char *nav_reply(uint32_t now)
     if (!out)
         return NULL;
     pthread_mutex_lock(&lock);
-    int active = turn.set && now - turn.ms < NAV_STALE_MS &&
+    int active = turn.set && age(now, turn.ms) < NAV_STALE_MS &&
                  !(focus_set && focus_mode == 1 && (int32_t)(focus_ms - turn.ms) >= 0);
     size_t n = (size_t)sprintf(out, "{\"ok\":true,\"data\":{\"source\":\"android-auto\",\"active\":%s,\"messages\":%lu",
                                active ? "true" : "false", messages);
     n += put_item(out + n, "turn", &turn, now);
     n += put_item(out + n, "distance", &distance, now);
     if (focus_set)
-        n += (size_t)sprintf(out + n, ",\"focus\":%d,\"focusAgeMs\":%u", focus_mode, (unsigned)(now - focus_ms));
+        n += (size_t)sprintf(out + n, ",\"focus\":%d,\"focusAgeMs\":%u", focus_mode, (unsigned)age(now, focus_ms));
     else
         n += (size_t)sprintf(out + n, ",\"focus\":null,\"focusAgeMs\":null");
     strcpy(out + n, "}}");
@@ -203,16 +212,16 @@ char *nav_image_reply(const char *image_path)
 void nav_snapshot(struct nav_state *s, uint32_t now)
 {
     pthread_mutex_lock(&lock);
-    s->active = turn.set && now - turn.ms < NAV_STALE_MS &&
+    s->active = turn.set && age(now, turn.ms) < NAV_STALE_MS &&
                 !(focus_set && focus_mode == 1 && (int32_t)(focus_ms - turn.ms) >= 0);
-    s->turn_age = turn.set ? now - turn.ms : 0;
-    s->distance_age = distance.set ? now - distance.ms : 0;
+    s->turn_age = turn.set ? age(now, turn.ms) : 0;
+    s->distance_age = distance.set ? age(now, distance.ms) : 0;
     s->released = focus_set && focus_mode == 1 && (int32_t)(focus_ms - turn.ms) >= 0;
     s->event = turn.set ? json_int(turn.json, "event") : -1;
     s->side = turn.set ? json_int(turn.json, "side") : -1;
     s->number = turn.set ? json_int(turn.json, "number") : -1;
     s->angle = turn.set ? json_int(turn.json, "angle") : -1;
-    int distance_fresh = distance.set && now - distance.ms < NAV_STALE_MS;
+    int distance_fresh = distance.set && age(now, distance.ms) < NAV_STALE_MS;
     s->meters = distance_fresh ? json_int(distance.json, "meters") : -1;
     s->distance_for_turn = distance_fresh && (int32_t)(distance.ms - turn.ms) >= 0;
     s->meters_ms = distance_fresh ? distance.ms : 0;

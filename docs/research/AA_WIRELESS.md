@@ -862,6 +862,24 @@ daemon`) and `66-aawifi.sh` now do about them:
 
    Not explained: a few starts that night were on the network early without `client-check`.
 
+10. **Another saved network joined during the session** (2026-12-29, in a car, 44.07.05.22,
+   `CLIENT_OFF=1`). `client-off` switched off only the network the client was on. About two
+   minutes later a scan found a second saved network, connman tried it several times and was on
+   it at uptime 1239 s; the running session (1 min 53 s old) died 9 s later with "No
+   PingResponse", and the next two after 13 and 14 s, with the client still on it. Two earlier
+   sessions (10 and 15 s) died without the client on any network: not explained. A drive later
+   the same day, no other network joined, had one session of 22 min.
+
+   **Now** `client-off` takes `AutoConnect` from every saved network connman lists, and the
+   daemon runs `client-keep-off` every 5 s while the client is off, for those found later (connman
+   can't change a network it hasn't found), and disconnects one it had already joined. All go in
+   `aawifi-client.off`; `client-on` connects only the network the client was on before, the others
+   get `AutoConnect` back when connman lists them again (`client-check`, every 5 minutes with
+   `RESCUE=1`). Not tried on a NAC yet.
+
+   Seen in the same logs, not changed: the hotspot took 42 and 31 s to start while the client's
+   scans ran, and came up as they ended; the phone had given up and needed a second try.
+
 **The event log** (2026-12-09): `/Data/mnt-wt/custom/var/aawifi-events.log`
 (at 64 KB it moves to `.1`), because the journal here keeps about 2 minutes
 and `/tmp` goes with every reboot, so the morning's failures above could only

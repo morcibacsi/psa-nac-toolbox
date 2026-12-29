@@ -874,6 +874,7 @@ static int run_daemon(int argc, char **argv)
     time_t waiting_since = 0, gone_since = 0, last_check = 0, attempt_since = 0;
     int rescued = 0, first_check = 1;
     time_t last_ap_check = 0;   /* hotspot_up, every 5 s while ap_on */
+    time_t last_keep_off = 0;   /* client-keep-off, every 5 s while client_off */
     /* the client check's state; its last_wifi_reset is also the hotspot's (reset_wifi,
      * at most every WIFI_RESET_EVERY s) */
     struct client_watch watch = {.started = time(NULL)};
@@ -1014,6 +1015,14 @@ static int run_daemon(int argc, char **argv)
                 hotspot_lost(&st, &ap_on, &client_off);
                 ap_missing = 0;
             }
+        }
+
+        /* a saved network that came in range after client-off: connman would
+         * join it and take the radio from the session (helper_rc: no log line
+         * each time; the helper logs what it changes) */
+        if (client_off && now - last_keep_off >= 5) {
+            last_keep_off = now;
+            helper_rc(&st, "client-keep-off");
         }
 
         /* the NAC's own client back on its network (RESCUE), while idle */

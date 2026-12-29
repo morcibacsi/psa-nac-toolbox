@@ -143,7 +143,8 @@ quieting TomTom and the speed limit on every firmware they haven't run on. The C
 function tables that the turns hook uses have no names to compare; they were right on
 42.01.72.32 and 44.07.05.22. `bluetooth.service` differs between the firmwares, which matters
 for Wireless because it restarts it. Swipe volume, the App service and the USB updater patch
-nothing, but have only run on 42.01.72.32.
+nothing; the App service and the USB updater have run on 42.01.72.32 and 44.07.05.22, Swipe
+volume has only been tried on 42.01.72.32.
 
 ## Each patch
 

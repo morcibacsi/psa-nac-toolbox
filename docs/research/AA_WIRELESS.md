@@ -840,6 +840,17 @@ daemon`) and `66-aawifi.sh` now do about them:
    12:19:55 connected it ("client-check: not on a network; connected ...:
    ready"), 136 s after the disconnect, and SSH came back with it.
 
+   **Changed 2026-12-29:** while the network was being changed on the NAC's
+   screen, the first check after a start joined another saved network. A
+   check couldn't tell this from a lost network, and didn't see a connection
+   in progress either. Now the first check that finds the client off only
+   notes it (`/run/nac-aawifi/client.offline`), the next one connects if it
+   is still off, and a client that is connecting (`association`,
+   `configuration`) is never interrupted, only counted as a failed connect
+   if the check before found it off too. So getting back on a lost network
+   takes 5 to 10 minutes instead of up to 5, and the chip reset comes one
+   check later.
+
 8. **The client back on its network during sessions** (2026-12-09
    afternoon, `CLIENT_OFF=1`). Every session ended about 7 s after the
    picture came up: the phone went quiet, then Cinemo's "No PingResponse

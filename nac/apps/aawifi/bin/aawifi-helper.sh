@@ -17,8 +17,9 @@
 #   aawifi-helper.sh client-on            the client back on the networks it had
 #   aawifi-helper.sh client-restore       at boot: AutoConnect back where a client-off
 #                                         before the reboot took it
-#   aawifi-helper.sh client-check         the client on a network? if not, a saved one in range
-#                                         (and AutoConnect back on it, if it was off)
+#   aawifi-helper.sh client-check         the client on a network? if not at two checks in a row,
+#                                         a saved one in range (and AutoConnect back on it, if
+#                                         it was off); never while it is connecting
 #   aawifi-helper.sh event TEXT           a line in the event log (below)
 #
 # The event log, /Data/mnt-wt/custom/var/aawifi-events.log, keeps what went on
@@ -228,7 +229,7 @@ client-off)
     # phone went quiet ~7 s into every session, "No PingResponse"). So the
     # saved networks lose AutoConnect until client-on (or client-restore).
     : > "$R/client.services"
-    rm -f "$R/client.seen"
+    rm -f "$R/client.seen" "$R/client.offline"
     take_off client-off
     exit 0
     ;;
@@ -272,14 +273,25 @@ client-check)
     # once; 0 when it came online, 1 when not. No saved network in range (the
     # usual case in a car): 2, nothing done. On the bench (2026-12-09) the
     # client stayed off its network for an hour without anyone noticing.
+    # Someone may be changing the network on the NAC's screen (2026-12-29: a check
+    # joined another one meanwhile). So the first check that finds the client off
+    # only notes it in client.offline (2), and one that is connecting is left alone:
+    # 2, or 1 when the check before found it off too, so a chip that never gets
+    # through a join still counts for the reset.
     give_back client-check
     favorite=""
+    connecting=0
     for s in $($CM / net.connman.Manager.GetServices 2>/dev/null |
                sed -n 's/.*object path "\(\/net\/connman\/service\/wifi_[^"]*\)".*/\1/p'); do
-        case "$(service_state "$s")" in online|ready) exit 0 ;; esac
+        case "$(service_state "$s")" in
+        online|ready) rm -f "$R/client.offline"; exit 0 ;;
+        association|configuration) connecting=1 ;;
+        esac
         [ -z "$favorite" ] && $CM "$s" net.connman.Service.GetProperties 2>/dev/null |
             grep -A1 '"Favorite"' | grep -q 'boolean true' && favorite=$s
     done
+    [ -f "$R/client.offline" ] || { : > "$R/client.offline"; exit 2; }
+    [ $connecting = 0 ] || exit 1
     [ -n "$favorite" ] || exit 2
     $CM "$favorite" net.connman.Service.Connect > /dev/null 2>&1
     i=0
@@ -293,7 +305,7 @@ client-check)
     if autoconnect_is "$favorite" false && autoconnect "$favorite" true; then
         event "client-check: AutoConnect was off on ${favorite##*/}, back on"
     fi
-    case "$st" in online|ready) exit 0 ;; esac
+    case "$st" in online|ready) rm -f "$R/client.offline"; exit 0 ;; esac
     exit 1
     ;;
 *)

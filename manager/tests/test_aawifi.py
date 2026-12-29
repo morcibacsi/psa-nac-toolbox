@@ -403,25 +403,57 @@ def test_client_check_leaves_a_connected_client_alone(tmp_path):
 
 @needs_sh
 def test_client_check_connects_the_first_saved_network_in_range(tmp_path):
-    """The bench's morning: the client off its network for an hour, the network in range."""
-    rc, connects = run_client_check(tmp_path, {"wifi_neighbour": ("idle", False, True),
-                                               "wifi_home": ("idle", True, True),
-                                               "wifi_old": ("idle", True, True)})
+    """The bench's morning: the client off its network for an hour, the network in range.
+    Only the second check in a row that finds it off connects."""
+    services = {"wifi_neighbour": ("idle", False, True), "wifi_home": ("idle", True, True),
+                "wifi_old": ("idle", True, True)}
+    assert run_client_check(tmp_path, services) == (2, [])
+    assert not (tmp_path / "var" / "events.log").exists()
+    rc, connects = run_client_check(tmp_path, services)
     assert rc == 0 and connects == ["Connect wifi_home"]
     assert events(tmp_path) == ["client-check: not on a network; connected wifi_home: online"]
 
 
 @needs_sh
 def test_client_check_reports_a_connect_that_fails(tmp_path):
-    rc, connects = run_client_check(tmp_path, {"wifi_home": ("idle", True, False)})
-    assert rc == 1 and connects == ["Connect wifi_home"]
-    assert events(tmp_path) == ["client-check: not on a network; connected wifi_home: failure"]
+    services = {"wifi_home": ("idle", True, False)}
+    assert run_client_check(tmp_path, services) == (2, [])
+    # tried again at every check from the second on: two failures make the daemon reset the chip
+    for n in (1, 2):
+        assert run_client_check(tmp_path, services) == (1, ["Connect wifi_home"])
+        assert events(tmp_path) == ["client-check: not on a network; connected wifi_home: failure"] * n
+
+
+@needs_sh
+@pytest.mark.parametrize("state", ["association", "configuration"])
+def test_client_check_leaves_a_connecting_client_alone(tmp_path, state):
+    """A check joined another saved network while the user was changing it on the NAC's
+    screen (bench 2026-12-29)."""
+    services = {"wifi_home": ("idle", True, True), "wifi_chosen": (state, True, True)}
+    assert run_client_check(tmp_path, services) == (2, [])
+    # still not through at the next check: counted as a failure, but not interrupted
+    assert run_client_check(tmp_path, services) == (1, [])
+
+
+@needs_sh
+@pytest.mark.parametrize("between", ["online", "session"])
+def test_client_check_starts_over_once_the_client_was_on_a_network(tmp_path, between):
+    off = {"wifi_home": ("idle", True, True)}
+    on = {"wifi_home": ("online", True, True)}
+    assert run_client_check(tmp_path, off) == (2, [])
+    if between == "online":
+        assert run_client_check(tmp_path, on) == (0, [])
+    else:
+        run_client_check(tmp_path, on, "client-off")
+        run_client_check(tmp_path, off, "client-on")
+    assert run_client_check(tmp_path, off) == (2, [])
 
 
 @needs_sh
 def test_client_check_does_nothing_without_a_saved_network(tmp_path):
     """The usual case in a car: nothing saved in range, nothing to do, nothing logged."""
-    rc, connects = run_client_check(tmp_path, {"wifi_neighbour": ("idle", False, True)})
+    for _ in range(2):
+        rc, connects = run_client_check(tmp_path, {"wifi_neighbour": ("idle", False, True)})
     assert rc == 2 and connects == [] and not (tmp_path / "var" / "events.log").exists()
 
 
@@ -506,6 +538,7 @@ def test_autoconnect_is_given_back_once_the_network_is_in_range(tmp_path):
 def test_client_check_repairs_autoconnect_without_a_record(tmp_path, works):
     (tmp_path / "svc").mkdir()
     (tmp_path / "svc" / "wifi_home.noauto").write_text("")
+    run_client_check(tmp_path, {"wifi_home": ("idle", True, works)})  # the first only notes it
     rc, calls = run_client_check(tmp_path, {"wifi_home": ("idle", True, works)})
     assert rc == (0 if works else 1)
     assert calls == ["Connect wifi_home", "SetProperty wifi_home AutoConnect=true"]

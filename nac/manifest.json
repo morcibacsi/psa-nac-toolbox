@@ -3,15 +3,15 @@
  "compiler": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
  "programs": {
   "nac-appserver": {
-   "sha256": "5d4d41340cc34c30bee490382d71737c18a69642634cf0cef7ec1ec7ae7a9b00",
+   "sha256": "f2a470a4a74f8ee9a903f4dff981a5bf671c13c6d04adee47dfb517cbffe58b1",
    "size": 728764,
    "installed_as": "/Data/mnt-wt/custom/bin/nac-appserver",
-   "version": "d3bd137",
-   "built": "2026-12-29T19:22:12Z",
+   "version": "ec49871",
+   "built": "2026-12-29T19:34:21Z",
    "toolchain": "3f556c0f9f122fde",
    "commands": "2910b944dd069425",
    "sources": {
-    "apps/appserver/src/appserver.c": "a4b3bff6f4cafdbb",
+    "apps/appserver/src/appserver.c": "0f5c7332dd035798",
     "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
     "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
     "apps/appserver/src/child.c": "e35f9293b40b0ff8",
@@ -289,7 +289,7 @@
    "commands": "a2f61075e2edb66c",
    "sources": {
     "apps/aanav/src/aanavmon.c": "2124e37945bb7b4b",
-    "apps/appserver/src/appserver.c": "a4b3bff6f4cafdbb",
+    "apps/appserver/src/appserver.c": "0f5c7332dd035798",
     "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
     "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
     "apps/appserver/src/child.c": "e35f9293b40b0ff8",
@@ -334,7 +334,7 @@
     "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
     "apps/appserver/src/spy.c": "1f6ed3964774ba15",
     "apps/appserver/src/spy.h": "ea868681c6b2e947",
-    "apps/appserver/src/test_appserver.py": "57790b16ce1b8173",
+    "apps/appserver/src/test_appserver.py": "76525184b1c1aa76",
     "apps/appserver/src/upload.c": "b0b7529dfce1134d",
     "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
     "common/wire.c": "1504d22b1a5042b5",

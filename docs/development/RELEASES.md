@@ -34,8 +34,8 @@ The rule is `TEST_FROM` in `nac/apps/usbupdate/start.d/40-usbupdate.sh` and in
 
 ## Steps
 
-1. When something under `nac/` changed: commit it, run `python tools/build_nac.py`, and commit
-   the programs. GitHub can't build them, it takes them from `nac/prebuilt/`.
+1. When something under `nac/` changed: commit it, run `python tools/build_nac.py --all`
+   (everything, not only what changed), and commit the programs. GitHub can't build them, it takes them from `nac/prebuilt/`.
 2. Make the files and try them on a NAC:
 
    ```powershell

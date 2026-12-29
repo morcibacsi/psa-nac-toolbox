@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -19,8 +20,15 @@ MANIFEST = json.loads((ROOT / "nac" / "manifest.json").read_text(encoding="utf-8
 
 
 def test_sources_were_rebuilt():
-    assert MANIFEST["source_sha256"] == build_nac.source_hash(), \
-        "nac/ changed since the last build: run python tools/build_nac.py"
+    assert build_nac.stale(MANIFEST) == [], "nac/ changed since the last build: run python tools/build_nac.py"
+
+
+def test_every_test_of_the_makefile_is_in_the_manifest():
+    """So a test that never ran (--no-test) can't go unnoticed"""
+    makefile = (ROOT / "nac" / "Makefile").read_text(encoding="utf-8")
+    tests = re.search(r"^TESTS := (.*)$", makefile, re.M)[1].split()
+    assert tests and set(tests) <= set(MANIFEST["checks"])
+    assert re.findall(r"^check-(\w+):", makefile, re.M) == tests
 
 
 def test_committed_programs_match_the_manifest():
@@ -72,18 +80,34 @@ def test_programs_are_static_arm_executables():
         assert types and 3 not in types, name
 
 
-def test_source_hash_ignores_docs_and_line_endings(tmp_path, monkeypatch):
+def test_only_what_changed_is_stale(tmp_path, monkeypatch):
     src = tmp_path / "nac_src"
-    (src / "apps" / "a").mkdir(parents=True)
-    (src / "apps" / "a" / "x.c").write_bytes(b"int x;\n")
+    (src / "apps").mkdir(parents=True)
+    for name in ("a.c", "a.h", "b.c", "test_a.py"):
+        (src / "apps" / name).write_bytes(name.encode() + b"\n")
     (src / "Makefile").write_bytes(b"all:\n")
     monkeypatch.setattr(build_nac, "SRC", src)
-    h = build_nac.source_hash()
+    monkeypatch.setattr(build_nac, "INSTALL", {"a": "/a", "b": "/b"})
+
+    def entry(*names):
+        return {"version": "1234567", "sources": {f"apps/{n}": build_nac.file_hash(src / "apps" / n) for n in names}}
+
+    manifest = {"makefile": build_nac.file_hash(src / "Makefile"),
+                "programs": {"a": entry("a.c", "a.h"), "b": entry("b.c")}, "checks": {"a-test": entry("a.c", "test_a.py")}}
+    assert build_nac.stale(manifest) == []
     (src / "BUILD.md").write_text("docs")
-    (src / "out").mkdir()
-    (src / "out" / "prog").write_bytes(b"\x7fELF")
-    assert build_nac.source_hash() == h
-    (src / "apps" / "a" / "x.c").write_bytes(b"int x;\r\n")
-    assert build_nac.source_hash() == h
-    (src / "apps" / "a" / "x.c").write_bytes(b"int y;\n")
-    assert build_nac.source_hash() != h
+    (src / "apps" / "a.c").write_bytes(b"a.c\r\n")  # a Windows checkout
+    assert build_nac.stale(manifest) == []
+    (src / "apps" / "a.h").write_bytes(b"new\n")
+    assert build_nac.stale(manifest) == ["a: apps/a.h changed"]
+    (src / "apps" / "test_a.py").unlink()
+    assert build_nac.stale(manifest) == ["a: apps/a.h changed", "a-test: apps/test_a.py changed"]
+    (src / "Makefile").write_bytes(b"all: a\n")
+    assert build_nac.stale(manifest)[0] == "the Makefile changed"
+    monkeypatch.setattr(build_nac, "INSTALL", {"a": "/a"})
+    assert "other programs are installed" in build_nac.stale(manifest)
+
+
+def test_programs_built_from_uncommitted_sources():
+    programs = {"a": {"version": "1234567"}, "b": {"version": "1234567-dirty"}, "c": {"version": "unknown"}}
+    assert build_nac.built_uncommitted({"programs": programs}) == ["b", "c"]

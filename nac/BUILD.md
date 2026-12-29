@@ -145,26 +145,40 @@ From the repository root on Windows, with the build VM set in `manager/config.to
 python tools/build_nac.py
 ```
 
-This:
+This builds and tests **only what changed** (a small program: about 5 seconds;
+everything: under a minute):
 
-1. sends the Makefile and native sources and tests under `apps/`, `common/` and
-   `tools/` to the VM (tar over SSH, replacing the remote build directory),
-2. runs `make test` (unit tests, native) and `make VERSION=<git commit>`,
-3. copies the programs to install into
-   `nac/prebuilt/`,
-4. writes `nac/manifest.json`: each program's SHA-256 and size, the git
-   commit, the compiler version, and a hash of the sources,
+1. sends the Makefile, the native sources and tests under `apps/`, `common/` and
+   `tools/`, and the manifest to the VM (tar over SSH, replacing the remote build
+   directory),
+2. there, `tools/nac_build_worker.py` compares every program and test with
+   `manifest.json`: its sources, its commands in the Makefile and the compiler. It
+   builds and tests those that differ, side by side on all cores. What fails is tried
+   once more alone,
+3. copies the new programs to `nac/prebuilt/`,
+4. writes `nac/manifest.json`: each program's SHA-256, size and sources, and which
+   sources each test last passed with,
 5. refreshes the generated `payload/` in the repository root.
+
+If anything fails, nothing is changed here.
+
+- **Versions:** a program carries the git commit it was last built from, so the
+  programs of one release can show different commits. One built from uncommitted
+  sources (`-dirty`) is built again after the commit, and `make_release.py` refuses it.
+- **Dependencies:** the source lists come from the compiler, not from the Makefile. A
+  change of `common/wire.h` rebuilds every program that includes it.
+- **`--all`** builds and tests everything and warns when an unchanged program doesn't
+  come out byte for byte the same, which would mean a missed dependency. Run it before a
+  release.
+- **`--no-test`** skips the tests. They count as not run, so
+  `manager/tests/test_nac_src.py` fails until they have.
+- **A new program or test** goes into `PROGRAMS` or `TESTS` (with its `check-NAME`
+  rule) in the Makefile.
 
 The built programs are committed (they are small), so nac-uart-manager can
 install them without the VM. A test (`manager/tests/test_nac_src.py`) fails if a
 source changed without a rebuild, or if a committed program doesn't match the
 manifest.
-
-The binaries stamped `3b6a0f7` predate the directory move. Their manifest
-keeps the build-time hash in `original_source_sha256`. The current
-`source_sha256` covers the relocated sources, include paths and Makefile.
-The next cross-build writes a fresh manifest with a single source hash.
 
 On a Linux machine with the toolchain, `make -C nac test all` works
 directly.

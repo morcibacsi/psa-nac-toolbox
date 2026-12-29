@@ -1,6 +1,7 @@
 # Builds the programs that run on the NAC (see BUILD.md).
 #   make            cross-compile everything into out/
-#   make test       build and run the unit tests natively (on the build machine)
+#   make test       build and run the unit tests natively (on the build machine); -j runs them side by side
+#   make check-NAME one of them (TESTS below)
 #   make VERSION=x  stamp the programs with a version (tools/build_nac.py passes the git commit)
 
 CROSS     ?= arm-linux-gnueabihf-
@@ -214,20 +215,56 @@ $(OUT)/test_media: apps/appserver/src/test_media.c apps/appserver/src/media.c ap
 $(OUT)/test_securetime: tools/securetime/test_securetime.c tools/securetime/datetime.c tools/securetime/datetime.h | $(OUT)
 	$(HOSTCC) $(CFLAGS) -o $@ tools/securetime/test_securetime.c tools/securetime/datetime.c
 
-test: $(OUT)/test_topswipe $(OUT)/test_deflate $(OUT)/liveview-host $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host $(OUT)/test_urlpsa $(OUT)/test_elm327 $(OUT)/test_cluster $(OUT)/test_navmute $(OUT)/test_speedlimit $(OUT)/test_media $(OUT)/test_navpb $(OUT)/test_nmelib $(OUT)/test_duck $(OUT)/test_securetime
-	$(OUT)/test_topswipe
-	python3 tools/liveview/test_liveview.py $(OUT)
-	python3 apps/appserver/src/test_appserver.py $(OUT)
-	$(OUT)/test_urlpsa
-	$(OUT)/test_elm327
-	$(OUT)/test_cluster
-	$(OUT)/test_navmute
-	$(OUT)/test_speedlimit
-	$(OUT)/test_media
-	$(OUT)/test_navpb
-	$(OUT)/test_nmelib
-	$(OUT)/test_duck
-	$(OUT)/test_securetime
+# One check-NAME per test, so that they can run side by side (make -j) and tools/build_nac.py
+# can run only those whose sources changed. RUN=: builds a test without running it.
+RUN ?=
+TESTS := topswipe liveview appserver urlpsa elm327 cluster navmute speedlimit media navpb nmelib duck securetime
+.PHONY: list $(addprefix check-,$(TESTS))
+test: $(addprefix check-,$(TESTS))
+
+check-topswipe: $(OUT)/test_topswipe
+	$(RUN) $(OUT)/test_topswipe
+
+check-liveview: $(OUT)/test_deflate $(OUT)/liveview-host
+	$(RUN) python3 tools/liveview/test_liveview.py $(OUT)
+
+check-appserver: $(OUT)/appserver-host $(OUT)/vucspy-host $(OUT)/aanavmon-host
+	$(RUN) python3 apps/appserver/src/test_appserver.py $(OUT)
+
+check-urlpsa: $(OUT)/test_urlpsa
+	$(RUN) $(OUT)/test_urlpsa
+
+check-elm327: $(OUT)/test_elm327
+	$(RUN) $(OUT)/test_elm327
+
+check-cluster: $(OUT)/test_cluster
+	$(RUN) $(OUT)/test_cluster
+
+check-navmute: $(OUT)/test_navmute
+	$(RUN) $(OUT)/test_navmute
+
+check-speedlimit: $(OUT)/test_speedlimit
+	$(RUN) $(OUT)/test_speedlimit
+
+check-media: $(OUT)/test_media
+	$(RUN) $(OUT)/test_media
+
+check-navpb: $(OUT)/test_navpb
+	$(RUN) $(OUT)/test_navpb
+
+check-nmelib: $(OUT)/test_nmelib
+	$(RUN) $(OUT)/test_nmelib
+
+check-duck: $(OUT)/test_duck
+	$(RUN) $(OUT)/test_duck
+
+check-securetime: $(OUT)/test_securetime
+	$(RUN) $(OUT)/test_securetime
+
+# what there is to build and test, for tools/build_nac.py
+list:
+	@echo programs $(notdir $(PROGRAMS))
+	@echo checks $(TESTS)
 
 clean:
 	rm -rf $(OUT)

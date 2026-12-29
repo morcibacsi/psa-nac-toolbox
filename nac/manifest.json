@@ -1,73 +1,477 @@
 {
-  "source_sha256": "dd50401fe89801932731473d6e44e6b217bd1799181d6e870af9aa1bba1ccecb",
-  "version": "d3bd137",
-  "compiler": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
-  "built": "2026-12-29T19:20:47Z",
-  "programs": {
-    "nac-appserver": {
-      "sha256": "5d4d41340cc34c30bee490382d71737c18a69642634cf0cef7ec1ec7ae7a9b00",
-      "size": 728764,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-appserver"
-    },
-    "nac-urlpsa": {
-      "sha256": "14a5691c023b5d2fc26454082fae9114e5bbfe45911ce66e7b343cde52020388",
-      "size": 66376,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-urlpsa"
-    },
-    "nac-topswipe": {
-      "sha256": "2e20fa8b5bede73cbac483a21406d6b889c4ccf6551416db3aec6bde595e8cfd",
-      "size": 398476,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-topswipe"
-    },
-    "libnac-aanav.so": {
-      "sha256": "e1724a106ffff884a22649b3583d09855e0d187ab4c4747d76fc588cfbcd54c3",
-      "size": 66500,
-      "installed_as": "/Data/mnt-wt/custom/bin/libnac-aanav.so"
-    },
-    "nac-aanavmon": {
-      "sha256": "0613d40c39bb53d76c74787c3223f25ef9d79e260c48f9cef614c9f4e80a7b9b",
-      "size": 398476,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-aanavmon"
-    },
-    "libnac-aawifi.so": {
-      "sha256": "1214f73df4a422ee2b217401818b909301bf75851825dbb44cd8aa8b803b0798",
-      "size": 66560,
-      "installed_as": "/Data/mnt-wt/custom/bin/libnac-aawifi.so"
-    },
-    "nac-aawifi": {
-      "sha256": "25036e7d637dc0a1e6bda2362f11eba838665493e26587b3ca19085600796b5e",
-      "size": 464020,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-aawifi"
-    },
-    "libnac-aafs.so": {
-      "sha256": "a03cee17d59d89d854bbb0f8d3b926c3123740a2cab27460d53abae0052fd065",
-      "size": 66456,
-      "installed_as": "/Data/mnt-wt/custom/bin/libnac-aafs.so"
-    },
-    "nac-liveview": {
-      "sha256": "7813069893ab4444fa6c12166711a1e081556e46e7d2f976f871de294b5a3622",
-      "size": 464112,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-liveview"
-    },
-    "nac-vucspy": {
-      "sha256": "f0d7f5de3bd411c727f4ba686fc44c8e8395be035667e050bc852d8493521a42",
-      "size": 398452,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-vucspy"
-    },
-    "nac-clustertest": {
-      "sha256": "d1a946e5f299d982429efdb7e4b495a8a2874f95adf06aa7327141b95b4486dc",
-      "size": 531200,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-clustertest"
-    },
-    "nac-securetime": {
-      "sha256": "c1a9119bfab17a9bb8f2fd2bff6fd97395a124a972a0c18d5109925e75f36936",
-      "size": 66376,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-securetime"
-    },
-    "nac-pclblob": {
-      "sha256": "0abdaf7cf2a91631d420b1b702340d82ede9d9f17e4a90e733ff7aa427af8ce2",
-      "size": 66376,
-      "installed_as": "/Data/mnt-wt/custom/bin/nac-pclblob"
-    }
+ "makefile": "68484968354337ee",
+ "compiler": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
+ "programs": {
+  "nac-appserver": {
+   "sha256": "5d4d41340cc34c30bee490382d71737c18a69642634cf0cef7ec1ec7ae7a9b00",
+   "size": 728764,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-appserver",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "2910b944dd069425",
+   "sources": {
+    "apps/appserver/src/appserver.c": "a4b3bff6f4cafdbb",
+    "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
+    "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
+    "apps/appserver/src/child.c": "e35f9293b40b0ff8",
+    "apps/appserver/src/child.h": "a657d91695832968",
+    "apps/appserver/src/cluster.c": "f56d868b527d990c",
+    "apps/appserver/src/cluster.h": "01ad6060eec7e978",
+    "apps/appserver/src/dltlog.c": "e5ab46bb773f7056",
+    "apps/appserver/src/dltlog.h": "7c71c435481451ef",
+    "apps/appserver/src/elm327.c": "7fb7cbe9241f1cc2",
+    "apps/appserver/src/elm327.h": "b4e7efe68042957e",
+    "apps/appserver/src/elm327_api.c": "6f1702318a846e0a",
+    "apps/appserver/src/elm327_api.h": "9351aa05dfdb23a3",
+    "apps/appserver/src/elm327_diag.c": "92508cd78473233f",
+    "apps/appserver/src/elm327_diag.h": "5c8928a08e3705b8",
+    "apps/appserver/src/elm327_link.c": "bdb3b4b9489013e9",
+    "apps/appserver/src/elm327_link.h": "111f9e09d395ccf6",
+    "apps/appserver/src/elm327_psa.c": "55eb6954ebcea18e",
+    "apps/appserver/src/elm327_psa.h": "7392e74e2f6d9810",
+    "apps/appserver/src/fetch.c": "3877d3e7c4aceebc",
+    "apps/appserver/src/fetch.h": "362ae33a93bcae69",
+    "apps/appserver/src/frames.c": "32b7c014078495cb",
+    "apps/appserver/src/frames.h": "8be5322dabba55d4",
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "apps/appserver/src/logcopy.c": "3f17a4b7f1bfb0c8",
+    "apps/appserver/src/logcopy.h": "e7b832a1fe3274a2",
+    "apps/appserver/src/media.c": "48b313374ec05247",
+    "apps/appserver/src/media.h": "fe2585bacb536e43",
+    "apps/appserver/src/nav.c": "0f6e09c322009e1a",
+    "apps/appserver/src/nav.h": "8810f0e6012d1f8f",
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/sensor.c": "74ae312142bdd45c",
+    "apps/appserver/src/sensor.h": "8ff3754cfb59aa3c",
+    "apps/appserver/src/settings.c": "e39c0c9bd1090648",
+    "apps/appserver/src/settings.h": "f636a0cdafec3a62",
+    "apps/appserver/src/sigmap.c": "5cf058577365b061",
+    "apps/appserver/src/sigmap.h": "734f536c046ffb8a",
+    "apps/appserver/src/speedlimit.c": "ba84204c51bd5808",
+    "apps/appserver/src/speedlimit.h": "b1bfe7e1dc9ff01a",
+    "apps/appserver/src/speedmap.c": "b216b2e224b5258c",
+    "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
+    "apps/appserver/src/spy.c": "1f6ed3964774ba15",
+    "apps/appserver/src/spy.h": "ea868681c6b2e947",
+    "apps/appserver/src/upload.c": "b0b7529dfce1134d",
+    "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "nac-urlpsa": {
+   "sha256": "14a5691c023b5d2fc26454082fae9114e5bbfe45911ce66e7b343cde52020388",
+   "size": 66376,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-urlpsa",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "50bd1a1c354357db",
+   "sources": {
+    "apps/appserver/src/urlpsa/parse.c": "9d22e347540f1f28",
+    "apps/appserver/src/urlpsa/parse.h": "567a743ee172cd96",
+    "apps/appserver/src/urlpsa/pcl_stub.c": "67b524065a07ff39",
+    "apps/appserver/src/urlpsa/urlpsa.c": "1150de1b598619ec"
+   }
+  },
+  "nac-topswipe": {
+   "sha256": "2e20fa8b5bede73cbac483a21406d6b889c4ccf6551416db3aec6bde595e8cfd",
+   "size": 398476,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-topswipe",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "c7e7c281e1529c30",
+   "sources": {
+    "apps/topswipe/src/gesture.c": "d48931c85f6aad91",
+    "apps/topswipe/src/gesture.h": "ae504315b51813e0",
+    "apps/topswipe/src/topswipe.c": "ef2ae5eced57139d"
+   }
+  },
+  "libnac-aanav.so": {
+   "sha256": "e1724a106ffff884a22649b3583d09855e0d187ab4c4747d76fc588cfbcd54c3",
+   "size": 66500,
+   "installed_as": "/Data/mnt-wt/custom/bin/libnac-aanav.so",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "80c1d74c1ac91f85",
+   "sources": {
+    "apps/aanav/src/aanav.c": "b88dedd59fa4d526",
+    "apps/aanav/src/duck.c": "715ae3f45fe79a41",
+    "apps/aanav/src/duck.h": "019886168f7054d1",
+    "apps/aanav/src/navpb.c": "02889b891b70f086",
+    "apps/aanav/src/navpb.h": "8964b99485fc173d",
+    "apps/aanav/src/nmelib.c": "c96f62abb09b8f7b",
+    "apps/aanav/src/nmelib.h": "7ba89fe40c5b8709",
+    "common/lib_stub.c": "e6d299c6795475b6"
+   }
+  },
+  "nac-aanavmon": {
+   "sha256": "0613d40c39bb53d76c74787c3223f25ef9d79e260c48f9cef614c9f4e80a7b9b",
+   "size": 398476,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-aanavmon",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "7239ced51d64bf30",
+   "sources": {
+    "apps/aanav/src/aanavmon.c": "2124e37945bb7b4b"
+   }
+  },
+  "libnac-aawifi.so": {
+   "sha256": "1214f73df4a422ee2b217401818b909301bf75851825dbb44cd8aa8b803b0798",
+   "size": 66560,
+   "installed_as": "/Data/mnt-wt/custom/bin/libnac-aawifi.so",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "41b8212402f97213",
+   "sources": {
+    "apps/aawifi/src/hook.c": "f770ddb85fe9162d",
+    "common/lib_stub.c": "e6d299c6795475b6"
+   }
+  },
+  "nac-aawifi": {
+   "sha256": "25036e7d637dc0a1e6bda2362f11eba838665493e26587b3ca19085600796b5e",
+   "size": 464020,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-aawifi",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "6efc9896de6bf1bd",
+   "sources": {
+    "apps/aawifi/src/aawifi.c": "72c0b59b59178d4a",
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "libnac-aafs.so": {
+   "sha256": "a03cee17d59d89d854bbb0f8d3b926c3123740a2cab27460d53abae0052fd065",
+   "size": 66456,
+   "installed_as": "/Data/mnt-wt/custom/bin/libnac-aafs.so",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "beec21a8a93eec35",
+   "sources": {
+    "apps/aafs/src/aafs.c": "6ffee7549499f29b",
+    "common/lib_stub.c": "e6d299c6795475b6"
+   }
+  },
+  "nac-liveview": {
+   "sha256": "7813069893ab4444fa6c12166711a1e081556e46e7d2f976f871de294b5a3622",
+   "size": 464112,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-liveview",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "8adac5729665b79e",
+   "sources": {
+    "tools/liveview/deflate.c": "f8c3252696bb0452",
+    "tools/liveview/deflate.h": "b38f1fbc8e8b74bf",
+    "tools/liveview/liveview.c": "02b6f25c39366831"
+   }
+  },
+  "nac-vucspy": {
+   "sha256": "f0d7f5de3bd411c727f4ba686fc44c8e8395be035667e050bc852d8493521a42",
+   "size": 398452,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-vucspy",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "b170764ca9545204",
+   "sources": {
+    "tools/vucspy/vucspy.c": "4c9132039d10b7e1"
+   }
+  },
+  "nac-clustertest": {
+   "sha256": "d1a946e5f299d982429efdb7e4b495a8a2874f95adf06aa7327141b95b4486dc",
+   "size": 531200,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-clustertest",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "a1a8728a1d17dfb3",
+   "sources": {
+    "apps/appserver/src/cluster.c": "f56d868b527d990c",
+    "apps/appserver/src/cluster.h": "01ad6060eec7e978",
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "apps/appserver/src/media.c": "48b313374ec05247",
+    "apps/appserver/src/media.h": "fe2585bacb536e43",
+    "apps/appserver/src/nav.c": "0f6e09c322009e1a",
+    "apps/appserver/src/nav.h": "8810f0e6012d1f8f",
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/sensor.c": "74ae312142bdd45c",
+    "apps/appserver/src/sensor.h": "8ff3754cfb59aa3c",
+    "apps/appserver/src/sigmap.c": "5cf058577365b061",
+    "apps/appserver/src/sigmap.h": "734f536c046ffb8a",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a",
+    "tools/clustertest/clustertest.c": "68e1b14445e696ed"
+   }
+  },
+  "nac-securetime": {
+   "sha256": "c1a9119bfab17a9bb8f2fd2bff6fd97395a124a972a0c18d5109925e75f36936",
+   "size": 66376,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-securetime",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "50ec291903615328",
+   "sources": {
+    "apps/appserver/src/urlpsa/pcl_stub.c": "67b524065a07ff39",
+    "tools/securetime/datetime.c": "e4499cbf40003d04",
+    "tools/securetime/datetime.h": "8c49ea21dd35917a",
+    "tools/securetime/securetime.c": "692bdcd5c6719ee2"
+   }
+  },
+  "nac-pclblob": {
+   "sha256": "0abdaf7cf2a91631d420b1b702340d82ede9d9f17e4a90e733ff7aa427af8ce2",
+   "size": 66376,
+   "installed_as": "/Data/mnt-wt/custom/bin/nac-pclblob",
+   "version": "d3bd137",
+   "built": "2026-12-29T19:22:12Z",
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "510244f6d51a3da9",
+   "sources": {
+    "apps/appserver/src/urlpsa/pcl_stub.c": "67b524065a07ff39",
+    "tools/pclblob/pclblob.c": "26d0c29d3aa028ff"
+   }
   }
+ },
+ "checks": {
+  "nac-hello": {
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "74aee1edcbfb9b83",
+   "sources": {
+    "tools/hello/hello.c": "bfc688c2b6038939"
+   }
+  },
+  "nac-dbusmon": {
+   "toolchain": "3f556c0f9f122fde",
+   "commands": "66ce4b3fcfc0bff6",
+   "sources": {
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a",
+    "tools/dbusmon/dbusmon.c": "d8a3306036da7626"
+   }
+  },
+  "topswipe": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "435d8fccb8245b64",
+   "sources": {
+    "apps/topswipe/src/gesture.c": "d48931c85f6aad91",
+    "apps/topswipe/src/gesture.h": "ae504315b51813e0",
+    "apps/topswipe/src/test_topswipe.c": "e0b54d72c79a380d"
+   }
+  },
+  "liveview": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "6b314505543eee4a",
+   "sources": {
+    "tools/liveview/deflate.c": "f8c3252696bb0452",
+    "tools/liveview/deflate.h": "b38f1fbc8e8b74bf",
+    "tools/liveview/liveview.c": "02b6f25c39366831",
+    "tools/liveview/test_deflate.c": "fd619c923849cf82",
+    "tools/liveview/test_liveview.py": "d4b44c1090f82c3c"
+   }
+  },
+  "appserver": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "a2f61075e2edb66c",
+   "sources": {
+    "apps/aanav/src/aanavmon.c": "2124e37945bb7b4b",
+    "apps/appserver/src/appserver.c": "a4b3bff6f4cafdbb",
+    "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
+    "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
+    "apps/appserver/src/child.c": "e35f9293b40b0ff8",
+    "apps/appserver/src/child.h": "a657d91695832968",
+    "apps/appserver/src/cluster.c": "f56d868b527d990c",
+    "apps/appserver/src/cluster.h": "01ad6060eec7e978",
+    "apps/appserver/src/dltlog.c": "e5ab46bb773f7056",
+    "apps/appserver/src/dltlog.h": "7c71c435481451ef",
+    "apps/appserver/src/elm327.c": "7fb7cbe9241f1cc2",
+    "apps/appserver/src/elm327.h": "b4e7efe68042957e",
+    "apps/appserver/src/elm327_api.c": "6f1702318a846e0a",
+    "apps/appserver/src/elm327_api.h": "9351aa05dfdb23a3",
+    "apps/appserver/src/elm327_diag.c": "92508cd78473233f",
+    "apps/appserver/src/elm327_diag.h": "5c8928a08e3705b8",
+    "apps/appserver/src/elm327_link.c": "bdb3b4b9489013e9",
+    "apps/appserver/src/elm327_link.h": "111f9e09d395ccf6",
+    "apps/appserver/src/elm327_psa.c": "55eb6954ebcea18e",
+    "apps/appserver/src/elm327_psa.h": "7392e74e2f6d9810",
+    "apps/appserver/src/fetch.c": "3877d3e7c4aceebc",
+    "apps/appserver/src/fetch.h": "362ae33a93bcae69",
+    "apps/appserver/src/frames.c": "32b7c014078495cb",
+    "apps/appserver/src/frames.h": "8be5322dabba55d4",
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "apps/appserver/src/logcopy.c": "3f17a4b7f1bfb0c8",
+    "apps/appserver/src/logcopy.h": "e7b832a1fe3274a2",
+    "apps/appserver/src/media.c": "48b313374ec05247",
+    "apps/appserver/src/media.h": "fe2585bacb536e43",
+    "apps/appserver/src/nav.c": "0f6e09c322009e1a",
+    "apps/appserver/src/nav.h": "8810f0e6012d1f8f",
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/sensor.c": "74ae312142bdd45c",
+    "apps/appserver/src/sensor.h": "8ff3754cfb59aa3c",
+    "apps/appserver/src/settings.c": "e39c0c9bd1090648",
+    "apps/appserver/src/settings.h": "f636a0cdafec3a62",
+    "apps/appserver/src/sigmap.c": "5cf058577365b061",
+    "apps/appserver/src/sigmap.h": "734f536c046ffb8a",
+    "apps/appserver/src/speedlimit.c": "ba84204c51bd5808",
+    "apps/appserver/src/speedlimit.h": "b1bfe7e1dc9ff01a",
+    "apps/appserver/src/speedmap.c": "b216b2e224b5258c",
+    "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
+    "apps/appserver/src/spy.c": "1f6ed3964774ba15",
+    "apps/appserver/src/spy.h": "ea868681c6b2e947",
+    "apps/appserver/src/test_appserver.py": "56393aa8d8ee907c",
+    "apps/appserver/src/upload.c": "b0b7529dfce1134d",
+    "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a",
+    "tools/vucspy/vucspy.c": "4c9132039d10b7e1"
+   }
+  },
+  "urlpsa": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "85664c1b1b033007",
+   "sources": {
+    "apps/appserver/src/urlpsa/parse.c": "9d22e347540f1f28",
+    "apps/appserver/src/urlpsa/parse.h": "567a743ee172cd96",
+    "apps/appserver/src/urlpsa/test_urlpsa.c": "cc450d6d05939940"
+   }
+  },
+  "elm327": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "1c770eb5f1602929",
+   "sources": {
+    "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
+    "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
+    "apps/appserver/src/elm327.c": "7fb7cbe9241f1cc2",
+    "apps/appserver/src/elm327.h": "b4e7efe68042957e",
+    "apps/appserver/src/elm327_api.c": "6f1702318a846e0a",
+    "apps/appserver/src/elm327_api.h": "9351aa05dfdb23a3",
+    "apps/appserver/src/elm327_diag.c": "92508cd78473233f",
+    "apps/appserver/src/elm327_diag.h": "5c8928a08e3705b8",
+    "apps/appserver/src/elm327_link.c": "bdb3b4b9489013e9",
+    "apps/appserver/src/elm327_link.h": "111f9e09d395ccf6",
+    "apps/appserver/src/elm327_psa.c": "55eb6954ebcea18e",
+    "apps/appserver/src/elm327_psa.h": "7392e74e2f6d9810",
+    "apps/appserver/src/test_elm327.c": "6d273bda29f4c068",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "cluster": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "0f477deb7a69b1fd",
+   "sources": {
+    "apps/appserver/src/cluster.c": "f56d868b527d990c",
+    "apps/appserver/src/cluster.h": "01ad6060eec7e978",
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "apps/appserver/src/media.c": "48b313374ec05247",
+    "apps/appserver/src/media.h": "fe2585bacb536e43",
+    "apps/appserver/src/nav.c": "0f6e09c322009e1a",
+    "apps/appserver/src/nav.h": "8810f0e6012d1f8f",
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/sensor.c": "74ae312142bdd45c",
+    "apps/appserver/src/sensor.h": "8ff3754cfb59aa3c",
+    "apps/appserver/src/sigmap.c": "5cf058577365b061",
+    "apps/appserver/src/sigmap.h": "734f536c046ffb8a",
+    "apps/appserver/src/test_cluster.c": "3e80272b48df5b79",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "navmute": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "89ccad4b029b5f72",
+   "sources": {
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/test_navmute.c": "bef90eae9cd39efa"
+   }
+  },
+  "speedlimit": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "5d71509aea327493",
+   "sources": {
+    "apps/appserver/src/cluster.h": "01ad6060eec7e978",
+    "apps/appserver/src/nav.h": "8810f0e6012d1f8f",
+    "apps/appserver/src/navmute.c": "c4c28e75747178f9",
+    "apps/appserver/src/navmute.h": "bff8c1bf5f4dea26",
+    "apps/appserver/src/sensor.c": "74ae312142bdd45c",
+    "apps/appserver/src/sensor.h": "8ff3754cfb59aa3c",
+    "apps/appserver/src/settings.h": "f636a0cdafec3a62",
+    "apps/appserver/src/speedlimit.c": "ba84204c51bd5808",
+    "apps/appserver/src/speedlimit.h": "b1bfe7e1dc9ff01a",
+    "apps/appserver/src/speedmap.c": "b216b2e224b5258c",
+    "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
+    "apps/appserver/src/test_speedlimit.c": "c3e68cfce5c5eec3",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "media": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "ec07799fc3207a73",
+   "sources": {
+    "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
+    "apps/appserver/src/hash.h": "b9b56451942a8b10",
+    "apps/appserver/src/media.c": "48b313374ec05247",
+    "apps/appserver/src/media.h": "fe2585bacb536e43",
+    "apps/appserver/src/test_media.c": "99245233c6f1652a",
+    "common/wire.c": "1504d22b1a5042b5",
+    "common/wire.h": "457bd318c031a16a"
+   }
+  },
+  "navpb": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "8de5cb24d8198f31",
+   "sources": {
+    "apps/aanav/src/navpb.c": "02889b891b70f086",
+    "apps/aanav/src/navpb.h": "8964b99485fc173d",
+    "apps/aanav/src/test_navpb.c": "6f512bc8178433c7"
+   }
+  },
+  "nmelib": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "edd398abcc9eafe0",
+   "sources": {
+    "apps/aanav/src/nmelib.c": "c96f62abb09b8f7b",
+    "apps/aanav/src/nmelib.h": "7ba89fe40c5b8709",
+    "apps/aanav/src/test_nmelib.c": "75682f1ce1569db0"
+   }
+  },
+  "duck": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "978eb191fd1967c2",
+   "sources": {
+    "apps/aanav/src/duck.c": "715ae3f45fe79a41",
+    "apps/aanav/src/duck.h": "019886168f7054d1",
+    "apps/aanav/src/test_duck.c": "94fa339441c39cec"
+   }
+  },
+  "securetime": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "602b7b49dbb0a08d",
+   "sources": {
+    "tools/securetime/datetime.c": "e4499cbf40003d04",
+    "tools/securetime/datetime.h": "8c49ea21dd35917a",
+    "tools/securetime/test_securetime.c": "24e0fa163696f9e6"
+   }
+  }
+ }
 }

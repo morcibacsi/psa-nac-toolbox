@@ -111,8 +111,12 @@ def check(number: int, allow_dirty: bool) -> int | None:
     if not allow_dirty and git("status", "--porcelain", "--untracked-files=no"):
         raise ReleaseError("there are changes that aren't committed")
     manifest = json.loads(build_nac.MANIFEST.read_text(encoding="utf-8"))
-    if manifest["source_sha256"] != build_nac.source_hash():
-        raise ReleaseError("the NAC programs aren't built from this source: run tools/build_nac.py and commit them")
+    if stale := build_nac.stale(manifest):
+        raise ReleaseError("the NAC programs aren't built and tested from this source: run tools/build_nac.py and "
+                           f"commit them ({'; '.join(stale)})")
+    if dirty := build_nac.built_uncommitted(manifest):
+        raise ReleaseError("built from sources that weren't committed: commit, run tools/build_nac.py and commit "
+                           f"the programs ({', '.join(dirty)})")
     known = releases(git("tag", "--list", "v*"))
     if number in known and git("rev-list", "-1", f"v{number}") != git("rev-parse", "HEAD"):
         raise ReleaseError(f"v{number} already exists, for another commit")

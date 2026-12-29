@@ -42,8 +42,8 @@ def test_notes_say_who_has_to_update():
 def fake_git(monkeypatch):
     answers = {"status": "", "tag": "v20\nv21\nvideo\nv1.0", "rev-list": "old", "rev-parse": "head"}
     monkeypatch.setattr(mr, "git", lambda *args: answers[args[0]])
-    monkeypatch.setattr(mr.build_nac, "source_hash",
-                        lambda: mr.json.loads(mr.build_nac.MANIFEST.read_text(encoding="utf-8"))["source_sha256"])
+    monkeypatch.setattr(mr.build_nac, "stale", lambda manifest: [])
+    monkeypatch.setattr(mr.build_nac, "built_uncommitted", lambda manifest: [])
     return answers
 
 
@@ -61,6 +61,9 @@ def test_checks(fake_git, monkeypatch):
     with pytest.raises(mr.ReleaseError, match="committed"):
         mr.check(22, False)
     assert mr.check(22, True) is None
-    monkeypatch.setattr(mr.build_nac, "source_hash", lambda: "other")
-    with pytest.raises(mr.ReleaseError, match="build_nac"):
+    monkeypatch.setattr(mr.build_nac, "built_uncommitted", lambda manifest: ["nac-aawifi"])
+    with pytest.raises(mr.ReleaseError, match="weren't committed.*nac-aawifi"):
+        mr.check(22, True)
+    monkeypatch.setattr(mr.build_nac, "stale", lambda manifest: ["nac-aawifi: aawifi.c changed"])
+    with pytest.raises(mr.ReleaseError, match="build_nac.*aawifi.c"):
         mr.check(22, True)

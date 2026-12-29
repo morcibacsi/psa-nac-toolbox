@@ -97,9 +97,9 @@ to PNG with headless Edge
 Small static ARM binaries built on the VM and installed to
 `/Data/mnt-wt/custom/bin`. Full detail: [nac/BUILD.md](../../nac/BUILD.md).
 
-- **Build:** `python tools/build_nac.py` — rsyncs `nac/` to the VM, runs
-  `make` with the ARM cross-compiler, pulls the binaries back and installs
-  them on the NAC. The VM is `[build]` in `config.toml`
+- **Build:** `python tools/build_nac.py` — sends `nac/` to the VM, builds with
+  the ARM cross-compiler and tests what changed there (`--all`: everything), and
+  brings the programs back to `nac/prebuilt/`. The VM is `[build]` in `config.toml`
   (`host = 192.168.100.30`, `user = peti`, key `~/.ssh/nac_buildvm_ed25519`).
 - **Why static:** the cross-toolchain's glibc is newer than the NAC's 2.18;
   everything is linked `-static` so it carries its own libc. (An `LD_PRELOAD`

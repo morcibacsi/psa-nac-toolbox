@@ -78,4 +78,5 @@ in the docs named here; this file is the short list to read first.
   Use the UART then.
 - **Building NAC programs** (`tools/build_nac.py`): commit the
   source first and build from a clean tree. The programs carry
-  `git describe --dirty` as their version.
+  `git describe --dirty` as their version. Only what changed is built and
+  tested; `--all` does everything (before a release).

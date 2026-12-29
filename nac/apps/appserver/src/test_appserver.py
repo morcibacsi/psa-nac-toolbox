@@ -3,7 +3,10 @@ native build (out/appserver-host): the WebSocket handshake, the bootloader and
 bundle transfers with the bridge's rules (chunks-v1, resume by bundleId), the
 api=1 placeholder answer and the Origin check.
 
-    python3 test_appserver.py OUT_DIR
+    python3 test_appserver.py OUT_DIR [TEST...]
+
+Without names it runs every test in a process of its own, several at a time (most of
+their time is waiting); one that fails is run again alone.
 """
 
 import base64
@@ -22,6 +25,7 @@ import tempfile
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "out"
 SERVER = os.path.join(OUT, "appserver-host")
@@ -128,8 +132,16 @@ def envelope(size, seed=1):
     return json.dumps({"ok": True, "id": "app-bundle", "type": "js", "content": body}).encode()
 
 
+# Two ports per process (start and test_phone_page), of its own next to other tests, and
+# below those the system gives out
+PORT = 20000 + os.getpid() % 6000 * 2
+
+
 def start(www, *extra):
-    port = 20000 + os.getpid() % 20000
+    port = PORT
+    for option, name in (("-S", "own-spy.sock"), ("-A", "own-nav.sock")):  # not the shared ones in /tmp
+        if option not in extra:
+            extra = (*extra, option, os.path.join(www, name))
     if "-u" not in extra:  # no start page: the keeper finds nothing to fetch
         extra = ("-u", os.path.join(www, "no-urlpsa"), "-i", "0", *extra)
     p = subprocess.Popen([SERVER, "-P", str(port), "-w", www, "-p", os.path.join(www, "pid"), *extra],
@@ -254,7 +266,7 @@ def test_hashes(port, www):
         ws.close()
 
 
-def main():
+def test_serving():
     with tempfile.TemporaryDirectory() as www:
         p, port = start(www)
         try:
@@ -1501,7 +1513,7 @@ def test_phone_page():
             f.write(launcher)
         with open(os.path.join(custom, "share", "appserver", "nac-page.js"), "wb") as f:
             f.write(b"page();")
-        phone = 20000 + os.getpid() % 20000 + 1
+        phone = PORT + 1
         origin = f"http://127.0.0.1:{phone}"
         root = os.path.join(www, "root")
         os.makedirs(os.path.join(root, "tmp", "nac-custom"))
@@ -2223,30 +2235,58 @@ def test_cluster_lane_sender():
             p.wait(5)
 
 
-main()
-test_keeping_the_copy()
-test_car_data()
-test_resume()
-test_relay()
-test_refresh_wait()
-test_bridge_down_is_remembered()
-test_large_relay()
-test_navigation()
-test_navturn()
-test_media()
-test_settings()
-test_logcopy()
-test_dltlog()
-test_appservice_settings()
-test_speedlimit_settings()
-test_settings_restart()
-test_settings_clash()
-test_nac_page()
-test_language()
-test_phone_page()
-test_cluster_sender()
-test_cluster_popup_sender()
-test_cluster_lane_sender()
+TESTS = [test_serving,
+         test_keeping_the_copy,
+         test_car_data,
+         test_resume,
+         test_relay,
+         test_refresh_wait,
+         test_bridge_down_is_remembered,
+         test_large_relay,
+         test_navigation,
+         test_navturn,
+         test_media,
+         test_settings,
+         test_logcopy,
+         test_dltlog,
+         test_appservice_settings,
+         test_speedlimit_settings,
+         test_settings_restart,
+         test_settings_clash,
+         test_nac_page,
+         test_language,
+         test_phone_page,
+         test_cluster_sender,
+         test_cluster_popup_sender,
+         test_cluster_lane_sender]
+
+
+def run_alone(name):
+    return subprocess.run([sys.executable, __file__, OUT, name], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def run_side_by_side():
+    names = [t.__name__ for t in TESTS]
+    with ThreadPoolExecutor(8) as pool:
+        results = list(pool.map(run_alone, names))
+    bad = []
+    for name, result in zip(names, results):
+        if result.returncode == 0:
+            continue
+        print(f"{name} failed next to the others:\n{result.stdout}{name}: once more alone")
+        again = run_alone(name)
+        print(again.stdout, end="")
+        if again.returncode:
+            bad.append(name)
+    return bad
+
+
+if len(sys.argv) > 2:
+    known = {t.__name__: t for t in TESTS}
+    for wanted in sys.argv[2:]:
+        known[wanted]()
+else:
+    failures = run_side_by_side()
 if failures:
     print(f"{len(failures)} appserver test(s) failed")
     sys.exit(1)

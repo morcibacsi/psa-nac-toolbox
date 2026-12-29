@@ -77,6 +77,9 @@ the same as an update from the PC manager.
   App service connects to the bridge about a minute after the NAC starts, soon
   after the NAC joins the bridge's Wi-Fi again, and every 5 minutes. The page
   tries again by itself every 5 seconds.
+  If the NAC's start page is the NAC page itself (not the bridge's app), this
+  works only on the bridge's own Wi-Fi, not when the bridge and the NAC are both
+  on another network.
 - **"Phone access to the NAC page is off".** Switch it on as in step 1.
 
 ## Requirements

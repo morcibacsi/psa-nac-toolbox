@@ -54,4 +54,11 @@ struct fetch_result {
  */
 int fetch_app(const char *host, int port, const char *www, const char *current_id, struct fetch_result *r);
 
+/*
+ * Lets the bridge at host:port know the NAC's address (its /nac needs it): opens the
+ * bundle's transfer, reads only the metadata and closes. Nothing is downloaded or kept.
+ * Returns 0 when a bridge answered, -1 with the reason in err.
+ */
+int fetch_announce(const char *host, int port, char *err, size_t errcap);
+
 #endif

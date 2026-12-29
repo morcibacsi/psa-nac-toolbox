@@ -387,6 +387,28 @@ static void save_part(const char *www, const char *id, const char *data, size_t 
         write_file(www, name, data, len);
 }
 
+int fetch_announce(const char *host, int port, char *err, size_t errcap)
+{
+    struct wsc c;
+    char *meta = NULL;
+    size_t len = 0;
+    if (wsc_connect(&c, host, port, "/?resource=app-bundle&transfer=chunks-v1", CONNECT_MS, err, errcap) < 0) {
+        if (c.fd >= 0)
+            close(c.fd);  /* not a WebSocket: no close frame */
+        return -1;
+    }
+    int found = 0;
+    if (wsc_read_message(&c, &meta, &len, 4096) > 0) {
+        const char *ok = json_field(meta, "ok");
+        found = ok && strncmp(ok, "true", 4) == 0 && json_field(meta, "totalBytes") && json_field(meta, "bundleId");
+    }
+    if (!found)
+        snprintf(err, errcap, "%s:%d doesn't answer like a bridge", host, port);
+    free(meta);
+    wsc_close(&c);
+    return found ? 0 : -1;
+}
+
 int fetch_app(const char *host, int port, const char *www, const char *current_id, struct fetch_result *r)
 {
     memset(r, 0, sizeof *r);

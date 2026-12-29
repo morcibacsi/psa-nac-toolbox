@@ -299,6 +299,7 @@ class FakeBridge:
         self.boot, self.bundle = boot, bundle
         self.meta_override = {}
         self.cut = None  # stop sending after this many bytes of the bundle
+        self.refuse = False  # answer like a router's web page
         self.requests = []
         self.user_agents = []
         self.api_requests = []
@@ -363,6 +364,9 @@ class FakeBridge:
                 self.requests.append(path)
                 self.user_agents += [line.split(b":", 1)[1].strip().decode() for line in req.split(b"\r\n")
                                      if line.lower().startswith(b"user-agent:")]
+                if self.refuse:
+                    c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nrouter")
+                    continue
                 key = [line.split(b":", 1)[1].strip() for line in req.split(b"\r\n")
                        if line.lower().startswith(b"sec-websocket-key")][0]
                 c.sendall(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -599,6 +603,89 @@ def test_wifi_change():
                 p.wait(5)
     finally:
         bridge.close()
+
+
+class AnnounceService:
+    """The service with a start page and a Wi-Fi (NAC_PHONE_IFACE with a slash): its address and gateway"""
+
+    def __init__(self, www, page, interval):
+        self.wifi = os.path.join(www, "wifi")
+        self.network("")
+        os.environ["NAC_PHONE_IFACE"] = self.wifi
+        try:
+            self.p, self.port = start(www, "-u", start_page(www, page), "-i", str(interval))
+        finally:
+            del os.environ["NAC_PHONE_IFACE"]
+
+    def network(self, text):
+        with open(self.wifi + ".new", "w") as f:
+            f.write(text)
+        os.replace(self.wifi + ".new", self.wifi)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.p.terminate()
+        self.p.wait(5)
+
+
+NAC_PAGE = "URLPSA_KIND=other\nURLPSA_URL=file:///Data/mnt-wt/custom/share/appserver/nac-page.html\n"
+
+
+def test_announce():
+    """A start page without a bridge: the bridge at the Wi-Fi's gateway only learns the NAC's address"""
+    bridge = FakeBridge(b"boot", envelope(9000, seed=4))
+    try:
+        with tempfile.TemporaryDirectory() as www, AnnounceService(www, NAC_PAGE, 2) as service:
+            time.sleep(1.5)
+            check(bridge.requests == [], f"announce: nothing without a network, {bridge.requests}")
+            service.network(f"192.168.100.5 127.0.0.1:{bridge.port}")
+            check(wait_for(lambda: "nac-appserver" in bridge.user_agents), "announce: the bridge hears from the NAC")
+            check(wait_for(lambda: len(bridge.requests) >= 3, 15), "announce: again at every interval")
+            check(files(www) == {"bootloader.js": None, "app-bundle.json": None}, "announce: nothing downloaded")
+            got = Ws(service.port, "/?api=1")
+            got.send(1, b'{"method":"GET","path":"config.json"}')
+            check(b"bridge-offline" in b"".join(got.all()), "announce: API calls aren't relayed to it")
+            check(bridge.api_requests == [], "announce: the bridge got no API call")
+    finally:
+        bridge.close()
+
+
+def test_announce_elsewhere():
+    """A Wi-Fi without a bridge: a few tries, then quiet until the connection changes"""
+    router = FakeBridge(b"boot", envelope(9000, seed=4))
+    router.refuse = True
+    try:
+        with tempfile.TemporaryDirectory() as www, AnnounceService(www, NAC_PAGE, 1) as service:
+            service.network(f"192.168.2.25 127.0.0.1:{router.port}")
+            check(wait_for(lambda: len(router.requests) == 5, 25), f"elsewhere: 5 tries, {len(router.requests)}")
+            time.sleep(4)
+            check(len(router.requests) == 5, f"elsewhere: then quiet, {len(router.requests)}")
+            Ws(service.port, "/?refresh=1&wait=1").all()
+            time.sleep(1.5)
+            check(len(router.requests) == 5, "elsewhere: a refresh doesn't start it again")
+            router.refuse = False
+            service.network("")
+            time.sleep(2.5)
+            service.network(f"192.168.2.25 127.0.0.1:{router.port}")
+            check(wait_for(lambda: len(router.requests) >= 7, 15), "elsewhere: tried again after a new connection")
+    finally:
+        router.close()
+
+
+def test_announce_not_with_a_bridge_named():
+    """A start page that names a bridge: only that one is contacted, not the Wi-Fi's gateway"""
+    named, gateway = FakeBridge(b"boot", envelope(9000, seed=4)), FakeBridge(b"boot", envelope(9000, seed=5))
+    try:
+        with tempfile.TemporaryDirectory() as www, AnnounceService(www, loader_page(named.port), 1) as service:
+            service.network(f"192.168.100.5 127.0.0.1:{gateway.port}")
+            check(wait_for(lambda: len(named.requests) >= 4, 15), "named: the start page's bridge is checked")
+            check(files(www)["app-bundle.json"] == named.bundle, "named: its app is downloaded")
+            check(gateway.requests == [], f"named: the gateway isn't contacted, {gateway.requests}")
+    finally:
+        named.close()
+        gateway.close()
 
 
 def parts(www):
@@ -2351,6 +2438,9 @@ TESTS = [test_serving,
          test_keeping_the_copy_in_the_service,
          test_keeping_the_copy_retry,
          test_wifi_change,
+         test_announce,
+         test_announce_elsewhere,
+         test_announce_not_with_a_bridge_named,
          test_car_data,
          test_resume,
          test_relay,

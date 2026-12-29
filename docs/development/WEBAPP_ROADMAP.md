@@ -69,6 +69,10 @@ espflasher (`C:\GIT\Web\espflasher`).
   web page. A request from the app only says "check the bridge now", with no
   address. The NAC then trusts exactly what it trusts today: the bridge that
   wrote its start-up URL. Reading URL_PSA works (Phase 0, item 5).
+  One exception, which gives no trust: when the start-up URL names no bridge
+  (the NAC page as the start page), the service says hello to a bridge at the
+  Wi-Fi's gateway, so that the bridge's `/nac` knows the NAC's address. It
+  downloads nothing from there and relays nothing to it.
 - **No signing for now.** It adds nothing while the bridge takes unsigned
   firmware over `POST /api/update`. Add it if bridge firmware updates become
   signed, if the service ever accepts bundles from another source, or if the

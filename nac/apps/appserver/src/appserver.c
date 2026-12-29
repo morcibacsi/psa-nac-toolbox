@@ -55,7 +55,9 @@
  * When that names a bridge (loader mode or the Direct page), it downloads the
  * app from there if the bundle ID differs (fetch.c). The address is never
  * stored: whoever changes the setup rewrites the start page, and the service
- * follows it. A factory start page means no bridge: nothing is fetched.
+ * follows it. A factory start page means no bridge: nothing is fetched. With a start page
+ * that names no bridge it only tells a bridge at the Wi-Fi's gateway the NAC's address
+ * (announce()).
  *
  * Car data (step 4): the service is the one reader of /dev/vuc_spy (-s; spy.c),
  * keeps its CAN frames for GET canframes.json (frames.c) and passes every copy
@@ -158,6 +160,7 @@
 #define DEFAULT_URLPSA "/Data/mnt-wt/custom/bin/nac-urlpsa"
 #define DEFAULT_INTERVAL 300
 #define RETRY_FIRST 15
+#define ANNOUNCE_TRIES 5             /* on a Wi-Fi where no bridge has answered; then quiet until it changes */
 #define RELAY_CONNECT_MS 2000        /* an unreachable bridge is answered quickly */
 #define BRIDGE_DOWN_MS 4000          /* after a failed connect: bridge-offline at once for this long */
 #define RELAY_API_IDLE_MS 30000      /* an API call's reply */
@@ -654,10 +657,13 @@ static int phone_address(char *out, size_t size)
     return ok && inet_ntop(AF_INET, &((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr, out, size) != NULL;
 }
 
+static int wifi_has_address;  /* as the last wifi_changed() saw it */
+
 /* Whether the NAC's Wi-Fi client connection changed since the last call and has an address
  * now: another network, or the same one again. Its address and whether it has a carrier are
  * compared, as two networks can give the same address. The first call only notes the state.
- * A NAC_PHONE_IFACE with a slash (tests) is a file that holds the address. */
+ * A NAC_PHONE_IFACE with a slash (tests) is a file that holds the address, and after it the
+ * gateway as host:port (wifi_gateway()). */
 static int wifi_changed(void)
 {
     static char last[INET_ADDRSTRLEN + 2];
@@ -689,8 +695,42 @@ static int wifi_changed(void)
         snprintf(now, sizeof now, "%s%s", address, up ? "+" : "");
     int changed = known && address[0] && strcmp(now, last) != 0;
     known = 1;
+    wifi_has_address = address[0] != '\0';
     snprintf(last, sizeof last, "%s", now);
     return changed;
+}
+
+/* The gateway of the NAC's Wi-Fi client connection: on the bridge's own Wi-Fi, the bridge.
+ * 0 when there is none. */
+static int wifi_gateway(char *host, size_t cap, int *port)
+{
+    const char *name = getenv("NAC_PHONE_IFACE");
+    int found = 0;
+    *port = 80;
+    if (name && strchr(name, '/')) {
+        char gateway[INET_ADDRSTRLEN] = "";
+        FILE *f = fopen(name, "r");
+        if (f) {
+            found = fscanf(f, "%*15s %15[0-9.]:%d", gateway, port) == 2;
+            fclose(f);
+        }
+        snprintf(host, cap, "%s", gateway);
+        return found;
+    }
+    FILE *f = fopen("/proc/net/route", "r");
+    if (!f)
+        return 0;
+    char line[256], iface[IFNAMSIZ];
+    unsigned dest, gateway, flags, mask;
+    while (!found && fgets(line, sizeof line, f)) {
+        if (sscanf(line, "%15s %x %x %x %*s %*s %*s %x", iface, &dest, &gateway, &flags, &mask) != 5 ||
+            strcmp(iface, name && *name ? name : PHONE_IFACE) != 0 || dest || mask || !gateway)
+            continue;
+        struct in_addr a = {.s_addr = gateway};  /* printed as it is in memory */
+        found = inet_ntop(AF_INET, &a, host, (socklen_t)cap) != NULL;
+    }
+    fclose(f);
+    return found;
 }
 
 static char *phone_reply(void)
@@ -1652,6 +1692,9 @@ static int start_page_bridge(char *host, size_t cap, int *port, char *what, size
     return 0;
 }
 
+/* Set by check(): the start page was read and names no bridge. Only the keeper uses it. */
+static int no_bridge_named;
+
 /* One check. Logs only what differs from the last check, so a quiet service
  * stays quiet. Returns 0 when the copy is up to date (or there's no bridge). */
 static int check(int verbose_result)
@@ -1659,11 +1702,14 @@ static int check(int verbose_result)
     static char last[400];
     char host[64], what[300], msg[400];
     int port = 80, rc = 0;
+    no_bridge_named = 0;
     if (!start_page_bridge(host, sizeof host, &port, what, sizeof what)) {
         put(msg, sizeof msg, what);
         rc = strncmp(what, "start page:", 11) == 0 ? 0 : -1;
-        if (rc == 0)
+        if (rc == 0) {
             set_known_bridge("", 0);  /* the start page names no bridge (any more) */
+            no_bridge_named = 1;
+        }
     } else if (no_download) {
         set_known_bridge(host, port);
         snprintf(msg, sizeof msg, "%.300s: not downloading (-n), serving the copy as it is", what);
@@ -1711,6 +1757,44 @@ static time_t mono_seconds(void)
     return ts.tv_sec;
 }
 
+/* With a start page that names no bridge (the NAC page as the start page), the bridge whose
+ * Wi-Fi the NAC is on still has to learn the NAC's address for its /nac: say hello to the
+ * Wi-Fi's gateway. Only that: nothing is downloaded from it and nothing relayed to it, as the
+ * service trusts only a bridge named in the start page. On a Wi-Fi where no bridge answers it
+ * gives up after ANNOUNCE_TRIES, until the connection changes; a bridge that has answered
+ * hears from it at every interval. */
+struct announce {
+    time_t next;
+    int tries, retry, answered;
+};
+
+static void announce(struct announce *a)
+{
+    if (!no_bridge_named || !wifi_has_address || mono_seconds() < a->next ||
+        (!a->answered && a->tries >= ANNOUNCE_TRIES))
+        return;
+    char host[INET_ADDRSTRLEN] = "", err[200] = "the Wi-Fi has no gateway";
+    int port, limit = interval > 0 ? interval : DEFAULT_INTERVAL;
+    if (wifi_gateway(host, sizeof host, &port) && fetch_announce(host, port, err, sizeof err) == 0) {
+        if (!a->answered)
+            say("told the bridge at %s, the Wi-Fi's gateway, the NAC's address", host);
+        a->answered = 1;
+        a->next = mono_seconds() + limit;
+        return;
+    }
+    debug("no bridge at the Wi-Fi's gateway: %s", err);
+    if (a->answered) {
+        a->next = mono_seconds() + limit;
+        return;
+    }
+    if (++a->tries == ANNOUNCE_TRIES)
+        debug("no bridge on this Wi-Fi: quiet until the connection changes");
+    if (!a->retry)
+        a->retry = RETRY_FIRST;
+    a->next = mono_seconds() + (a->retry < limit ? a->retry : limit);
+    a->retry *= 2;
+}
+
 static void *keeper_thread(void *arg)
 {
     (void)arg;
@@ -1720,11 +1804,13 @@ static void *keeper_thread(void *arg)
      * NAC's address for its /nac only from these connections. */
     time_t next = 0;
     int first = 1, retry = RETRY_FIRST, failed = 0;
+    struct announce hello = {0};
     while (!stop) {
         if (wifi_changed()) {
             debug("the Wi-Fi connection changed: checking the bridge");
             retry = RETRY_FIRST;
             refresh_requested = 1;
+            memset(&hello, 0, sizeof hello);
         }
         if (first || refresh_requested || ((interval > 0 || failed) && mono_seconds() >= next)) {
             first = 0;
@@ -1746,6 +1832,7 @@ static void *keeper_thread(void *arg)
                 next = mono_seconds() + interval;
             }
         }
+        announce(&hello);
         sleep(1);
     }
     return NULL;

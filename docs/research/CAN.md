@@ -204,6 +204,64 @@ processes that hold them open.
 - **DispMgrDaemon**: holds `/dev/ttymxc4`. `/dev/ttymxc0` is the debug
   console.
 
+## The VUC transmits only a fixed set of IDs (so 0x268 can't be injected)
+
+From the decrypted VUC firmware (`VuC_1MB.s` in the NAC_experiment
+firmware dump, 42.01.72.32; a Renesas V850E3v5 image, read with Ghidra's
+MotorolaHexLoader and a small table reader). Confirmed on the bench NAC
+(42.01.72.32) on 2026-12-29, see the end of this section.
+
+**Background: the idea.** A user runs an Arduino in his car that turns the
+NAC's speed-limit frame `0x1E9` into the CVM camera's `0x268` (first
+data byte = `VITESSE_CONSEIL`, then `10 00 00 00 00 00 00`), so the
+MATT_C and the HUD show a speed-limit sign as if a camera were fitted. The
+question was whether the NAC could emit `0x268` itself, to drop the
+Arduino. `setSignals` can't: libCanPlugIn lists `0x268` among the frames
+the NAC **receives** (CAN.md group 1), and SensorFramework refuses to transmit
+it. The only lower route is a raw write to `/dev/vuc_can`
+(`42 01 <id,2> 08 <8 data>`), which is what the VUC itself is handed. Whether
+that reaches the bus depends on the VUC.
+
+**What the VUC firmware shows.** The VUC emits a **fixed list of 31 IDs** onto
+the INFODIV bus, held in two matching tables:
+
+- a periodic-TX table (ID, period ms): `0x01C 0x069 0x129 0x131 0x15B 0x165 0x169 0x19B 0x1A5 0x1A9 0x1DB 0x1E5 0x1E9 0x21B 0x224 0x25B 0x264 0x29B 0x2DB 0x2E9 0x329 0x35A 0x364 0x385 0x39B 0x3A1 0x3A4 0x3F1 0x4A4 0x524 0x5E4`;
+- a forwarding table with the same 31 IDs.
+
+These are the "OVIP producer" frames: the SOC writes values over `vuc_can`
+and the VUC paces them onto the bus. `0x169`, `0x1E9`, `0x264`, `0x129`
+and `0x3A1` (the NAC's own guidance frames) are in the list. **`0x268` is
+not.** `0x268` appears only in a receive-side routing table (`0x268 -> 0x3B6`),
+i.e. the VUC treats the camera's `0x268` as an **input**, matching
+libCanPlugIn. So a raw `0x268` written to `/dev/vuc_can` was expected to be
+acked over the link but not put on the bus, and that is what happens (below).
+
+**Caveat.** The 31-ID table is the single-frame periodic set. The NAC also
+transmits `0x229` / `0x328` (street name, media text), which are *not* in it
+because they are multi-frame (ISO-TP) and go through a separate path. `0x268`
+is a plain 8-byte frame like the ones in the table.
+
+**Bench result (2026-12-29, NAC 42.01.72.32).** `tools/rawcan/` wrote raw
+frames to `/dev/vuc_can` and watched the bus through the bridge's `/slcan`:
+
+| Frame | Over the link, acked by the VUC | On the bus |
+|---|---|---|
+| `0x169` "turn right, 100 m" (control) | yes | yes, about 1.1 s after the send was started, then about once a second until restored |
+| `0x268` 50 km/h (`32 10 00 ..`) | yes, within 2 ms | no (watched about 12 s) |
+| `0x268` no limit (`FF 10 00 ..`) | yes, within 2 ms | no (watched about 7 s) |
+
+The frame isn't dropped silently. About 8 ms after each `0x268` ack, and never
+after `0x169`, the VUC wrote this to its text log (visible on `vuc_spy`):
+
+```
+<3>00h02m59s683~M07~ERR~[RTR] CAN TxUUDT (0x268) not updatable by SOC
+```
+
+So the VUC's router (`[RTR]`) refuses the ID when it comes from the SOC, and the
+NAC can't emit `0x268` by a raw write to `/dev/vuc_can`. Not known: whether the
+text is printed for any ID outside the table or only for frames the VUC knows
+but keeps from the SOC, and whether another path in the VUC could send it.
+
 ## Open questions / next steps
 
 1. **Is `vuc_can` raw CAN?** The VUC may already filter, aggregate or

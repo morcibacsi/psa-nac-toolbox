@@ -23,6 +23,10 @@ const settingDescriptions = {
     'aawifi/WIRELESS': [N('Wireless Android Auto'), N('Restarts Bluetooth')],
     'aafs/FULLSCREEN': [N('Full screen'), N('Restarts Bluetooth')],
     'aawifi/CLIENT_OFF': [N('Pause NAC Wi-Fi'), N('Disconnect from other Wi-Fi networks during a wireless session.')],
+    'aawifi/CHANNEL': [N('Hotspot channel'),
+        N('Another one may help when Android Auto stutters. Used from the next start of the hotspot.')],
+    'aawifi/WIDTH': [N('Hotspot channel width (MHz)'),
+        N('20 MHz leaves more room for Bluetooth. Used from the next start of the hotspot.')],
     'aawifi/IDLE': [N('Hotspot timeout (seconds)'), N('Turn off the hotspot when no phone or session is connected.')],
     'aawifi/RESCUE': [N('Automatic recovery'),
         N('Restart Bluetooth or reset Wi-Fi if stuck, even with wireless off. Never during calls or sessions.')],
@@ -86,7 +90,8 @@ function SettingRow({app, setting, value, text, lo, hi, state, changed, onSet, o
 
 function isLanguage(app, setting) { return app === 'appserver' && setting.key === 'LANGUAGE'; }
 function choicesOf(app, setting) {
-    return setting.choices.map(c => ({value: c, label: isLanguage(app, setting) ? languageName(c) : c}));
+    return setting.choices.map(c => ({value: c, label: isLanguage(app, setting) ? languageName(c) :
+        app === 'aawifi' && c === 'auto' ? t('Automatic') : c}));
 }
 
 function Notice({title, children}) {

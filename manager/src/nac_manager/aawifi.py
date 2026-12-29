@@ -53,6 +53,8 @@ HELP = {
     "WIRELESS": "1 = offer wireless Android Auto (the phone pairs over Bluetooth as usual)",
     "SSID": "the hotspot's name while a phone uses it (the NAC's own hotspot settings stay)",
     "CLIENT_OFF": "1 = disconnect the NAC's Wi-Fi client during a session (it shares the radio)",
+    "CHANNEL": "the hotspot's channel: auto, 1, 6 or 11 (from the hotspot's next start)",
+    "WIDTH": "the hotspot's channel width in MHz: 40 (the NAC's own setting) or 20 (from its next start)",
     "IDLE": "seconds without a phone or session before the hotspot goes off again",
     "PORT": "TCP port the phone connects to",
     "RESCUE": "1 = recover by itself: restart Bluetooth or reset the Wi-Fi chip when wireless stays stuck "
@@ -60,6 +62,8 @@ HELP = {
     "STUCK": "seconds a phone may stay connected or trying without opening Android Auto's channel",
 }
 KEYS = tuple(HELP)
+CHANNELS = ("auto", "1", "6", "11")  # those that don't overlap
+WIDTHS = (20, 40)
 SSID_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 
 
@@ -68,6 +72,8 @@ class AawifiSettings:
     WIRELESS: int = 0
     SSID: str = "NAC-AndroidAuto"
     CLIENT_OFF: int = 1
+    CHANNEL: str = "auto"
+    WIDTH: int = 40
     IDLE: int = 120
     PORT: int = 5288
     RESCUE: int = 1
@@ -80,6 +86,10 @@ class AawifiSettings:
                 errs[key] = "0 or 1"
         if not SSID_RE.match(self.SSID):
             errs["SSID"] = "1-32 characters: letters, digits, '.', '_' or '-'"
+        if self.CHANNEL not in CHANNELS:
+            errs["CHANNEL"] = "auto, 1, 6 or 11"
+        if self.WIDTH not in WIDTHS:
+            errs["WIDTH"] = "20 or 40"
         if not 10 <= self.IDLE <= 3600:
             errs["IDLE"] = "10 to 3600 seconds"
         if not 1024 <= self.PORT <= 65535:
@@ -122,6 +132,10 @@ def parse_conf(text: str) -> AawifiSettings:
             setattr(s, key, int(value[0]))
         elif key == "SSID" and SSID_RE.match(value):
             s.SSID = value
+        elif key == "CHANNEL" and value in CHANNELS:
+            s.CHANNEL = value
+        elif key == "WIDTH" and value in map(str, WIDTHS):
+            s.WIDTH = int(value)
         elif key in ("IDLE", "PORT", "STUCK") and value.isdigit():
             setattr(s, key, int(value))
     return s

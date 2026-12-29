@@ -400,6 +400,7 @@ static int run_listen(int argc, char **argv)
 struct settings {
     char ssid[64], key_file[256], helper[256];
     int port, client_off, idle, rescue, stuck;
+    int channel, width;   /* the hotspot's: 0 = automatic, 1, 6 or 11; 20 or 40 MHz */
 };
 
 /* KEY=value lines; " #" starts a comment; the last one wins */
@@ -413,6 +414,8 @@ static void read_settings(const char *path, struct settings *st)
     st->idle = 120;
     st->rescue = 1;
     st->stuck = 90;
+    st->channel = 0;
+    st->width = 40;
     FILE *f = fopen(path, "r");
     if (!f)
         return;
@@ -445,6 +448,10 @@ static void read_settings(const char *path, struct settings *st)
             st->rescue = atoi(v) != 0;
         else if (!strcmp(k, "STUCK") && atoi(v) >= 30)
             st->stuck = atoi(v);
+        else if (!strcmp(k, "CHANNEL") && (!strcmp(v, "auto") || !strcmp(v, "1") || !strcmp(v, "6") || !strcmp(v, "11")))
+            st->channel = atoi(v);   /* auto: 0 */
+        else if (!strcmp(k, "WIDTH") && (!strcmp(v, "20") || !strcmp(v, "40")))
+            st->width = atoi(v);
     }
     fclose(f);
 }
@@ -589,8 +596,9 @@ static void read_line(const char *path, char *out, size_t size)
 
 static int helper_rc(const struct settings *st, const char *what)
 {
-    char cmd[640];
-    snprintf(cmd, sizeof cmd, "sh %s %s '%s' '%s'", st->helper, what, st->ssid, st->key_file);
+    char cmd[700];
+    snprintf(cmd, sizeof cmd, "sh %s %s '%s' '%s' %d %d", st->helper, what, st->ssid, st->key_file,
+             st->channel, st->width);   /* only ap-on reads them */
     int rc = system(cmd);
     return rc == -1 ? -1 : WEXITSTATUS(rc);
 }
@@ -851,7 +859,8 @@ static int run_daemon(int argc, char **argv)
     signal(SIGINT, on_signal);
     signal(SIGPIPE, SIG_IGN);
     stamp();
-    printf("daemon: ssid %s, port %d, client off %d, idle %d s\n", st.ssid, st.port, st.client_off, st.idle);
+    printf("daemon: ssid %s, port %d, client off %d, idle %d s, channel %d, width %d MHz\n", st.ssid, st.port,
+           st.client_off, st.idle, st.channel, st.width);
 
     struct dbus_bus bus = {.fd = -1};
     int ap_on = 0, client_off = 0, last = 0, warned = 0;

@@ -17,6 +17,8 @@ apply=restart start.d/65-aanav.sh start.d/66-aawifi.sh
 # KEY      TYPE  RANGE    DEFAULT  LABEL
 WIRELESS   bool  -        0        "Wireless Android Auto on (switching restarts Bluetooth)"
 CLIENT_OFF bool  -        1        "Disconnect the NAC's Wi-Fi client during a session (it shares the radio)"
+CHANNEL    enum  auto|1|6|11 auto  "Hotspot channel (from its next start)"
+WIDTH      enum  20|40    40       "Hotspot channel width in MHz (from its next start)"
 IDLE       int   10..3600 120      "Hotspot off after this long without a phone or session (seconds)"
 RESCUE     bool  -        1        "Recover by itself: restart Bluetooth or reset the Wi-Fi chip when stuck (not in a call or session), wireless on or off"
 STUCK      int   30..600  90       "A phone counts as stuck after this long without Android Auto's channel (seconds)"

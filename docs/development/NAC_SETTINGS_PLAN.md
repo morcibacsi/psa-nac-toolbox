@@ -253,7 +253,8 @@ STEP_PX      int   5..1000    80       "Movement per volume step (pixels)"
   it. The app's start script runs the same file and keeps the app off. An older
   nac-appserver ignores the file.
 - **Wireless Android Auto** (`share/aawifi/settings`) has the on/off
-  switch `WIRELESS` and `CLIENT_OFF`, `IDLE`, `RESCUE` and `STUCK`, with
+  switch `WIRELESS` and `CLIENT_OFF`, `CHANNEL`, `WIDTH`, `IDLE`, `RESCUE`
+  and `STUCK`, with
   `apply=restart start.d/65-aanav.sh start.d/66-aawifi.sh`: the same two
   scripts, in the same order, as the manager's apply. Switching it on or
   off restarts the Android Auto service and Bluetooth, so a connected phone

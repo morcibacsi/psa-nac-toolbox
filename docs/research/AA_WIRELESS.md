@@ -683,6 +683,20 @@ the AP's wireless BSSID. That routing has not been tested on the bench.
 - A fixed, quiet channel (1, 6 or 11, away from the neighbours) instead of
   `channel=0`.
 
+**Settings for the last two (2026-12-29, not tried on a NAC yet):**
+`CHANNEL` (`auto`, 1, 6 or 11) and `WIDTH` (40 or 20 MHz) in `aawifi.conf`,
+the NAC page and the manager's Task. The defaults keep the NAC's own
+`channel` and `ht_capab`. `ap-on` writes them into its copy of the config:
+20 MHz takes `[HT40-]`/`[HT40+]` out, and at 40 MHz channel 1 gets `[HT40+]`
+and channel 11 `[HT40-]`, so that the second half stays inside the band. If
+the first try fails, the second uses the NAC's own values (event log:
+"trying without CHANNEL and WIDTH"). A change counts from the hotspot's next
+start; the event log's `ap-on` line shows the frequency it got. Bluetooth
+hops over the whole band, so a channel can only avoid other Wi-Fi networks;
+20 MHz leaves Bluetooth more room. To compare: music underruns
+(`snd_pcm_avail() -> -E_PIPE`) per minute, about 23 in the car on 2026-12-29
+with the automatic channel, which was most likely 1, the bridge's.
+
 **2.4 GHz also caps the picture at 720p** (2026-12-09, phone logcat over
 adb, OnePlus Nord 2 with Android Auto 18.1). The phone refuses 1080p on a
 2.4 GHz link itself, whatever the head unit offers:

@@ -2,8 +2,11 @@
 # Wireless Android Auto: the rare actions of nac-aawifi daemon (nac/apps/aawifi/src/,
 # AA_WIRELESS.md). Must keep LF line endings.
 #
-#   aawifi-helper.sh ap-on SSID KEYFILE   the NAC's own hotspot (wifimgr) with
-#                                         SSID and the key in KEYFILE, until ap-off
+#   aawifi-helper.sh ap-on SSID KEYFILE [CHANNEL [WIDTH]]
+#                                         the NAC's own hotspot (wifimgr) with
+#                                         SSID and the key in KEYFILE, until ap-off;
+#                                         CHANNEL 1, 6 or 11 (else automatic),
+#                                         WIDTH 20 MHz (else as the NAC has it, 40)
 #   aawifi-helper.sh ap-off               the hotspot off, its own settings back
 #   aawifi-helper.sh ap-lost              the hotspot went away by itself: only our config out
 #   aawifi-helper.sh client-off           the NAC's Wi-Fi client off (it shares the
@@ -52,6 +55,7 @@ mounted() { grep -q " $C " /proc/mounts; }
 ap_address() { ip -4 addr show unifi1 2>/dev/null | grep -q "inet "; }
 # the address alone can be left over from an earlier hotspot
 ap_master() { iwconfig unifi1 2>/dev/null | grep -q "Mode:Master"; }
+ap_frequency() { iwconfig unifi1 2>/dev/null | sed -n 's/.*Frequency[:=]\([0-9.]* GHz\).*/, \1/p'; }
 AP_TRIES=2   # then the daemon resets the Wi-Fi chip (RESCUE=1) and tries again
 # wifimgr logged a failed hotspot start since $1 (seconds since the epoch)
 bss_failed() {
@@ -131,6 +135,22 @@ keep() {
 }
 saved() { $CM "$1" net.connman.Service.GetProperties 2>/dev/null | grep -A1 '"Favorite"' | grep -q 'boolean true'; }
 
+# Prints wifimgr's config with our SSID and key, on channel $1 and $2 MHz wide (CHANNEL and
+# WIDTH in aawifi.conf; anything else leaves the NAC's own). 40 MHz needs its second half
+# inside the band: above channel 1, below channel 11.
+hotspot_config() {
+    ch='s/^channel=/&/'
+    ht='s/^ht_capab=/&/'
+    case "$1" in
+    1) ch='s/^channel=.*/channel=1/'; ht='s/\[HT40-\]/[HT40+]/' ;;
+    6) ch='s/^channel=.*/channel=6/' ;;
+    11) ch='s/^channel=.*/channel=11/'; ht='s/\[HT40+\]/[HT40-]/' ;;
+    esac
+    [ "$2" = 20 ] && ht='s/\[HT40[-+]\]//g'
+    sed -e "s/^ssid=.*/ssid=$SSID/" -e "/^wpa_passphrase=/d" -e "/^wpa_psk=/d" \
+        -e "$ch" -e "$ht" -e '/^ht_capab=$/d' "$C" && echo "wpa_passphrase=$KEY"
+}
+
 mkdir -p "$R"
 chmod 700 "$R"
 
@@ -141,8 +161,7 @@ ap-on)
     [ -n "$SSID" ] && [ ${#KEY} -ge 8 ] || { echo "ap-on: SSID or key missing"; exit 1; }
     mounted && umount "$C"
     umask 077
-    sed -e "s/^ssid=.*/ssid=$SSID/" -e "/^wpa_passphrase=/d" -e "/^wpa_psk=/d" "$C" > "$R/shim-hostapd.conf" &&
-        echo "wpa_passphrase=$KEY" >> "$R/shim-hostapd.conf" || exit 1
+    hotspot_config "$4" "$5" > "$R/shim-hostapd.conf" && hotspot_config > "$R/own-radio.conf" || exit 1
     mount --bind "$R/shim-hostapd.conf" "$C" || exit 1
     # The chip doesn't always start the hotspot: wifimgr logs "BSS-START FAIL" or
     # "'BSS-START' command timed out" and unifi1 stays Managed, and a later try
@@ -160,7 +179,7 @@ ap-on)
             i=$((i + 1))
         done
         if ap_master && ap_address; then
-            msg="ap-on: $(ip -4 addr show unifi1 | grep -o 'inet [0-9.]*') (try $try, $(( $(date +%s) - t0 )) s)"
+            msg="ap-on: $(ip -4 addr show unifi1 | grep -o 'inet [0-9.]*') (try $try, $(( $(date +%s) - t0 )) s$(ap_frequency))"
             echo "$msg"
             event "$msg"
             exit 0
@@ -172,6 +191,12 @@ ap-on)
         [ $try -ge $AP_TRIES ] && exit 1
         $W.ApDisable > /dev/null 2>&1
         sleep 3
+        # CHANNEL or WIDTH may be what the chip refused: the last try goes without them
+        # (into the same file: it is mounted)
+        if [ $((try + 1)) -ge $AP_TRIES ] && ! cmp -s "$R/own-radio.conf" "$R/shim-hostapd.conf"; then
+            cat "$R/own-radio.conf" > "$R/shim-hostapd.conf"
+            event "ap-on: trying without CHANNEL and WIDTH"
+        fi
         try=$((try + 1))
     done
     ;;
@@ -179,7 +204,7 @@ ap-off)
     $W.ApDisable > /dev/null 2>&1
     sleep 3
     mounted && umount "$C"
-    rm -f "$R/shim-hostapd.conf"
+    rm -f "$R/shim-hostapd.conf" "$R/own-radio.conf"
     event "ap-off: hotspot off"
     exit 0
     ;;
@@ -188,7 +213,7 @@ ap-lost)
     # own hotspot switch): only our config out of wifimgr's way, no ApDisable (a
     # hotspot there now is the NAC's own)
     mounted && umount "$C"
-    rm -f "$R/shim-hostapd.conf"
+    rm -f "$R/shim-hostapd.conf" "$R/own-radio.conf"
     event "ap-lost: the hotspot was gone; our config taken out of wifimgr's way"
     exit 0
     ;;
@@ -272,7 +297,7 @@ client-check)
     exit 1
     ;;
 *)
-    echo "usage: $0 ap-on SSID KEYFILE | ap-off | ap-lost | client-off | client-keep-off | client-on | client-restore | client-check | event TEXT"
+    echo "usage: $0 ap-on SSID KEYFILE [CHANNEL [WIDTH]] | ap-off | ap-lost | client-off | client-keep-off | client-on | client-restore | client-check | event TEXT"
     exit 2
     ;;
 esac

@@ -30,7 +30,8 @@ def test_repo_default_file_is_the_rendered_defaults():
 
 
 def test_parse_conf():
-    custom = aw.AawifiSettings(WIRELESS=1, SSID="Car-AA", CLIENT_OFF=0, IDLE=60, PORT=6000, RESCUE=0, STUCK=120)
+    custom = aw.AawifiSettings(WIRELESS=1, SSID="Car-AA", CLIENT_OFF=0, CHANNEL="11", WIDTH=20, IDLE=60, PORT=6000,
+                              RESCUE=0, STUCK=120)
     assert aw.parse_conf(aw.render_conf(custom).decode()) == custom
     # comments after values, the last one wins, invalid values keep the default
     assert aw.parse_conf("WIRELESS=0\nWIRELESS=1   # on\nSSID=bad name\nIDLE=x\nPORT=7000\n") == \
@@ -44,6 +45,14 @@ def test_rescue_settings():
     assert aw.parse_conf("RESCUE=0\nSTUCK=45\n") == aw.AawifiSettings(RESCUE=0, STUCK=45)
     assert aw.AawifiSettings(STUCK=20).errors() == {"STUCK": "30 to 600 seconds"}
     assert aw.AawifiSettings(RESCUE=2).errors() == {"RESCUE": "0 or 1"}
+
+
+def test_channel_and_width():
+    s = aw.AawifiSettings()
+    assert s.CHANNEL == "auto" and s.WIDTH == 40   # the NAC's own radio settings
+    assert aw.parse_conf("CHANNEL=6 # x\nWIDTH=20\n") == aw.AawifiSettings(CHANNEL="6", WIDTH=20)
+    assert aw.parse_conf("CHANNEL=3\nWIDTH=80\n") == aw.AawifiSettings()
+    assert set(aw.AawifiSettings(CHANNEL="3", WIDTH=80).errors()) == {"CHANNEL", "WIDTH"}
 
 
 def test_errors():
@@ -129,6 +138,8 @@ def test_settings_description():
     d = aw.AawifiSettings()
     assert [r[:4] for r in rows] == [["WIRELESS", "bool", "-", str(d.WIRELESS)],
                                      ["CLIENT_OFF", "bool", "-", str(d.CLIENT_OFF)],
+                                     ["CHANNEL", "enum", "|".join(aw.CHANNELS), d.CHANNEL],
+                                     ["WIDTH", "enum", "|".join(map(str, aw.WIDTHS)), str(d.WIDTH)],
                                      ["IDLE", "int", "10..3600", str(d.IDLE)],
                                      ["RESCUE", "bool", "-", str(d.RESCUE)],
                                      ["STUCK", "int", "30..600", str(d.STUCK)]]
@@ -204,7 +215,7 @@ def events(tmp: Path) -> list[str]:
     return [line.split(" ", 4)[4] for line in lines]
 
 
-def run_ap_on(tmp: Path, ok_at: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+def run_ap_on(tmp: Path, ok_at: str, *radio: str, ht: str = "[SHORT-GI-20][HT40-]") -> tuple[subprocess.CompletedProcess, list[str]]:
     b = tmp / "bin"
     b.mkdir()
     for name, body in HELPER_FAKES:
@@ -213,12 +224,12 @@ def run_ap_on(tmp: Path, ok_at: str) -> tuple[subprocess.CompletedProcess, list[
     (tmp / "ok_at").write_text(ok_at + "\n")
     (tmp / "calls").write_text("")
     conf = tmp / "shim-hostapd.conf"
-    conf.write_text("ssid=System_Name\nhw_mode=g\nwpa_passphrase=old\n")
+    conf.write_text(f"ssid=System_Name\nhw_mode=g\nchannel=0\nht_capab={ht}\nwpa_passphrase=old\n", newline="\n")
     key = tmp / "key"
     key.write_text("0123456789abcdef\n")
     p = lambda x: x.as_posix()  # noqa: E731
     script = helper_script(tmp, conf)
-    r = subprocess.run([SH, script, "ap-on", "NAC-AndroidAuto", p(key)], capture_output=True,
+    r = subprocess.run([SH, script, "ap-on", "NAC-AndroidAuto", p(key), *radio], capture_output=True,
                        text=True, env={"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)})
     return r, (tmp / "calls").read_text().split()
 
@@ -246,6 +257,40 @@ def test_ap_on_works_at_once(tmp_path):
     r, calls = run_ap_on(tmp_path, "1")
     assert r.returncode == 0 and calls == ["ApEnable"] and "(try 1, " in r.stdout and not r.stderr
     assert [e.split(" (")[0] for e in events(tmp_path)] == ["ap-on: inet 172.31.254.1"]
+
+
+@needs_sh
+@pytest.mark.parametrize("ht, radio, channel, want", [
+    ("[SHORT-GI-20][HT40-]", ("0", "40"), "0", "[SHORT-GI-20][HT40-]"),     # the defaults change nothing
+    ("[SHORT-GI-20][HT40-]", ("0", "20"), "0", "[SHORT-GI-20]"),
+    ("[SHORT-GI-20][HT40-]", ("1", "40"), "1", "[SHORT-GI-20][HT40+]"),     # the second half inside the band
+    ("[SHORT-GI-20][HT40-]", ("6", "40"), "6", "[SHORT-GI-20][HT40-]"),
+    ("[HT40+][SHORT-GI-20]", ("11", "40"), "11", "[HT40-][SHORT-GI-20]"),
+    ("[HT40-]", ("11", "20"), "11", None),                                  # nothing left: no line
+])
+def test_ap_on_channel_and_width(tmp_path, ht, radio, channel, want):
+    r, _ = run_ap_on(tmp_path, "1", *radio, ht=ht)
+    assert r.returncode == 0, r.stdout + r.stderr
+    conf = dict(line.split("=", 1) for line in (tmp_path / "run" / "shim-hostapd.conf").read_text().splitlines())
+    assert conf["channel"] == channel and conf.get("ht_capab") == want
+    assert conf["ssid"] == "NAC-AndroidAuto" and conf["wpa_passphrase"] == "0123456789abcdef"
+    assert "channel=0" in (tmp_path / "shim-hostapd.conf").read_text()
+
+
+@needs_sh
+def test_ap_on_second_try_without_channel_and_width(tmp_path):
+    """A channel or width the chip refuses must not cost wireless Android Auto."""
+    r, calls = run_ap_on(tmp_path, "2", "11", "20")
+    assert r.returncode == 0 and calls == ["ApEnable", "ApDisable", "ApEnable"]
+    conf = (tmp_path / "run" / "shim-hostapd.conf").read_text()
+    assert "channel=0\n" in conf and "[HT40-]" in conf and "ssid=NAC-AndroidAuto" in conf
+    assert "ap-on: trying without CHANNEL and WIDTH" in events(tmp_path)
+
+
+def test_daemon_passes_channel_and_width():
+    src = (Path(__file__).resolve().parents[2] / "nac/apps/aawifi/src/aawifi.c").read_text(encoding="utf-8")
+    assert "st->channel, st->width);" in src
+    assert "st->channel = 0;" in src and "st->width = 40;" in src
 
 
 @needs_sh
@@ -674,10 +719,10 @@ def test_tasks_are_wired():
     settings = get_task("aawifi_settings")
     assert settings.load_values is not None
     values, errors = coerce_values(settings, {"wireless": True, "ssid": "Car-AA", "client_off": False,
-                                              "idle": "60", "port": "5288"})
+                                              "channel": "11", "width": "20", "idle": "60", "port": "5288"})
     assert errors == {}
     plan = settings.plans(values, None)[0][1]  # type: ignore[arg-type]
-    for want in ("WIRELESS=1", "SSID=Car-AA", "CLIENT_OFF=0", "IDLE=60"):
+    for want in ("WIRELESS=1", "SSID=Car-AA", "CLIENT_OFF=0", "CHANNEL=11", "WIDTH=20", "IDLE=60"):
         assert any(want in c for c in plan.nac_commands), want
     assert get_task("aawifi_remove").steps[0].action_id == "aawifi_remove"
 
@@ -698,7 +743,8 @@ def test_settings_are_read_from_the_nac():
             return CommandResult(command="", stdout=self.out, exit_code=0)
 
     values, note = load_settings_values(Runner("AW_CONF\nWIRELESS=1\nSSID=Car-AA\nCLIENT_OFF=0\n"))
-    assert values == {"wireless": True, "ssid": "Car-AA", "client_off": False, "idle": "120", "port": "5288",
+    assert values == {"wireless": True, "ssid": "Car-AA", "client_off": False, "channel": "auto",
+                      "width": "40", "idle": "120", "port": "5288",
                       "rescue": True, "stuck": "90"}
     assert "loaded" in note
     values, note = load_settings_values(Runner("AW_NO_CONF\n"))

@@ -74,8 +74,9 @@ the same as an update from the PC manager.
 - **The NAC page.** The bridge forwards the phone to `http://<NAC>:18303/`,
   where the App service serves the page.
 - **"Waiting for the NAC..."** The bridge hasn't heard from the NAC yet. The
-  App service connects to the bridge about a minute after the NAC starts, and
-  then every 5 minutes. The page tries again by itself every 5 seconds.
+  App service connects to the bridge about a minute after the NAC starts, soon
+  after the NAC joins the bridge's Wi-Fi again, and every 5 minutes. The page
+  tries again by itself every 5 seconds.
 - **"Phone access to the NAC page is off".** Switch it on as in step 1.
 
 ## Requirements

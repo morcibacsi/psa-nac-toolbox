@@ -654,6 +654,45 @@ static int phone_address(char *out, size_t size)
     return ok && inet_ntop(AF_INET, &((struct sockaddr_in *)&ifr.ifr_addr)->sin_addr, out, size) != NULL;
 }
 
+/* Whether the NAC's Wi-Fi client connection changed since the last call and has an address
+ * now: another network, or the same one again. Its address and whether it has a carrier are
+ * compared, as two networks can give the same address. The first call only notes the state.
+ * A NAC_PHONE_IFACE with a slash (tests) is a file that holds the address. */
+static int wifi_changed(void)
+{
+    static char last[INET_ADDRSTRLEN + 2];
+    static int known;
+    char now[INET_ADDRSTRLEN + 2] = "", address[INET_ADDRSTRLEN] = "";
+    const char *name = getenv("NAC_PHONE_IFACE");
+    int up = 0;
+    if (name && strchr(name, '/')) {
+        FILE *f = fopen(name, "r");
+        if (f) {
+            if (fscanf(f, "%15s", address) != 1)
+                address[0] = '\0';
+            fclose(f);
+        }
+        up = address[0] != '\0';
+    } else if (phone_address(address, sizeof address)) {
+        struct ifreq ifr;
+        memset(&ifr, 0, sizeof ifr);
+        snprintf(ifr.ifr_name, sizeof ifr.ifr_name, "%s", name && *name ? name : PHONE_IFACE);
+        int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+        if (fd >= 0) {
+            up = ioctl(fd, SIOCGIFFLAGS, &ifr) == 0 && (ifr.ifr_flags & IFF_RUNNING);
+            close(fd);
+        }
+    } else {
+        address[0] = '\0';
+    }
+    if (address[0])
+        snprintf(now, sizeof now, "%s%s", address, up ? "+" : "");
+    int changed = known && address[0] && strcmp(now, last) != 0;
+    known = 1;
+    snprintf(last, sizeof last, "%s", now);
+    return changed;
+}
+
 static char *phone_reply(void)
 {
     char address[INET_ADDRSTRLEN] = "", *reply = NULL;
@@ -1663,15 +1702,31 @@ static int check(int verbose_result)
     return rc;
 }
 
+/* Seconds that a change of the NAC's clock doesn't move (a network can set it back, which
+ * would put off the next check by as much). */
+static time_t mono_seconds(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
+}
+
 static void *keeper_thread(void *arg)
 {
     (void)arg;
     /* After a failed check (at boot the Wi-Fi usually isn't up yet), try again
-     * sooner: 15 s, doubling up to the normal interval. */
+     * sooner: 15 s, doubling up to the normal interval. A Wi-Fi connection that came
+     * (back) is checked at once, and the retries start over at 15 s: the bridge knows the
+     * NAC's address for its /nac only from these connections. */
     time_t next = 0;
     int first = 1, retry = RETRY_FIRST, failed = 0;
     while (!stop) {
-        if (first || refresh_requested || ((interval > 0 || failed) && time(NULL) >= next)) {
+        if (wifi_changed()) {
+            debug("the Wi-Fi connection changed: checking the bridge");
+            retry = RETRY_FIRST;
+            refresh_requested = 1;
+        }
+        if (first || refresh_requested || ((interval > 0 || failed) && mono_seconds() >= next)) {
             first = 0;
             refresh_requested = 0;
             pthread_mutex_lock(&check_lock);
@@ -1684,11 +1739,11 @@ static void *keeper_thread(void *arg)
             pthread_mutex_unlock(&check_lock);
             if (failed) {
                 int limit = interval > 0 ? interval : DEFAULT_INTERVAL;
-                next = time(NULL) + (retry < limit ? retry : limit);
+                next = mono_seconds() + (retry < limit ? retry : limit);
                 retry = retry < limit / 2 ? retry * 2 : limit;
             } else {
                 retry = RETRY_FIRST;
-                next = time(NULL) + interval;
+                next = mono_seconds() + interval;
             }
         }
         sleep(1);

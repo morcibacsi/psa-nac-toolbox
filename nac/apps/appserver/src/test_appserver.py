@@ -557,6 +557,50 @@ def test_keeping_the_copy_retry():
         bridge.close()
 
 
+def test_wifi_change():
+    """A Wi-Fi connection that comes back is checked at once, so the bridge learns the NAC's address again"""
+    bridge = FakeBridge(b"boot", envelope(9000, seed=4))
+    try:
+        with tempfile.TemporaryDirectory() as www:
+            wifi = os.path.join(www, "wifi")  # the interface's address (NAC_PHONE_IFACE with a slash)
+
+            def network(address):
+                with open(wifi + ".new", "w") as f:
+                    f.write(address)
+                os.replace(wifi + ".new", wifi)
+
+            network("192.168.100.5")
+            page = start_page(www, loader_page(bridge.port))
+            os.environ["NAC_PHONE_IFACE"] = wifi
+            try:
+                p, port = start(www, "-u", page, "-i", "300")
+            finally:
+                del os.environ["NAC_PHONE_IFACE"]
+            try:
+                check(wait_for(lambda: files(www)["app-bundle.json"] is not None), "wifi: the first check")
+                time.sleep(2.5)
+                bridge.requests.clear()
+                bridge.user_agents.clear()
+                time.sleep(2.5)
+                check(bridge.requests == [], f"wifi: no check while nothing changes, {bridge.requests}")
+                network("")
+                time.sleep(2.5)
+                check(bridge.requests == [], f"wifi: no check without a network, {bridge.requests}")
+                network("192.168.100.5")
+                check(wait_for(lambda: bridge.requests), "wifi: the same address again is checked at once")
+                check(wait_for(lambda: "nac-appserver" in bridge.user_agents),
+                      f"wifi: the service names itself to the bridge, {bridge.user_agents}")
+                time.sleep(1)
+                bridge.requests.clear()
+                network("10.0.0.7")
+                check(wait_for(lambda: bridge.requests), "wifi: another address is checked at once")
+            finally:
+                p.terminate()
+                p.wait(5)
+    finally:
+        bridge.close()
+
+
 def parts(www):
     return sorted(n for n in os.listdir(www) if n.endswith(".part"))
 
@@ -2306,6 +2350,7 @@ TESTS = [test_serving,
          test_keeping_the_copy,
          test_keeping_the_copy_in_the_service,
          test_keeping_the_copy_retry,
+         test_wifi_change,
          test_car_data,
          test_resume,
          test_relay,

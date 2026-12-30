@@ -92,17 +92,17 @@
    }
   },
   "libnac-aanav.so": {
-   "sha256": "e1724a106ffff884a22649b3583d09855e0d187ab4c4747d76fc588cfbcd54c3",
+   "sha256": "b8900399fb474ea69f0632b1467d15b0630c31bc1d446a93ed4d6b2cb9e0c94d",
    "size": 66500,
    "installed_as": "/Data/mnt-wt/custom/bin/libnac-aanav.so",
-   "version": "d3bd137",
-   "built": "2026-12-29T19:22:12Z",
+   "version": "df0f63c",
+   "built": "2026-12-30T22:35:33Z",
    "toolchain": "3f556c0f9f122fde",
    "commands": "80c1d74c1ac91f85",
    "sources": {
-    "apps/aanav/src/aanav.c": "b88dedd59fa4d526",
-    "apps/aanav/src/duck.c": "715ae3f45fe79a41",
-    "apps/aanav/src/duck.h": "019886168f7054d1",
+    "apps/aanav/src/aanav.c": "96758c34de05cc8a",
+    "apps/aanav/src/duck.c": "05397c32854f94b9",
+    "apps/aanav/src/duck.h": "01276f45053cbe04",
     "apps/aanav/src/navpb.c": "02889b891b70f086",
     "apps/aanav/src/navpb.h": "8964b99485fc173d",
     "apps/aanav/src/nmelib.c": "c96f62abb09b8f7b",
@@ -459,9 +459,9 @@
    "toolchain": "6e876a25bb7fdb71",
    "commands": "978eb191fd1967c2",
    "sources": {
-    "apps/aanav/src/duck.c": "715ae3f45fe79a41",
-    "apps/aanav/src/duck.h": "019886168f7054d1",
-    "apps/aanav/src/test_duck.c": "94fa339441c39cec"
+    "apps/aanav/src/duck.c": "05397c32854f94b9",
+    "apps/aanav/src/duck.h": "01276f45053cbe04",
+    "apps/aanav/src/test_duck.c": "54a455a43b1db8cc"
    }
   },
   "securetime": {

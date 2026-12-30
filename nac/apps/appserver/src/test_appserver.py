@@ -2286,8 +2286,9 @@ def test_cluster_popup_sender():
         check((zooms() + [{}] * 5)[4].get("947") == "00", "approach dismissal sent")
         nav_send(sock, {"type": "focus", "mode": 1})
         check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
-        # the head-up display: with the pop-up, only changes, although the rest is repeated here
-        check(hud_calls(sink) == [("01", "13", 8), ("00", "1a", 0), ("01", "10", 8), ("01", "02", 3),
+        # the head-up display: also between the pop-ups and for the next turn, 1500 m away;
+        # only changes, although the rest is repeated here
+        check(hud_calls(sink) == [("01", "13", 8), ("01", "10", 8), ("01", "02", 3), ("01", "15", 8),
                                   ("00", "1a", 0)], f"the head-up display: {hud_calls(sink)}")
 
 
@@ -2322,7 +2323,7 @@ def test_cluster_repeats():
               f"0x169 and the street repeated about once a second: {again}")
         nav_send(sock, {"type": "focus", "mode": 1})
         check(wait_for(lambda: sink_calls(sink)[-1].get("944") == "00"), "ended")
-        check(hud_calls(sink) == [("01", "10", 8), ("00", "1a", 0)],
+        check(hud_calls(sink) == [("01", "10", 8), ("01", "15", 8), ("00", "1a", 0)],
               f"the head-up display gets only changes: {hud_calls(sink)}")
         before = len(sink_calls(sink, repeats=True))
         time.sleep(1.5)

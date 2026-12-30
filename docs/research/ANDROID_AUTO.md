@@ -290,7 +290,7 @@ gap between turns was 2.3 s, also standing still. Missing values are `null`.
 | `0x1E9`, 6 bytes, 500 ms | ID_INFO_NAV_2 | `VITESSE_LIMITE` (km/h, 0xFF invalid), `VITESSE_CONSEIL`, `PICTO_POI_RADAR` and `_2` (speed cameras, danger zones), `DISPO_AFF_VIT`, `DUREE_INFO_TRAFFIC` / `DISTANCE_INFO_TRAFFIC` |
 | `0x129`, 7 bytes, 1000 ms | ID_INFO_NAV_3 | `CODE_PAYS`, `DIST_PROCHAINE_INTERS`, `DIST_PROCHAIN_RADAR`, `SOURCE_VITESSE`, `COTE_ROULAGE`, `TYPE_VOIE`, `ZONE_AGGLOMERATION`, `NBR_VOIES_SENS` / `_OPPOSE` |
 | `0x229`, multi-frame | ID_EXPORT_NAV_* | by its type: 1 ZOOM (pop-up), 2 NOMRUE (street), 3 LANE |
-| `0x3A1`, 7 bytes, 1000 ms | ID_EXPORT_NAV_ROSACE | the pop-up's instruction for the head-up display |
+| `0x3A1`, 7 bytes, 1000 ms | ID_EXPORT_NAV_ROSACE | the instruction for the head-up display: as the pop-up, without type and street |
 
 ### Who sends them on the NAC
 
@@ -385,9 +385,12 @@ With `LOG=1`, `/tmp/nac-custom/60-appserver.log` says when and why it opens and 
 
 ### The head-up display: 0x3A1
 
-The head-up display gets `0x169` and `0x3A1`, not `0x229`. `0x3A1` is the pop-up without type and street, and
-the sender sends it together with the pop-up, with the same values, as TomTom does.
+The head-up display gets `0x169` and `0x3A1`, not `0x229`. `0x3A1` is the pop-up without type and street.
 
+- **TomTom** sends it together with the pop-up. In a user's 508 (40-50 km/h) both opened at 250 m, or at once
+  when a new route began closer, and closed 4-12 s after 0 m.
+- **The sender** starts earlier, when the turn is 2.4 km away, the most that DISTANCE_CONS can say, and goes on
+  until the maneuver changes. The pop-up on the MATT keeps its own rule. While both show, they have the same values.
 - It shows the arrow, the distance and the bar, and only while `0x169` says the guidance is active.
 - The end is `1A 00 00 00 00 00 00`.
 - While lanes show, it goes on with the distance and the bar.

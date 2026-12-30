@@ -391,7 +391,46 @@ static void popup_tests(void)
     n2.meters = 1500;
     cluster_state_from(&n2, &s2);
     cluster_popup_update(&p2, &n2, 2000, &s2);
-    CHECK(!s2.zoom && !s2.bar, "no pop-up, no bar");
+    CHECK(!s2.zoom && s2.hud && s2.bar == 8, "far away: no pop-up, the head-up display with a full bar: %d", s2.bar);
+
+    /* the head-up display: from 2.4 km until the maneuver changes, whatever the pop-up does */
+    struct cluster_popup p4 = {0};
+    struct nav_state n4 = {.active = 1, .event = 4, .side = 2, .distance_for_turn = 1, .road = "Far Street"};
+    static const struct { int meters; uint32_t now; int hud, zoom; } far[] = {
+        {5000, 1000, 0, 0}, {2600, 2000, 0, 0}, {2400, 3000, 1, 0}, {1400, 4000, 1, 0}, {1000, 5000, 1, 1},
+        {900, 9000, 1, 0}, {500, 10000, 1, 0}, {400, 11000, 1, 1}, {0, 20000, 1, 1},
+    };
+    unsigned id = 0;
+    for (size_t i = 0; i < sizeof far / sizeof far[0]; i++) {
+        n4.meters = far[i].meters;
+        cluster_state_from(&n4, &s2);
+        cluster_popup_update(&p4, &n4, far[i].now, &s2);
+        CHECK(!!s2.hud == far[i].hud && !!s2.zoom == far[i].zoom, "%d m: head-up display %u, pop-up %u",
+              far[i].meters, s2.hud, s2.zoom);
+        CHECK(!s2.hud || (s2.segment == 4 && s2.distance <= 26 && (!id || s2.hud == id)),
+              "%d m: the same turn, with its arrow: %u, segment %d", far[i].meters, s2.hud, s2.segment);
+        if (s2.hud)
+            id = s2.hud;
+    }
+    strcpy(n4.road, "Next Street");
+    n4.distance_for_turn = 0;
+    cluster_state_from(&n4, &s2);
+    cluster_popup_update(&p4, &n4, 21000, &s2);
+    CHECK(!s2.hud, "the next turn waits for its own distance");
+    n4.distance_for_turn = 1;
+    n4.meters = 1800;
+    cluster_state_from(&n4, &s2);
+    cluster_popup_update(&p4, &n4, 21100, &s2);
+    CHECK(s2.hud && s2.hud != id && !s2.zoom, "then it shows at once, at 1.8 km: %u", s2.hud);
+    n4.event = 14;  /* straight on: no arrow of its own */
+    cluster_state_from(&n4, &s2);
+    cluster_popup_update(&p4, &n4, 22000, &s2);
+    CHECK(!s2.picto && !s2.hud, "nothing for going straight on");
+    n4.event = 4;
+    n4.active = 0;
+    cluster_state_from(&n4, &s2);
+    cluster_popup_update(&p4, &n4, 23000, &s2);
+    CHECK(!s2.hud && !s2.bar, "nothing when the guidance is over");
 }
 
 int main(void)

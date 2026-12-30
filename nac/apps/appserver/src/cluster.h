@@ -16,7 +16,8 @@
  *                                the maneuver changes. FIN_CONSIGNE = 0
  *                                ends it and returns the display to its page.
  *   0x3A1 ID_EXPORT_NAV_ROSACE   296-322: the same instruction for the head-up
- *                                display, which doesn't get 0x229
+ *                                display, which doesn't get 0x229: from 2.4 km
+ *                                until the maneuver changes
  * (Not 0x0A9 ID_EXPORT_NAV2_NOMRUE: SensorFramework rejects its signals here.)
  *
  * Only changes are sent; when guidance ends, once the "inactive" values the
@@ -141,7 +142,8 @@ struct cluster_state {
     int segment;  /* the zoom's arrow: cluster_segment(), else cluster_junction();
                    * 0 also when the turn is over 2.4 km away */
     unsigned zoom;  /* 0 outside the pop-up, otherwise the maneuver's ID */
-    int bar;        /* the pop-up's countdown bar: SEG_DEC segments lit, 0-8; only
+    unsigned hud;   /* the same for the head-up display: from 2.4 km, all the time */
+    int bar;        /* the countdown bar of both: SEG_DEC segments lit, 0-8; only
                      * with a drawn junction (the MATT shows no fixed pictogram with it) */
     int junction;   /* segment is a junction's exit, not a roundabout's: no SEG_MQ_RP,
                      * segment 8 (straight on) plain, as TomTom draws a turn */

@@ -411,6 +411,7 @@ void cluster_popup_update(struct cluster_popup *popup, const struct nav_state *n
                           uint32_t now, struct cluster_state *state)
 {
     state->zoom = 0;
+    state->hud = 0;
     state->bar = 0;
     /* A roundabout without an exit angle still has its basic 0x169
      * instruction. The fixed ZOOM pictogram 5 would show a U-turn. */
@@ -451,9 +452,12 @@ void cluster_popup_update(struct cluster_popup *popup, const struct nav_state *n
         }
     }
 
-    if (state->distance <= ZOOM_DISTANCE_MAX &&
-        (popup->approaching || (popup->preview_started && now - popup->preview_ms < PREVIEW_MS))) {
-        state->zoom = popup->maneuver;
+    /* The head-up display from as far as its distance goes, until the maneuver
+     * changes: unlike the pop-up on the MATT it takes no other view's place */
+    if (state->distance <= ZOOM_DISTANCE_MAX && turn->meters >= 0) {
+        state->hud = popup->maneuver;
+        if (popup->approaching || (popup->preview_started && now - popup->preview_ms < PREVIEW_MS))
+            state->zoom = popup->maneuver;
         /* Only with a drawn junction: with the fixed pictogram and a lit bar the
          * bench MATT showed no turn at all (2026-12-09) */
         state->bar = !state->junction ? 0
@@ -776,7 +780,7 @@ int cluster_picture_test(uint32_t elapsed, struct cluster_state *state)
     state->lane_crossroad = (unsigned char)(step % 9 + 1);
     state->lane_count = cluster_lanes(lanes[step % 9], state->lanes);
     state->lane_picto = state->lane_crossroad == 1 ? 2 : state->lane_crossroad == 2 ? 1 : 0;
-    state->zoom = ~0u;  /* one pop-up for all, no maneuver's */
+    state->zoom = state->hud = ~0u;  /* one pop-up for all, no maneuver's */
     state->bar = 8;
     snprintf(name, sizeof name, "Picture %u", step % 9 + 1);
     state->street_len = cluster_street(name, state->street);
@@ -1250,10 +1254,11 @@ void cluster_track_step(int enabled, int projection, int resend, const struct me
     again_at = now + (changed ? TRACK_AGAIN_MS : TRACK_REPEAT_MS);
 }
 
-/* The pop-up's instruction on the head-up display (0x3A1), when it changed and
- * once when it's over, as TomTom does. NavigationApp leaves this message alone
- * without a route of its own, so it isn't repeated. A failure stays here: the
- * other displays go on. 1 while an instruction shows. */
+/* The turn on the head-up display (0x3A1), when it changed and once when it's
+ * over. TomTom sends it only with the pop-up; ours starts earlier (want->hud).
+ * NavigationApp leaves this message alone without a route of its own, so it
+ * isn't repeated. A failure stays here: the other displays go on. 1 while an
+ * instruction shows. */
 static int hud_step(const struct cluster_state *want, int resend, uint32_t now)
 {
     static struct cluster_state last;
@@ -1263,10 +1268,10 @@ static int hud_step(const struct cluster_state *want, int resend, uint32_t now)
         return shown = 0;
     if (resend) {
         fails = 0;
-        last.zoom = 0;  /* again, at the new IDs */
+        last.hud = 0;  /* again, at the new IDs */
     }
-    int on = want->zoom != 0;
-    if (on ? shown && want->zoom == last.zoom && want->distance == last.distance && want->picto == last.picto &&
+    int on = want->hud != 0;
+    if (on ? shown && want->hud == last.hud && want->distance == last.distance && want->picto == last.picto &&
                  want->segment == last.segment && want->junction == last.junction && want->bar == last.bar
            : !shown)
         return shown;
@@ -1447,7 +1452,7 @@ static void *sender_thread(void *arg)
         /* The head-up display shows a turn only while 0x169 says guidance is active
          * (a user's 508, 2026-12-27): when both start at once, 0x169 goes first and
          * this follows in the next step */
-        if (!failing && (last_info.active || !want.zoom))
+        if (!failing && (last_info.active || !want.hud))
             hud_shown = hud_step(&want, resend, now);
 
         /* The lanes (Android Auto 1.6) go with the pop-up, in a call of their

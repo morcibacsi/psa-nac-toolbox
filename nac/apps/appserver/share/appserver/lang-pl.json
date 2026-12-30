@@ -73,7 +73,6 @@
   "Updater {version}": "Aktualizator, {version}",
   "Changes are used at once": "Zmiany działają od razu",
   "Volume control": "Regulacja głośności",
-  "Instrument cluster": "Zegary",
   "App settings": "Ustawienia aplikacji",
   "{n} apps": [
    "{n} aplikacja",
@@ -264,7 +263,6 @@
   "Logs": "Dzienniki",
   "Personalise": "Personalizacja",
   "Updates": "Aktualizacje",
-  "System": "System",
   "More": "Więcej",
   "Settings unreadable": "Nie można odczytać ustawień",
   "Wireless on": "Bez kabla: wł.",

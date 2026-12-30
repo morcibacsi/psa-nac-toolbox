@@ -7,7 +7,6 @@ import {repoUrl, repoText, qrSize, qrPath} from './repoLink';
 
 const paths = {
     phone: ['M25 12h26q6 0 6 6v60q0 6-6 6H25q-6 0-6-6V18q0-6 6-6Z', 'M33 20h10M34 76h8M45 31q19 0 29 15M45 43q12 0 18 10M45 55q5 0 8 5'],
-    cluster: ['M22 76a37 37 0 1 1 52 0', 'M48 50l15-15M24 50h5M48 26v5M67 50h5'],
     personal: ['M12 80h26V54H12ZM58 80h26V54H58ZM12 42h26V16H12Z', 'M71 14v28M57 28h28'],
     speedlimit: ['M33 35h12M33 35v12q13-3 13 7 0 8-13 7M60 35q8 0 8 13t-8 13-8-13 8-13Z', 'M48 12a36 36 0 1 1-.1 0Z'],
     topswipe: ['M12 38h14l20-16v47L26 53H12Z', 'M57 33a18 18 0 010 24M67 22a32 32 0 010 46M16 79h63m-56-7-7 7 7 7m49-14 7 7-7 7'],

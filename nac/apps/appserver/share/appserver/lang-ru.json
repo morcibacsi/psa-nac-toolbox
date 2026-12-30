@@ -73,7 +73,6 @@
   "Updater {version}": "Программа обновления, {version}",
   "Changes are used at once": "Изменения действуют сразу",
   "Volume control": "Управление громкостью",
-  "Instrument cluster": "Приборная панель",
   "App settings": "Настройки приложения",
   "{n} apps": [
    "{n} приложение",
@@ -264,7 +263,6 @@
   "Logs": "Журналы",
   "Personalise": "Персонализация",
   "Updates": "Обновления",
-  "System": "Система",
   "More": "Ещё",
   "Settings unreadable": "Настройки не читаются",
   "Wireless on": "Без кабеля: вкл.",

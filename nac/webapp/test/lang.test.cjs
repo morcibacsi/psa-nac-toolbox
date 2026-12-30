@@ -148,11 +148,9 @@ test('An App service without the setting or the file leaves the page in English'
 
 test('The language is chosen under Settings, and Apply changes the page at once', async () => {
     const t = await open('auto', 'LANG:en-GB');
-    await t.tap('[data-key="#system"]');
     await t.tap('[data-key="appserver"]');
     await t.until(() => t.$('[data-path="PHONE"]'), 'App service');
     assert.equal(t.$('[data-path="LANGUAGE"]'), null);
-    await t.tap('.st-back');
     await t.tap('.st-back');
     await t.tap('.st-acts button:last-child');
     await t.until(() => t.$('[data-path="LANGUAGE"]'), 'the language row');

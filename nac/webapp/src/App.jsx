@@ -337,8 +337,7 @@ export default function App({bridge, onClose, phone, http, download}) {
     const about = key === '#about';
     const platform = current && current.platform;
     const swipe = current && current.icon === 'topswipe';
-    const displays = key === '#cluster-advanced';
-    const advanced = displays || (platform && key !== platform.key);
+    const advanced = platform && key !== platform.key;
     const service = key === 'appserver' && rows.length && !current.apps[0].problem;
     const speed = key === 'speedlimit' && rows.length && !current.apps[0].problem;
     const side = current && (logs || about || (current.apps && current.apps.length)) && !leave && !open && !busy ?
@@ -350,7 +349,7 @@ export default function App({bridge, onClose, phone, http, download}) {
         speed ? (phone ? 'OpenStreetMap' : t('Changes are used at once')) :
         phone && key === 'topswipe' ? t('Volume control') :
         current && isGroup(key) ? summary(current, values) :
-        displays ? t('Instrument cluster') : advanced ? platform.title : platform ? t('App settings') :
+        advanced ? platform.title : platform ? t('App settings') :
         current && current.apps && current.apps.length ?
         (current.title === current.apps[0].title ?
             appSummary(current.apps[0]) : current.apps[0].title) : tn(apps.length, '{n} app', '{n} apps');
@@ -421,10 +420,10 @@ export default function App({bridge, onClose, phone, http, download}) {
     } else {
         const items = links.map(item => ({
             key: item.key, title: item.title,
-            summary: isGroup(key) && item.key !== '#cluster-advanced' ? summary(item, values) : item.rows.some(row => invalid.indexOf(idOf(row)) >= 0) ?
+            summary: isGroup(key) ? summary(item, values) : item.rows.some(row => invalid.indexOf(idOf(row)) >= 0) ?
                 t('Check the highlighted value') : tn(item.rows.length, '{n} setting', '{n} settings')
         }));
-        body = <div className={platform || displays ? 'np-platform np-controls ' + (advanced ? 'np-advanced' : 'np-primary') :
+        body = <div className={platform ? 'np-platform np-controls ' + (advanced ? 'np-advanced' : 'np-primary') :
             key === 'topswipe' ? 'np-primary' : ''}>
             {platform && phone && <PlatformSummary item={current} values={values} compact/>}
             {current.apps.map(app => app.problem ?
@@ -439,7 +438,7 @@ export default function App({bridge, onClose, phone, http, download}) {
         <Button primary disabled={!!invalid.length} onClick={apply}>{t('Apply')}</Button> :
         <span><RefreshButton onClick={load} /><Button onClick={() => current ? go([]) : enter('#settings')}>
             <Icon name={current ? 'home' : 'settings'} />{current ? t('Home') : t('Settings')}</Button></span>;
-    const responsive = logs || update || service || platform || displays || swipe || speed || about;
+    const responsive = logs || update || service || platform || swipe || speed || about;
     // The shared Frame's Back button gets its text from the styles.
     const backText = t('Back');
     const backStyle = !phone && backText !== 'Back' &&

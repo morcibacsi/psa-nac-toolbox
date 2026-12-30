@@ -73,7 +73,6 @@
   "Updater {version}": "Frissítő, {version}",
   "Changes are used at once": "A módosítások azonnal érvényesek",
   "Volume control": "Hangerőszabályzás",
-  "Instrument cluster": "Műszerfal",
   "App settings": "Alkalmazásbeállítások",
   "{n} apps": [
    "{n} alkalmazás"
@@ -258,7 +257,6 @@
   "Logs": "Naplók",
   "Personalise": "Testreszabás",
   "Updates": "Frissítések",
-  "System": "Rendszer",
   "More": "Továbbiak",
   "Settings unreadable": "A beállítások nem olvashatók",
   "Wireless on": "Vezeték nélkül: be",

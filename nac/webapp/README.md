@@ -42,8 +42,8 @@ Either component may be absent. Preserve the app and key on every row,
 including any additional options in Advanced. Other installed apps get
 their own tile. With more than six entries the sixth tile opens More.
 The tiles are Android Auto (wireless, full screen, directions, track),
-Instrument cluster (speed limits and the displays' advanced settings),
-Personalise (swipe volume, texts), Updates and System (logs, App service). A group with one installed app
+Speed limits, Personalise (swipe volume, texts), Updates (USB updates,
+update unlock), Logs and App service. A group with one installed app
 opens that app directly. Recording switches of all apps are in Logs. Rows that
 few people need (`QUIET` in `src/catalog.js`) show only when they differ from
 their default, and `RETIRED` ones, which old app versions may still describe,

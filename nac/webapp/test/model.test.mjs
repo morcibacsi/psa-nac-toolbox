@@ -91,26 +91,26 @@ const keysOf = item => item.rows.map(r => r.setting.key);
 test('Home groups by phone and purpose, preserves unknown settings and overflows after six tiles', () => {
     const wifi = appOf('aawifi', 'WIRELESS', 'CLIENT_OFF');
     const display = appOf('aafs', 'FULLSCREEN', 'NEW_OPTION');
-    const turns = appOf('aanav', 'ENABLED', 'TRACK_PROJECTION', 'LANES', 'LOG', 'CLUSTER_OFFSET');
+    const turns = appOf('aanav', 'ENABLED', 'TRACK_PROJECTION', 'LANES', 'LOG', 'LANE_TEST', 'CLUSTER_OFFSET');
     const apps = [display, appOf('usbupdate'), turns, appOf('appserver'), wifi, appOf('topswipe'), appOf('texts'),
         appOf('speedlimit', 'ENABLED', 'LOG'), appOf('updateunlock')];
     const tiles = catalog(apps);
-    assert.deepEqual(tiles.map(t => t.key), ['#android', '#cluster', '#personal', '#updates', '#system']);
-    assert.deepEqual(tiles.slice(1).map(t => t.links.map(l => l.key)), [['speedlimit', '#cluster-advanced'],
-        ['topswipe', 'texts'], ['usbupdate', 'updateunlock'], ['#log', 'appserver']]);
+    assert.deepEqual(tiles.map(t => t.key), ['#android', 'speedlimit', '#personal', '#updates', '#log', 'appserver']);
+    assert.deepEqual(tiles.slice(2, 4).map(t => t.links.map(l => l.key)),
+        [['topswipe', 'texts'], ['usbupdate', 'updateunlock']]);
     assert.deepEqual(keysOf(tiles[0]), ['WIRELESS', 'FULLSCREEN', 'ENABLED', 'TRACK_PROJECTION']);
-    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION'], ['LANES']]);
-    assert.deepEqual(keysOf(tiles[1].links[0]), ['ENABLED']);
-    assert.deepEqual(tiles[4].links[0].rows.map(r => r.app.app), ['aanav', 'speedlimit']);
+    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION', 'CLUSTER_OFFSET'], ['LANES', 'LANE_TEST']]);
+    assert.deepEqual(keysOf(tiles[1]), ['ENABLED']);
+    assert.deepEqual(tiles[4].rows.map(r => r.app.app), ['aanav', 'speedlimit']);
     assert.equal(summary(tiles[0], {aawifi: {WIRELESS: true}, aafs: {FULLSCREEN: false}, aanav: {ENABLED: true}}),
         'Wireless on · Standard');
     assert.equal(summary(tiles[2], {}), 'topswipe, texts');
     assert.deepEqual(['aanav', 'texts', 'appserver', 'none'].map(id => pathTo(tiles, id)),
-        [['#android'], ['#personal', 'texts'], ['#system', 'appserver'], []]);
+        [['#android'], ['#personal', 'texts'], ['appserver'], []]);
 
     const more = catalog(apps.concat(appOf('one'), appOf('two')));
-    assert.deepEqual(more.map(t => t.key), ['#android', '#cluster', '#personal', '#updates', '#system', '#more']);
-    assert.deepEqual(more[5].links.map(t => t.key), ['one', 'two']);
+    assert.deepEqual(more.map(t => t.key), ['#android', 'speedlimit', '#personal', '#updates', '#log', '#more']);
+    assert.deepEqual(more[5].links.map(t => t.key), ['appserver', 'one', 'two']);
     assert.deepEqual(pathTo(more, 'two'), ['#more', 'two']);
     // a group with one app is that app's tile
     assert.deepEqual(catalog([wifi, appOf('topswipe'), appOf('speedlimit')]).map(t => t.key),

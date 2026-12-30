@@ -7,10 +7,8 @@ import {t, tn} from './i18n.js';
 const platforms = [
     {key: '#android', title: 'Android Auto', wireless: 'aawifi', display: 'aafs', directions: 'aanav',
         main: ['aawifi/WIRELESS', 'aafs/FULLSCREEN', 'aanav/ENABLED', 'aanav/TRACK_PROJECTION'],
-        experimental: ['aanav/LANES', 'aanav/LANE_TEXT', 'aanav/MUSIC_DUCK']}
+        experimental: ['aanav/LANES', 'aanav/LANE_TEXT', 'aanav/MUSIC_DUCK', 'aanav/LANE_TEST']}
 ];
-// About the car's displays, whichever phone is used
-const CLUSTER = ['aanav/CLUSTER_OFFSET', 'aanav/LANE_TEST'];
 // The recording switches, in the Logs view
 const RECORDING = ['appserver/SYSLOG', 'aanav/LOG', 'speedlimit/LOG'];
 // Right for everyone as far as we know: shown only where one was changed (in the manager or a
@@ -54,7 +52,7 @@ function split(parent, key, title, select) {
 function platformTile(platform, byId) {
     const members = [platform.wireless, platform.display, platform.directions].map(byId).filter(Boolean);
     if (!members.length) { return null; }
-    const elsewhere = isIn(CLUSTER.concat(RECORDING));
+    const elsewhere = isIn(RECORDING);
     const all = rowsOf(members).filter(row => !elsewhere(row));
     const experimental = pick(all, platform.experimental);
     // what an app says about itself (why it can't run) shows at once, not under Advanced
@@ -96,7 +94,7 @@ function appPage(app, logs) {
     return item;
 }
 
-const GROUPS = ['#cluster', '#personal', '#updates', '#system', '#more'];
+const GROUPS = ['#personal', '#updates', '#more'];
 // A tile that only leads to other views. Leaving a view for one asks about edits, as for Home.
 export function isGroup(key) { return GROUPS.indexOf(key) >= 0; }
 
@@ -119,16 +117,13 @@ export function catalog(apps) {
     });
     // A group with one app is that app's tile
     function add(key, title, icon, links) {
-        if (links.length === 1 && links[0].apps.length && links[0].key.charAt(0) !== '#') { tiles.push(links[0]); }
+        if (links.length === 1) { tiles.push(links[0]); }
         else if (links.length) { tiles.push(group(key, title, icon, links)); }
     }
-    const displays = pick(rowsOf(apps), CLUSTER);
-    add('#cluster', t('Instrument cluster'), 'cluster', views(['speedlimit']).concat(displays.length ?
-        page('#cluster-advanced', t('Advanced'), 'cluster', [byId('aanav')], displays) : []));
+    views(['speedlimit']).forEach(item => tiles.push(item));
     add('#personal', t('Personalise'), 'personal', views(['topswipe', 'texts']));
     add('#updates', t('Updates'), 'usbupdate', views(['usbupdate', 'updateunlock']));
-    const service = views(['appserver']);
-    if (service.length) { add('#system', t('System'), 'appserver', [logs].concat(service)); } else { tiles.push(logs); }
+    [logs].concat(views(['appserver'])).forEach(item => tiles.push(item));
     apps.forEach(app => { if (placed.indexOf(app.app) < 0) { tiles.push(appPage(app, logs)); } });
     if (tiles.length > 6) { tiles.push(group('#more', t('More'), 'more', tiles.splice(5))); }
     return tiles;
@@ -165,8 +160,7 @@ export function summary(item, values) {
     if (item.key === '#log') { return t('Copy to USB, update log'); }
     if (item.key === '#more') { return tn(item.links.length, '{n} more app', '{n} more apps'); }
     if (isGroup(item.key)) {
-        const views = item.links.filter(link => link.key !== '#cluster-advanced');
-        return (views.length ? views : item.links).map(link => link.title).join(', ');
+        return item.links.map(link => link.title).join(', ');
     }
     const app = item.apps[0];
     const v = values[app.app];

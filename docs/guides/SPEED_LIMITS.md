@@ -34,7 +34,7 @@ apps leave the maps alone.
 
 ## 3. Switch it on
 
-In the NAC settings page, open **Speed limits** (under **Instrument cluster**) and switch it on. The
+In the NAC settings page, open **Speed limits** and switch it on. The
 page also shows the installed maps and the limit it sends now.
 
 ## Which limit it sends

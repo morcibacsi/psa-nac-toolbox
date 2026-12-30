@@ -32,7 +32,7 @@ project by Omelnyk55.
 |---|---|
 | **Wireless Android Auto** | Android Auto without the cable, over the NAC's own Wi-Fi hotspot ([notes](docs/research/AA_WIRELESS.md)) |
 | **Android Auto full screen** | Uses the whole 1920x720 screen instead of a window in the middle ([notes](docs/research/AA_FULLSCREEN.md)) |
-| **Android Auto turns** | Shows the next turn from Android Auto on the display in the instrument cluster, if that supports it, and the title of the track that plays ([notes](docs/research/ANDROID_AUTO.md)). Experimental, off by default: for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts, lowers the music at that moment; not tried in a car yet |
+| **Android Auto turns** | Shows the next turn from Android Auto on the display in the instrument cluster, if that supports it, and the title of the track that plays ([notes](docs/research/ANDROID_AUTO.md)). Experimental, off by default: for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts, lowers the music at that moment; it worked in one user's car |
 | **Swipe volume** | Drag along the top bar of the screen to change the volume |
 | **Speed limits** | Sends the speed limit from OpenStreetMap instead of the old TomTom map; you make and renew the map yourself ([guide](docs/guides/SPEED_LIMITS.md)) |
 | **Texts** | Your own words in the NAC's interface, for example for the scents of the air freshener ([guide](docs/guides/TEXTS.md)) |
@@ -46,7 +46,7 @@ project by Omelnyk55.
 
 The turns show on the **MATT**, the display in the instrument cluster, and the car's MATT has to
 support them. What it draws depends on the type: one MATT we tried shows the turns but no lanes.
-The app also sends the turns to a **head-up display**, but that hasn't been tried in a car yet.
+The app also sends the turns to a **head-up display**; that worked in one user's car.
 
 ### Which firmware they work on
 
@@ -58,13 +58,13 @@ The app also sends the turns to a **head-up display**, but that hasn't been trie
 | Swipe volume | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Speed limits | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | Texts³ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
-| App service | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | 🟡 |
+| App service | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 |
 | USB updater | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | 🟡 |
 | Update unlock⁴ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 
 ✅ tried on a NAC · 🟡 should work, not tried · ❌ doesn't work yet, stays off
 
-¹ Receiving the turns was tried; showing them on the car's displays, and the lanes, were not.<br>
+¹ The turns were received and sent to the car's displays, but nobody has confirmed that they show there. The lanes were not tried.<br>
 ² Needs a release newer than v26.<br>
 ³ Needs a release newer than v26.<br>
 ⁴ The write was tried on one NAC; the verifier, keys and time service it uses are identical in all the firmwares above, so 🟡 here is more certain than usual.

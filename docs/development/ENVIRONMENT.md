@@ -186,7 +186,7 @@ copy a binary to the build VM and use `arm-linux-gnueabihf-objdump`/`readelf`
 | [docs/research/NAV_MAPS.md](../research/NAV_MAPS.md) | NDS maps, OV2 POIs. |
 | [docs/research/BLUETOOTH_SPP.md](../research/BLUETOOTH_SPP.md) | ELM327 over Bluetooth SPP. |
 | [docs/research/NAC_BROWSER.md](../research/NAC_BROWSER.md) | Writing pages for the NAC's browser (Connected Apps): what's documented and what's measured on the bench (viewport, JS and CSS support, touch, keyboard, frames, native objects). |
-| [docs/research/ANDROID_AUTO.md](../research/ANDROID_AUTO.md) | Android Auto: why no turn-by-turn or speed limit reaches the NAC, the Cinemo callbacks, a hook design, reading DLT logs. |
+| [docs/research/ANDROID_AUTO.md](../research/ANDROID_AUTO.md) | Android Auto: the hook for the directions, the car's displays, lanes, the track, voice prompts, reading DLT logs. |
 | [can_table/README.md](../../can_table/README.md) | The AEE2010 CAN table (both directions), the web app's decoder, the cross-check against the bridge. |
 | [USB_UPDATE_PLAN.md](USB_UPDATE_PLAN.md) | Installing, updating and removing NAC apps from a USB stick, without SSH (plan for a later session). |
 | [SPEED_LIMIT_PLAN.md](SPEED_LIMIT_PLAN.md) | Speed limits from OpenStreetMap: the map script, the comparison with TomTom, how it works on the NAC, the drives in the car. |

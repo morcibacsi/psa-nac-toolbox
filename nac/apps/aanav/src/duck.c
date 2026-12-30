@@ -34,12 +34,19 @@ int duck_conf(const char *text)
     return value;
 }
 
-void duck_start(struct duck *d, long now, int ms)
+int duck_start(struct duck *d, long now, int ms)
 {
-    if (ms <= 0)
-        return;
+    if (ms <= 0 || (d->ended && now - d->end < DUCK_PART_MS))
+        return 0;
     d->until = now + ms;
     d->on = 1;
+    return 1;
+}
+
+void duck_end(struct duck *d, long now)
+{
+    d->end = now;
+    d->ended = 1;
 }
 
 int duck_busy(const struct duck *d)

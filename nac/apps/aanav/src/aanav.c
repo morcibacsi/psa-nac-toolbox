@@ -917,7 +917,8 @@ int CinemoCreateAndroidAuto(void **out)
  * It calls libasound.so.2 by name, so these come first (LD_PRELOAD); everything
  * goes on to the real ones. Opening the voice's device starts the time, and
  * the music is lowered as it is written, before the at most 100 ms the sound
- * card has queued. With LOG=1 the log also has the music's level as the phone
+ * card has queued. The later parts of an announcement don't start it again: the
+ * phone keeps its music lowered between them. With LOG=1 the log also has the music's level as the phone
  * sent it, which shows when the phone itself lowered it.
  *
  * Nothing is read or logged on the music's thread. */
@@ -989,7 +990,7 @@ static void levels_log(void)
 int snd_pcm_open(void **pcm, const char *name, int stream, int mode)
 {
     static pcm_open_fn real;
-    int log = 0, ms = 0, voice, rc;
+    int log = 0, ms = 0, lowered = 0, voice, rc;
 
     if (!real)
         real = (pcm_open_fn)alsa("snd_pcm_open");
@@ -1000,7 +1001,7 @@ int snd_pcm_open(void **pcm, const char *name, int stream, int mode)
     voice = strstr(name, VOICE_DEVICE) != NULL;
     if (voice && g_music) {
         ms = duck_setting(&log);
-        duck_start(&g_duck, now_ms(), ms);
+        lowered = duck_start(&g_duck, now_ms(), ms);
         if (log) {
             g_levels_on = 0;
             memset(g_level_sum, 0, sizeof g_level_sum);
@@ -1016,7 +1017,7 @@ int snd_pcm_open(void **pcm, const char *name, int stream, int mode)
         g_music_new = 1;
         g_music = *pcm;
     }
-    if (ms && log)
+    if (lowered && log)
         emit("status", "\"msg\":\"music lowered for a prompt\",\"ms\":%d", ms);
     return rc;
 }
@@ -1035,8 +1036,10 @@ int snd_pcm_close(void *pcm)
     if (voice)
         g_voice = NULL;
     rc = real(pcm);
-    if (voice)
+    if (voice) {
+        duck_end(&g_duck, now_ms());
         levels_log();
+    }
     return rc;
 }
 

@@ -67,7 +67,7 @@ int main(void)
     }
     CHECK(v == 10000 && n >= 28 && n <= 33, "full level after about 300 ms: %d after %d", v, n);
 
-    /* the next part of an announcement, while the music is on its way up */
+    /* another prompt, while the music is on its way up */
     duck_start(&d, now, 200);
     for (int i = 0; i < 30; i++)
         v = write10(PERIOD);
@@ -77,10 +77,23 @@ int main(void)
     v = write10(PERIOD);
     CHECK(v == 1000, "down again: %d", v);
 
+    /* the next part of an announcement leaves the music as it is, a later prompt doesn't */
+    while (duck_busy(&d))
+        write10(PERIOD);
+    duck_end(&d, now);
+    CHECK(!duck_start(&d, now + 17, 800) && !duck_busy(&d), "the next part: not lowered again");
+    CHECK(duck_start(&d, now + 749, 800) && duck_busy(&d), "a prompt of its own: lowered");
+    now += 749;
+    write10(PERIOD);
+    duck_end(&d, now);
+    CHECK(!duck_start(&d, now + 5, 800), "a short first part: its time goes on");
+    write10(PERIOD);
+    CHECK(write10(PERIOD) == 1000, "still lowered in the second part");
+
     /* only what was taken counts: the rest comes again, from the same level */
     while (duck_busy(&d))
         write10(PERIOD);
-    duck_start(&d, now, 200);
+    CHECK(duck_start(&d, now, 200), "long after the last part");
     duck_scale(&d, now, RATE, 2, in, out, PERIOD);
     int at100 = out[200];
     duck_done(&d, now, RATE, 100);

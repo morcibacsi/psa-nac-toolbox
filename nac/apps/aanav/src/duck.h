@@ -16,10 +16,16 @@
 #define DUCK_LOW 3277        /* lowered: a tenth, -20 dB */
 #define DUCK_DOWN_MS 10
 #define DUCK_UP_MS 300
+/* A voice that starts this soon after the last one ended is the next part of the
+ * same announcement: 3-17 ms in a user's log, where separate prompts were at
+ * least 749 ms apart. The phone still has its music lowered then. */
+#define DUCK_PART_MS 200
 
 struct duck {
     volatile int on;         /* a prompt set the time; the music's thread clears it */
     volatile long until;     /* ms: lowered up to here, then back up */
+    int ended;               /* a voice has ended, at `end` ms */
+    long end;
     int gain;                /* the last sample's, only the music's thread uses it */
 };
 
@@ -27,8 +33,12 @@ struct duck {
  * invalid; the last valid line counts */
 int duck_conf(const char *text);
 
-/* A prompt starts */
-void duck_start(struct duck *d, long now, int ms);
+/* A prompt starts: whether the time started. Not for the next part of an
+ * announcement: lowering the music again is heard as a dip. */
+int duck_start(struct duck *d, long now, int ms);
+
+/* The voice ended */
+void duck_end(struct duck *d, long now);
 
 /* Whether samples written now have to go through duck_scale */
 int duck_busy(const struct duck *d);

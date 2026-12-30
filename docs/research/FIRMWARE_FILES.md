@@ -4,10 +4,9 @@ The apps were made for firmware **42.01.72.32**. This is the list of the files o
 NAC's own system that they patch, hook into or replace, so another firmware can be
 supported: get these files from it, find the same places, add the new values.
 
-Checked 2026-12-17 against the eight unpacked firmwares in
-`C:\GIT\NAC_experiment\NAC_firmware`: 42.01.72.32, 42.03.31.32, 42.03.33.42, 44.02.13.12,
-44.02.16.52, 44.06.44.22, 44.07.05.22 and 44.07.33.32. The check was on the files only;
-what ran on a NAC is said where it did.
+Everything here was read from the files of eight unpacked firmwares: 42.01.72.32, 42.03.31.32,
+42.03.33.42, 44.02.13.12, 44.02.16.52, 44.06.44.22, 44.07.05.22 and 44.07.33.32. What has also run on
+a NAC is in [What has run on a NAC](#what-has-run-on-a-nac).
 
 ## A new firmware
 
@@ -61,6 +60,8 @@ From every firmware to be supported, with their full paths:
 | `/usr/lib/libNmeBaseClasses.so` | Wireless | one function replaced, an object's function table changed |
 | `/usr/lib/libbt-spp.so.1.0` | Wireless | changed copy mounted over it |
 | `/usr/lib/ovip/AppFwk/Domains/libAfwNavExport.so.1.0.0` | Turns (quieting TomTom), Speed limits | patched in the running `NavigationApp` |
+| `/usr/bin/ExportController` | Turns (quieting the NAC's own text for Android Auto) | patched while it runs |
+| `/usr/lib/cinemo/libNmeAudioDevice.so` | Turns (`MUSIC_DUCK`) | not patched: our sound functions are called instead of `libasound.so.2`'s |
 | `/usr/bin/SensorFramework` | Turns, media on the display, Speed limits | not patched, but its signal numbers differ per firmware |
 | `/media/datastore/ui/HMILanguages/*.qm` | Texts | changed copies, made from that NAC's own files, mounted over them |
 | `/etc/os-release` | | tells which firmware the files are from |
@@ -87,64 +88,73 @@ cd / && tar chf /tmp/firmware-files.tar etc/os-release \
   usr/lib/libNmeSDK.so usr/lib/libNmeBaseClasses.so \
   usr/lib/libbt-spp.so.1.0 \
   usr/lib/ovip/AppFwk/Domains/libAfwNavExport.so.1.0.0 \
-  usr/bin/SensorFramework \
+  usr/lib/cinemo/libNmeAudioDevice.so \
+  usr/bin/SensorFramework usr/bin/ExportController \
   media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar
 ```
 
-(Not tried yet. About 10 MB; copy it off before a restart, `/tmp` is emptied.)
+About 10 MB; copy it off before a restart, `/tmp` is emptied.
 **Switch Wireless and Full screen off and restart the NAC first:** while they are on,
 `libbt-spp.so.1.0` and the two QML files are our changed copies.
 
 ## What works on which firmware
 
-"Same": the words our code checks are at the same place, so it will patch. "In the table":
-the same code at another address, which our tables have. "Different": the code
-itself differs, so the patch has to be worked out again.
+By the files. "Same": the words our code checks are at the same place, so it will patch. "In the
+table": the same code at another address, which our tables have. "Different": the code itself
+differs, so the patch has to be worked out again.
 
 | Patch | 42.01.72.32 | 42.03.31.32, 42.03.33.42 | 44.02.13.12 | 44.02.16.52 | 44.06.44.22 | 44.07.05.22, 44.07.33.32 |
 |---|---|---|---|---|---|---|
-| Full screen: visible area | made for it | worked out | 42.03's words fit | 42.03's words fit | 42.03's words fit | 42.03's words fit |
-| Full screen: 720p/480p fallback sizes | made for it | worked out | different (B) | different (C) | different (C) | different (D) |
-| Full screen: 720p crop and touches | made for it | worked out | different | different | different | different |
+| Full screen: visible area | made for it | in the table | 42.03's words fit | 42.03's words fit | 42.03's words fit | 42.03's words fit |
+| Full screen: 720p/480p fallback sizes | made for it | in the table | different (B) | different (C) | different (C) | different (D) |
+| Full screen: 720p crop and touches | made for it | in the table | different | different | different | different |
 | Full screen: side columns (QML) | made for it | same files | same files | same files | same files | same files |
-| Turns: the hook itself | made for it | same names | same names | same names | same names | same names; ran on 44.07.05.22 |
-| Turns: lanes, "unexpected message" fix | made for it | in the table | in the table | in the table | in the table | in the table |
+| Turns: the hook itself | made for it | same names | same names | same names | same names | same names |
+| Turns: `MUSIC_DUCK` | same names | same names | same names | same names | same names | same names |
+| Turns: lanes, messages Cinemo can't read | made for it | in the table | in the table | in the table | in the table | in the table |
 | Turns: quieting TomTom | made for it | same | in the table | same | same | same |
+| Turns: quieting the NAC's own text | made for it | in the table | in the table | in the table | in the table | in the table |
 | Speed limits: TomTom's value replaced | made for it | same | in the table | same | same | same |
-| Wireless: Bluetooth library | made for it | supported | supported | supported | supported | supported |
-| Wireless: the hook | made for it | same names | same names | same names | same names | same names; ran on 44.07.05.22 |
+| Wireless: Bluetooth library | made for it | in the table | in the table | in the table | in the table | in the table |
+| Wireless: the hook | made for it | same names | same names | same names | same names | same names |
 | Display signal numbers | made for it | same | in the table | same | same | in the table |
 
-The letters mark the versions of a function: the same letter in a row is the same code
-(addresses aside), so it has to be worked out once. "Supported" is the library file we
-already have a patch for.
+The letters mark the versions of a function: the same letter in a row is the same code (addresses
+aside), so it has to be worked out once.
 
-Full screen on 42.03.31.32 and 42.03.33.42 (2026-12-19): the same code at the same addresses in
-both, worked out from the files, not tried on a NAC yet. 42.03's visible-area words also fit
-all five 44s (the same function at its own address).
+Every patch checks the original words first and does nothing when they differ. Swipe volume, the App
+service itself and the USB updater patch nothing.
 
-So full screen is the big job; the rest is testing. Every patch checks the original words
-first and does nothing when they differ.
+### What has run on a NAC
+
+| | 42.01.72.32 | 44.06.44.22 | 44.07.05.22 |
+|---|---|---|---|
+| Full screen | yes | - | - |
+| Turns: the hook, turns on the display | yes | yes | the hook, and the turns were sent |
+| Turns: lanes and the arrival (Android Auto 1.6) | yes | the phone switched to 1.6 | - |
+| Turns: `MUSIC_DUCK` lowering the music | - | yes | - |
+| Turns: the head-up display | no such display | yes, by hand and with test pictures | - |
+| Turns: quieting TomTom | yes | yes | yes |
+| Turns: quieting the NAC's own text | - | yes | yes |
+| Speed limits | yes | - | started, but no limit seen in the logs |
+| Wireless | yes | - | yes |
+| Swipe volume | yes | - | started, but no swipe in the logs |
+| App service | yes | yes | yes |
+| USB updater | yes | - | yes |
+
+"-": not known to have run. None of our apps is known to have run on the other five.
 
 ## What is left to fix
 
-As of 2026-12-19 only full screen, on the 44s. Until then the whole app stays off there;
-nothing is patched wrongly.
+Only full screen, on the 44s. The whole app stays off there; nothing is patched wrongly.
 
 | What | Work |
 |---|---|
-| Visible area | nothing: 42.03's patch fits the 44s (not tried on one) |
+| Visible area | nothing: 42.03's patch fits |
 | 720p/480p fallback sizes | 3 versions (B-D) |
 | 720p crop and touches | the two functions have to be found first |
 
-Nothing to change, only to try on a NAC: the turns and the speed limit with the new
-[signal numbers](#display-signal-numbers) (44.02.13.12, both 44.07), and Wireless, the turns with lanes,
-quieting TomTom and the speed limit on every firmware they haven't run on. The Cinemo
-function tables that the turns hook uses have no names to compare; they were right on
-42.01.72.32 and 44.07.05.22. `bluetooth.service` differs between the firmwares, which matters
-for Wireless because it restarts it. Swipe volume, the App service and the USB updater patch
-nothing; the App service and the USB updater have run on 42.01.72.32 and 44.07.05.22, Swipe
-volume has only been tried on 42.01.72.32.
+`bluetooth.service` differs between the firmwares, which matters for Wireless because it restarts it.
 
 ## Each patch
 
@@ -154,7 +164,7 @@ Source: `nac/apps/aafs/src/aafs.c`, `nac/apps/aafs/start.d/64-aafs.sh`.
 Notes: [AA_FULLSCREEN.md](AA_FULLSCREEN.md).
 
 | File | Function | Where (42.01.72.32) | Where (42.03.31.32, 42.03.33.42) |
-|---|---|---|
+|---|---|---|---|
 | `libAAutoHMILib.so.1.0.0` | `AAutoHMIUIFwkAdaptor::getVisibleArea()` | symbol + 0xa0, 7 words | symbol + 0x6fc, 7 words |
 | `libAndroidAutoAppLogic.so` | `CAAPVideoScreenSize::getListOfAllPossibleVideoConfigurations()` | symbol + 0xec, 0xfc, 0x118 | symbol + 0xdc to 0x14c, 6 words |
 | `conn_AndroidAutoProjection.out` | `CGraphic::onSetVideoParams` (no symbol) | 0x762c4 + 0xc0, 8 words | 0x76f98 + 0xf8, 0x9a0, 0xadc, 8 words each |
@@ -176,11 +186,15 @@ Source: `nac/apps/aanav/src/aanav.c`, `nac/apps/aanav/start.d/65-aanav.sh`.
 Notes: [ANDROID_AUTO.md](ANDROID_AUTO.md).
 
 The hook wraps `CinemoCreateAndroidAuto` and `CinemoCreateMetapool` (`libNmeSDK.so`) by
-name. These don't have a name to find them by, and are **not checked** when it runs:
+name, and for `MUSIC_DUCK` the `snd_pcm_open`, `snd_pcm_close`, `snd_pcm_writei` and
+`snd_pcm_mmap_writei` that `libNmeAudioDevice.so` calls. The sound devices `hw:imxesai,1` (music) and
+`hw:imxspdif,0` (voice) have the same names in all eight. These don't have a name to find them by, and are **not checked** when it runs:
 
 - function table slots: `SetCallbacks` +0x18, `ICinemoAndroidAutoNavigation::Start` +0x14,
   the pool's `SetValue` +0x3c;
 - the service's callback table: focus 0x14, discovery 0x18, next turn 0x64, distance 0x68.
+
+They were right on 42.01.72.32, 44.06.44.22 and 44.07.05.22.
 
 The service's code range, `SERVICE_TEXT_START`/`END` (0x8000-0x987dc), is right for all
 eight: its code (`.text`) ends between 0x7acf8 and 0x7b678.
@@ -196,8 +210,7 @@ For the lanes, addresses in `libNmeAndroidAuto.so`, in the table in `nmelib.c`:
 | `unexpected` | 0x6b87c | 0x6b8f0 | 0x6bc9c |
 | `route` | 0x6b908 | 0x6b97c | 0x6bd28 |
 
-The whole functions are the same in all eight, apart from the addresses inside them. Run on a
-NAC only with 42.01.72.32.
+The whole functions are the same in all eight, apart from the addresses inside them.
 
 ### Quieting TomTom, and the speed limit
 
@@ -215,7 +228,7 @@ In `libAfwNavExport.so.1.0.0`, offsets from where the library is loaded:
 | `InfoNav2Msg::setAdvisedSpeed` (0x1E9) | 0x17028 | 0x17040 |
 
 All five, and every word checked around them, are the same in seven of the eight firmwares,
-although the files differ. Run on a NAC only with 42.01.72.32.
+although the files differ.
 
 **44.02.13.12** has the same functions a little lower, and the call's word differs because
 its distance changed. It has its own line in `navmute_libs`:
@@ -243,7 +256,7 @@ In `/usr/bin/ExportController`, offsets from the start of the program (loaded at
 | 44.07.05.22, 44.07.33.32 | 0x1f524 | 0xebffff3e | 0x1f224 |
 
 Our four instructions go to 0x28ff0 in all of them: the code ends at 0x28178-0x28200 and its
-last page at 0x29000. Android Auto is source 10 in all eight. Not run on a NAC yet.
+last page at 0x29000. Android Auto is source 10 in all eight.
 
 ### Wireless Android Auto
 
@@ -264,7 +277,7 @@ Source: `nac/apps/aawifi/src/hook.c`, `run_patch_spp()` in `aawifi.c`,
 
 `nac-aawifi patch-spp` has these in its table `spp_libs`, with the file's SHA-256 before and
 after the patch. It only writes the copy when both are right, and the script goes by its
-answer. 44.06.44.22's file has not been run on a NAC.
+answer.
 
 The connect gate is the one place the script can't judge in a new file: 42.01.72.32 has none.
 When it finds none, look at the file's `CSR_BT_SPP_CONNECT_IND` handler (the notes in
@@ -295,10 +308,7 @@ the ones our apps know. A firmware without a line uses `CLUSTER_OFFSET` from
 `etc/aanav.conf` (0 unless set) for the signals from 900 up, and one more for the lower ones
 when that is above 0. The head-up display's aren't known then, and nothing is sent for it.
 
-Until 2026-12-17 the turn and the speed limit went out one too low on 44.02.13.12 and both
-44.07. The corrected numbers are read from the files; not tried on a NAC yet.
-
-**Tried in the emulator (2026-12-27), all eight firmwares.** `tools/emulator_signals.py` starts
+**Checked in the emulator, all eight firmwares.** `tools/emulator_signals.py` starts
 each firmware's own `SensorFramework` with [psa-nac-emulator](../development/ENVIRONMENT.md#the-nac-emulator)'s simulated car,
 sends the media text, a turn, the pop-up, lanes, the end of guidance and speed limits with
 `nac-clustertest`, and compares the CAN frames. All eight make the same 0x169, 0x1E9, 0x229,

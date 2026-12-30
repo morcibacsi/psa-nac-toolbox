@@ -1202,13 +1202,13 @@ a second and sending changes at once (and everything shown again regularly, see
   cut at a character boundary, with its 0.
 - **The head-up display, `0x3A1`:** the pop-up's instruction once more ("The head-up
   display: 0x3A1").
-- When guidance ends (focus released or 5 s without a turn), or `CLUSTER` is
+- When guidance ends (focus released or 5 s without a turn), or `ENABLED` is
   switched off while guiding: the "inactive" values once, and an empty name.
   Nothing is sent while it isn't guiding, so the NAC's own navigation is left
   alone.
-- **Switched by `CLUSTER=1`** in `etc/aanav.conf` (off by default; Tasks →
-  Custom → Android Auto turn-by-turn: settings), re-read when the file
-  changes, no restart. `-K` names the file (`""` = never), `-y` writes the
+- **Switched by `ENABLED=1`** in `etc/aanav.conf` (off by default), the switch that also
+  loads the hook, re-read when the file changes. Until 2026-12-30 the displays had a
+  second switch, `CLUSTER`; it is ignored in older files. `-K` names the file (`""` = never), `-y` writes the
   calls to a file instead (tests).
 
 **What the bench taught (each found by a route test with the MATT):**
@@ -1305,7 +1305,7 @@ visibility through `CNavExportFunctionDetailedInstructionNavZoom` to
 testing showed that a ZOOM can latch a maneuver on the MATT and that
 `FIN_CONSIGNE=0` dismisses it.
 
-Android Auto turns uses the same ZOOM on the existing `CLUSTER=1` path.
+Android Auto turns uses the same ZOOM on the existing path.
 It shows each maneuver for four seconds at 1 km, then shows it again from
 400 m until the maneuver changes or guidance ends. The distance thresholds
 and preview duration implement the driver's observation. The approach
@@ -1369,8 +1369,9 @@ all the time, with the phone's data coming:
 The first three are where the owner saw it flicker. On the bench the car never
 moves, so it doesn't happen there.
 
-**Since then NavigationApp is muted while Android Auto guides** (`navmute.c`,
-`QUIET_NAV=1`, the default; with `CLUSTER=1` only). Each of its display messages
+**Since then NavigationApp is muted while Android Auto guides** (`navmute.c`).
+This had a switch, `QUIET_NAV`, until 2026-12-30; without it the display is wrong, so the
+key is ignored now. Each of its display messages
 goes out through a `send()` of its own in `libAfwNavExport.so`, with one call in
 it, at +0x28, to the common `EventMessage::send()`:
 
@@ -1392,7 +1393,7 @@ changes; its other messages (Nav2, compass rose, hybrid data) go on.
   written.
 - Looked at again every 2 s, in case NavigationApp was restarted.
 - Unmuted when the guidance ends (also when a TomTom route takes over: the phone
-  loses the navigation focus), with `CLUSTER=0` or `QUIET_NAV=0`, when the
+  loses the navigation focus), with `ENABLED=0`, when the
   service ends, and at its next start if it was killed.
 - What NavigationApp meant to send while muted isn't sent later; its next change is.
 
@@ -1682,7 +1683,7 @@ b     <the builder>
   changes. The code is checked first; another build is left alone.
 - **Muted only once our title went out,** since the NAC's first frame may be what tells the
   MATT the source. Our title goes out once more 0.5 s after the muting.
-- Looked at again every 2 s. Undone with another source, with `CLUSTER=0`, when the track can't
+- Looked at again every 2 s. Undone with another source, when the track isn't wanted (below) or can't
   be sent, when the service ends, and at its next start if it was killed.
 - Where it can't be muted, our title is sent again after 0.5 s, then every 5 s.
 - The NAC's frame also says whether the sound is muted; ours always says it isn't.
@@ -1778,7 +1779,10 @@ the NAC sent no frame of its own over it); the MATT keeps the last one.
 `sigset` takes a value's bytes comma-separated (`1084:57,61,...`), a run of
 hex digits is read as one byte.
 
-**Built in** (`cluster.c`, under the same `CLUSTER=1` switch as the turns):
+**Built in** (`cluster.c`), without a switch since 2026-12-30 (`cluster_track_wanted`): it is
+on when the Android Auto turns app is installed, also with `ENABLED=0`. It stays off on a firmware
+that isn't in `sigmap.c` until `ENABLED` or `CLUSTER_OFFSET` is set, and next to feature 10
+of NAC UNCHAINED (Misc Stuff), which shows the track too; the two weren't tried together.
 while `media.json`'s source is Android Auto, the cluster sender's loop gives
 SensorFramework the media layout (1069 = 2, 1070 = 3 USB, 1071-1075 = 0,
 1076/1077 = FF FF, 1078 the text) each time the text changes. The text is
@@ -1843,8 +1847,8 @@ iptables -w -D OUTPUT $RO; iptables -w -D INPUT $RI
 grep -a "\[CONN\]\[AAP\]" /tmp/dlt.txt
 ```
 
-**Recorded by nac-appserver:** with `LOG=1` in `etc/aanav.conf` it does this by
-itself (`nac/apps/appserver/src/dltlog.h`): `/tmp/nac-syslog/syslog-NNNN.dlt.gz`,
+**Recorded by nac-appserver:** with `SYSLOG=1` in `etc/appserver.conf` (NAC page: **Logs**;
+until 2026-12-30 it went with `LOG=1` in `etc/aanav.conf`) it does this by itself (`nac/apps/appserver/src/dltlog.h`): `/tmp/nac-syslog/syslog-NNNN.dlt.gz`,
 16 MB each before compression, the newest 64 MB kept. On the idle bench the log
 grows 13-35 KB/s, and recording it takes about 1 % of one core. **Copy logs to
 USB** brings the files along, with what `dmesg`, `journalctl`, `ps` and others print at that

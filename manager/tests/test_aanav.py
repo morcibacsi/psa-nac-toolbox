@@ -46,7 +46,7 @@ def test_parse_conf():
     # the last one wins, junk is ignored, missing keys keep their defaults
     assert an.parse_conf("ENABLED=0\nENABLED=1  # x\nSTART=yes\nfoo\n") == an.AanavSettings(ENABLED=1, START=0)
     assert an.parse_conf("") == an.AanavSettings()
-    assert an.parse_conf("CLUSTER=1\n").CLUSTER == 1 and an.AanavSettings().CLUSTER == 0  # off by default
+    assert an.parse_conf("CLUSTER=1\nQUIET_NAV=0\n") == an.AanavSettings()  # gone: ignored in older files
     assert an.AanavSettings(ENABLED=2).errors() == {"ENABLED": "0 or 1"}
 
 
@@ -54,10 +54,10 @@ def test_cluster_offset():
     # the same range as cluster.h's CLUSTER_OFFSET_MAX; missing or invalid: 0, the last valid one wins
     header = (Path(__file__).resolve().parents[2] / "nac" / "apps" / "appserver" / "src" / "cluster.h").read_text(encoding="utf-8")
     assert f"#define CLUSTER_OFFSET_MAX {an.OFFSET_MAX}" in header
-    assert an.AanavSettings().CLUSTER_OFFSET == 0 and an.parse_conf("CLUSTER=1\n").CLUSTER_OFFSET == 0
+    assert an.AanavSettings().CLUSTER_OFFSET == 0 and an.parse_conf("ENABLED=1\n").CLUSTER_OFFSET == 0
     assert an.parse_conf("CLUSTER_OFFSET=15   # 44.07\nCLUSTER_OFFSET=x\nCLUSTER_OFFSET=-1\n"
                          f"CLUSTER_OFFSET={an.OFFSET_MAX + 1}\n").CLUSTER_OFFSET == 15
-    s = an.AanavSettings(CLUSTER=1, CLUSTER_OFFSET=15)
+    s = an.AanavSettings(ENABLED=1, CLUSTER_OFFSET=15)
     assert "CLUSTER_OFFSET=15" in an.render_conf(s).decode() and an.parse_conf(an.render_conf(s).decode()) == s
     assert an.AanavSettings(CLUSTER_OFFSET=-1).errors() == {"CLUSTER_OFFSET": f"0 to {an.OFFSET_MAX}"}
     # the shipped default file says the same as the defaults
@@ -86,7 +86,7 @@ def test_street_map():
     assert an.parse_conf(an.render_conf(custom).decode()) == custom
     assert an.parse_conf("MAP=ő>ö   # hu\nMAP=bad\nMAP=>x\n").MAP == (("ő", "ö"),)
     # no MAP line: the defaults; an empty table is written as MAP= and read back empty
-    assert an.parse_conf("CLUSTER=1\n").MAP == an.DEFAULT_MAP
+    assert an.parse_conf("ENABLED=1\n").MAP == an.DEFAULT_MAP
     empty = an.AanavSettings(MAP=())
     assert "\nMAP=" in an.render_conf(empty).decode() and an.parse_conf(an.render_conf(empty).decode()).MAP == ()
     # the form's text
@@ -477,11 +477,11 @@ def test_tasks_are_wired():
     assert install.category == "Custom" and [s.action_id for s in install.steps] == ["aanav_install"]
     settings = get_task("aanav_settings")
     assert settings.load_values is not None
-    values, errors = coerce_values(settings, {"enabled": False, "start": True, "cluster": True})
+    values, errors = coerce_values(settings, {"enabled": False, "start": True, "track_projection": True})
     assert errors == {}
     plan = settings.plans(values, None)[0][1]  # type: ignore[arg-type]
     assert any("ENABLED=0" in c for c in plan.nac_commands) and any("START=1" in c for c in plan.nac_commands)
-    assert any("CLUSTER=1" in c for c in plan.nac_commands)
+    assert any("TRACK_PROJECTION=1" in c for c in plan.nac_commands)
     assert get_task("aanav_remove").steps[0].action_id == "aanav_remove"
 
 
@@ -498,9 +498,9 @@ def test_settings_are_read_from_the_nac():
 
     values, note = load_settings_values(Runner("AN_CONF\nENABLED=0\nSTART=1\nCLUSTER=1\nCLUSTER_OFFSET=15\n"
                                                "MUSIC_DUCK=800\nSTREET_MAP=0\nMAP=ő>ö\n"))
-    assert values == {"enabled": False, "start": True, "turn_image": True, "cluster": True, "cluster_offset": 15,
+    assert values == {"enabled": False, "start": True, "turn_image": True, "cluster_offset": 15,
                       "music_duck": 800,
-                      "street_map": False, "lanes": False, "lane_text": False, "quiet_nav": True,
+                      "street_map": False, "lanes": False, "lane_text": False,
                       "track_projection": False, "lane_test": False, "log": False, "map": "ő>ö"}
     assert "loaded" in note
     values, note = load_settings_values(Runner("AN_NO_CONF\n"))

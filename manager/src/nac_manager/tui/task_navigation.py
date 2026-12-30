@@ -16,6 +16,8 @@ APP_GROUPS = {
     "appserver": ("appserver_install", "appserver_elm327", "appserver_remove"),
     "usbupdate": ("usbupdate_install", "usbupdate_remove"),
 }
+# Listed under a heading of their own, as on the NAC settings page
+ANDROID_AUTO = ("aawifi", "aafs", "aanav")
 # Pages of their own: other people's add-ons, kept apart from our apps
 EXTERNAL = {"ext-unchained": "NAC UNCHAINED"}
 TASK_APP = {task: app for app, tasks in APP_GROUPS.items() for task in tasks}
@@ -32,8 +34,10 @@ class Section:
 # (tests/test_tasks.py checks it). A task left out still shows, under OTHER, so a new one is never hidden.
 SECTIONS = (
     Section("Connect", ("enable_ssh",)),
-    Section("Apps & updates", (UPDATE_TASK, "setup_usb_prepare", *(f"app-{app}" for app in APP_GROUPS), "update_unlock",
+    Section("Apps & updates", (UPDATE_TASK, "setup_usb_prepare",
+                              *(f"app-{app}" for app in APP_GROUPS if app not in ANDROID_AUTO), "update_unlock",
                               "secure_clock", "firmware_version")),
+    Section("Android Auto", tuple(f"app-{app}" for app in ANDROID_AUTO)),
     Section("External patches", tuple(EXTERNAL)),
     Section("Screen & diagnostics", ("live_view", "screenshot", "ping", "diagnostics", "backup", "cluster_test")),
     Section("Files & transfers", ("read_file", "list_files", "upload_file", "download_file", "make_dir", "chmod",

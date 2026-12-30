@@ -92,6 +92,7 @@ int settings_request(const char *request, const char *path, const char *key, cha
 
 /* A 0/1 key of a settings file under the custom folder (file: e.g. "etc/appserver.conf"),
  * read as settings.json reads it; def when the file, the key or a valid value is missing. */
+#define APPSERVER_CONF "etc/appserver.conf"
 int settings_conf_flag(const char *file, const char *key, int def);
 
 #endif

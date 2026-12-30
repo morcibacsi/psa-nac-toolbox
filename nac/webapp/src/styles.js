@@ -62,6 +62,7 @@ const toolbox = `
 .np .st-sw:after{width:34px;height:34px;top:5px;left:5px;border-radius:17px;}
 .np .st-sw.on:after{left:33px;}
 .np .st-seg button{height:44px;}
+.np .st-row[data-path="CHANNEL"] .st-seg4 button{width:auto;min-width:45px;padding:0 5px;}
 .np .st-pick{max-width:215px;white-space:normal;height:auto;min-height:44px;word-break:break-all;}
 .np .st-opt{height:auto;min-height:52px;padding:8px;vertical-align:top;word-break:break-all;}
 .np .np-status-row{table-layout:fixed;}
@@ -127,7 +128,6 @@ const toolbox = `
 .np .np-transfer .np-btns{width:190px;text-align:right;}
 .np .np-transfer button{width:180px;padding:0 6px;margin:0;font-weight:bold;}
 .np .np-transfers .np-copy{margin:0 0 14px;font-weight:bold;}
-.np .np-recording h2 span{float:right;color:#9fd0ff;}
 .np .np-retention,.np .np-compact{display:none;}
 .np .np-access{padding:0 6px 10px;color:#bfd0df;font-size:14px;line-height:18px;border-bottom:1px solid #304658;}
 .np .np-access .st-txt{padding-left:0;}
@@ -143,10 +143,6 @@ const toolbox = `
 .np .np-platform-summary .np-caption{font-size:18px;margin:12px 0 8px;}
 .np .np-platform-summary .np-head{font-size:14px;line-height:19px;margin:4px 0;}
 .np .np-advanced .st-lbl{font-weight:bold;}
-.np .np-guidance h2{color:#9fd0ff;font-size:17px;line-height:22px;margin:12px 0 0;padding:4px 6px 8px;}
-.np .np-guidance section:first-child h2{margin-top:0;}
-.np .np-guidance .st-row[data-path="LANE_TEST"] .st-tip{color:#ffd18a;}
-.np .np-guidance .st-row[data-path="LANE_TEST"] .st-bad{color:#ff8a80;}
 .np .np-platform .st-item{background:transparent;border:0;border-top:1px solid #304658;
     border-radius:0;padding-left:6px;margin:0;}
 .np .np-platform .st-item:active{background:#24435f;}
@@ -173,7 +169,6 @@ const toolbox = `
   .np .np-elm h2 span,.np .np-visual .np-caption+.np-head{font-size:19px;line-height:26px;}
   .np .np-elm .st-row{height:84px;}
   .np .np-platform-summary .np-caption{font-size:25px;margin:20px 0 12px;}
-  .np .np-guidance h2{font-size:21px;line-height:26px;margin-top:18px;}
   .np .np-platform-summary .np-head{font-size:18px;line-height:24px;}
   .np .np-platform .st-ititle{font-size:22px;}
   .np .np-transfers{font-size:19px;line-height:1.4;}
@@ -237,6 +232,8 @@ const toolbox = `
   .np-remote .np-swipe .np-amount{width:52%;}
   .np-remote .np-responsive .np-controls .st-stack{height:auto;}
   .np-remote .np-controls .st-stack .st-ctl{padding:0 6px 14px;}
+  .np-remote .st-row[data-path="CHANNEL"] .st-seg4 button{width:20%;min-width:0;padding:0 4px;}
+  .np-remote .st-row[data-path="CHANNEL"] .st-seg4 button:first-child{width:40%;}
   .np-remote .np-controls .st-step{display:block;}
   .np-remote .np-controls .st-step button{width:24%;}
   .np-remote .np-controls .st-step input{width:46%;margin:0 3%;}
@@ -254,7 +251,7 @@ const toolbox = `
   .np-remote .st-back:before{content:none;}
   .np-remote .st-acts span button{width:44px;padding:0;margin-left:5px;font-size:0;}
   .np-remote .np .st-acts .np-icon{margin:0;}
-  .np-remote .st .st-title{font-size:17px;}
+  .np-remote .st .st-title{font-size:17px;line-height:19px;white-space:normal;}
   .np-remote .np-tiles{position:static;}
   .np-remote .np-tile{position:static;width:49%;height:164px;margin-bottom:8px;padding:4px;}
   .np-remote .np-tile:nth-child(odd){margin-right:2%;}

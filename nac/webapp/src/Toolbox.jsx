@@ -7,7 +7,8 @@ import {repoUrl, repoText, qrSize, qrPath} from './repoLink';
 
 const paths = {
     phone: ['M25 12h26q6 0 6 6v60q0 6-6 6H25q-6 0-6-6V18q0-6 6-6Z', 'M33 20h10M34 76h8M45 31q19 0 29 15M45 43q12 0 18 10M45 55q5 0 8 5'],
-    aanav: ['M40 81V66m0-14v-5M53 80q2-9 10-13l18-9', 'M22 80V52q0-20 20-20h35M61 15l17 17-17 17'],
+    cluster: ['M22 76a37 37 0 1 1 52 0', 'M48 50l15-15M24 50h5M48 26v5M67 50h5'],
+    personal: ['M12 80h26V54H12ZM58 80h26V54H58ZM12 42h26V16H12Z', 'M71 14v28M57 28h28'],
     speedlimit: ['M33 35h12M33 35v12q13-3 13 7 0 8-13 7M60 35q8 0 8 13t-8 13-8-13 8-13Z', 'M48 12a36 36 0 1 1-.1 0Z'],
     topswipe: ['M12 38h14l20-16v47L26 53H12Z', 'M57 33a18 18 0 010 24M67 22a32 32 0 010 46M16 79h63m-56-7-7 7 7 7m49-14 7 7-7 7'],
     usbupdate: ['M19 54v15q0 8 8 8h42q8 0 8-8V54', 'M48 13v46M31 43l17 17 17-17M63 66h4'],
@@ -33,7 +34,7 @@ export function Home({items, values, showStatus, open, log, phone}) {
             style={{left: (i % 3) * 33.83 + '%', top: i < 3 ? '0%' : '52%'}}>
             <Icon name={item.icon} /><span className="st-ititle">{item.title}</span>
             {showStatus ? <span className={item.apps.some(app => app.running) ? 'st-isum np-running' : 'st-isum'}>
-                {item.key === 'usbupdate' ? updateInfo(log).title :
+                {item.key === 'usbupdate' || item.key === '#updates' ? updateInfo(log).title :
                     item.key === '#log' && phone ? t('Download or copy to USB') : summary(item, values)}</span> : null}
         </button>)}</nav>;
 }
@@ -140,39 +141,15 @@ export function PlatformSummary({item, values, compact}) {
     const advanced = item.key !== item.platform.key;
     const managed = item.apps.length > 1 && item.apps.every(app => app.version === 'manager' && app.running === null);
     return <div className={compact ? 'np-compact np-platform-summary' : 'np-visual np-platform-summary'}><div>
-        {hasDisplay ? <Display full={display.FULLSCREEN && display.HIDE_COLUMNS !== false}/> : <Icon name={item.icon}/>}
+        {hasDisplay ? <Display full={display.FULLSCREEN}/> : <Icon name={item.icon}/>}
         <div className="np-caption">{summary(item, values)}</div>
-        {managed ? <div className="np-head">{t('Both apps installed by NAC Manager')}</div> :
+        {managed ? <div className="np-head">{t('Apps installed by NAC Manager')}</div> :
             item.apps.map(app => <div key={app.app} className="np-head">
-            {app.app === item.platform.wireless ? t('Wireless') : t('Display')} · {versionText(app.version)}{runningText(app)}
+            {app.app === item.platform.wireless ? t('Wireless') :
+                app.app === item.platform.display ? t('Display') : t('Directions')} · {versionText(app.version)}{runningText(app)}
         </div>)}
         {advanced && item.apps.some(app => app.apply === 'restart') &&
             <div className="np-zone-text">{t('Applying changes may interrupt Android Auto.')}</div>}
-    </div></div>;
-}
-
-export function NavigationSummary({item, values, compact}) {
-    const app = item.apps[0];
-    const nav = values.aanav || {};
-    const enabled = nav.ENABLED;
-    const caption = app.problem || typeof enabled !== 'boolean' ? summary(item, values) :
-        !enabled ? t('Directions off') : nav.CLUSTER ? t('On the cluster') : t('Directions on');
-    return <div className={compact ? 'np-compact np-navigation' : 'np-visual np-navigation'}><div>
-        {compact && item.key === '#guidance' ? <Icon name="aanav"/> :
-            <svg className="np-map" viewBox="0 0 340 142" aria-hidden="true">
-                <rect x="2" y="2" width="336" height="138" rx="38" fill="#060b11" stroke="#4b6378" stroke-width="3"/>
-                <g fill="none" stroke-linecap="round">
-                    <path d="M37 106a45 45 0 1 1 64 0M239 106a45 45 0 1 1 64 0" stroke="#4b6378" stroke-width="7"/>
-                    <path d="M37 106a45 45 0 0 1 0-64M303 106a45 45 0 0 0 0-64" className="np-accent" stroke-width="7"/>
-                    <path d="M69 74L44 62M271 74l24-12" stroke="#eef3f7" stroke-width="5"/>
-                    <rect x="126" y="16" width="88" height="110" rx="10" stroke="#304658" stroke-width="2"/>
-                    <path d="M149 94V65Q149 49 165 49H194M180 35L194 49 180 63"
-                        className={enabled && nav.CLUSTER ? 'np-accent' : ''} stroke="#4b5d6e" stroke-width="7"/>
-                </g>
-            </svg>}
-        <div className="np-caption">{caption}</div>
-        <div className="np-head">{versionText(app.version)}</div>
-        {app.apply === 'restart' && <div className="np-zone-text">{t('Applying changes may restart Android Auto.')}</div>}
     </div></div>;
 }
 
@@ -224,7 +201,6 @@ export function ServiceSummary({app, compact}) {
 }
 
 export function Preview({item, values, update, remote}) {
-    if (item.icon === 'aanav') { return <NavigationSummary item={item} values={values}/>; }
     if (item.platform) { return <PlatformSummary item={item} values={values}/>; }
     if (item.key === 'appserver') { return <ServiceSummary app={item.apps[0]}/>; }
     if (item.key === '#about') { return <AboutSummary/>; }

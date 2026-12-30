@@ -71,6 +71,9 @@ def test_profile_renders_only_the_selected_keys():
     assert patches["etc/topswipe.conf"] == b"ENABLED=1\nAXIS=y\n"
     assert patches["etc/aanav.conf"] == b"ENABLED=1\nMAP=a>b\nMAP=c>d\n"
     assert patches["etc/speedlimit.conf"] == b"ENABLED=1\n"
+    # settings that are gone: an older profile still works
+    patches = su.render_profile({"aanav": {"ENABLED": 1, "CLUSTER": 1, "QUIET_NAV": 0}, "aafs": {"FULLSCREEN": 1, "HIDE_COLUMNS": 1}})
+    assert patches["etc/aanav.conf"] == b"ENABLED=1\n" and patches["etc/aafs.conf"] == b"FULLSCREEN=1\n"
 
 
 @pytest.mark.parametrize("text, message", [

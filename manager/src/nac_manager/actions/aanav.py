@@ -50,9 +50,9 @@ def load_settings_values(runner: Any) -> tuple[dict[str, Any] | None, str]:
     if s is None:
         return None, f"{an.CONF} isn't on the NAC (turn-by-turn not installed?): showing the defaults"
     return ({"enabled": bool(s.ENABLED), "start": bool(s.START), "turn_image": bool(s.TURN_IMAGE),
-             "cluster": bool(s.CLUSTER), "cluster_offset": s.CLUSTER_OFFSET, "music_duck": s.MUSIC_DUCK,
+             "cluster_offset": s.CLUSTER_OFFSET, "music_duck": s.MUSIC_DUCK,
              "street_map": bool(s.STREET_MAP), "lanes": bool(s.LANES), "lane_text": bool(s.LANE_TEXT),
-             "quiet_nav": bool(s.QUIET_NAV), "track_projection": bool(s.TRACK_PROJECTION), "lane_test": bool(s.LANE_TEST), "log": bool(s.LOG),
+             "track_projection": bool(s.TRACK_PROJECTION), "lane_test": bool(s.LANE_TEST), "log": bool(s.LOG),
              "map": an.map_to_text(s.MAP)},
             f"loaded from the NAC ({an.CONF})")
 
@@ -173,7 +173,6 @@ SETTING_PARAMS = [
     ActionParam("start", f"START: {an.HELP['START']}", type="bool", required=False, default=False),
     ActionParam("turn_image", f"TURN_IMAGE: {an.HELP['TURN_IMAGE']}", type="bool", required=False,
                 default=True),
-    ActionParam("cluster", f"CLUSTER: {an.HELP['CLUSTER']}", type="bool", required=False, default=False),
     ActionParam("cluster_offset", f"CLUSTER_OFFSET: {an.HELP['CLUSTER_OFFSET']} (0 to {an.OFFSET_MAX}; "
                 "a known firmware ignores it)",
                 type="int", required=False, default=0),
@@ -182,7 +181,6 @@ SETTING_PARAMS = [
     ActionParam("street_map", f"STREET_MAP: {an.HELP['STREET_MAP']}", type="bool", required=False, default=True),
     ActionParam("lanes", f"LANES: {an.HELP['LANES']}", type="bool", required=False, default=False),
     ActionParam("lane_text", f"LANE_TEXT: {an.HELP['LANE_TEXT']}", type="bool", required=False, default=False),
-    ActionParam("quiet_nav", f"QUIET_NAV: {an.HELP['QUIET_NAV']}", type="bool", required=False, default=True),
     ActionParam("track_projection", f"TRACK_PROJECTION: {an.HELP['TRACK_PROJECTION']}", type="bool", required=False,
                 default=False),
     ActionParam("lane_test", f"LANE_TEST: {an.HELP['LANE_TEST']}", type="bool", required=False, default=False),
@@ -244,7 +242,7 @@ class AanavSettingsAction(Action):
             "turn pictures": ("on: the phone sends its own picture with each turn (from its next "
                               "connect; nac-appserver: navturn.json)") if settings.TURN_IMAGE else "off",
             "car's displays": ("on: nac-appserver sends Android Auto's turns while it guides "
-                               "(needs the App service with this feature)") if settings.CLUSTER else "off",
+                               "(needs the App service with this feature)") if settings.ENABLED else "off",
             "signal ID offset": f"+{settings.CLUSTER_OFFSET} (used only on a firmware nac-appserver doesn't know)",
             "music at a voice prompt": f"lowered for {settings.MUSIC_DUCK} ms" if settings.MUSIC_DUCK else "as the phone sends it",
             "street names": (f"replaced: {an.map_to_text(settings.MAP) or '(no replacements)'}"
@@ -252,7 +250,6 @@ class AanavSettingsAction(Action):
             "lane experiment": ("on: the NAC reports Android Auto 1.6 from the phone's next connect")
                                if settings.LANES else "off",
             "texts in the lane picture": "on: street, distance left and arrival time" if settings.LANE_TEXT else "off",
-            "the NAC's own navigation": "kept off the displays while Android Auto guides" if settings.QUIET_NAV else "may write to the displays",
             "Android Auto's track": "in the cluster's Android Auto layout" if settings.TRACK_PROJECTION else "in the USB layout",
             "junction picture test": "on" if settings.LANE_TEST else "off",
             "logging": "on: /tmp/nac-aanav*.log, with the streets of the route" if settings.LOG else "off",

@@ -22,7 +22,6 @@ IDLE = 120
 
 [settings.aafs]
 FULLSCREEN = 0               # firmware 42.01.72.32 / 42.03 only; restarts Android Auto when changed
-HIDE_COLUMNS = 1
 
 [settings.speedlimit]
 ENABLED = 0                  # requires a speed-limit map on the NAC

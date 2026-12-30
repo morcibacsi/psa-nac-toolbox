@@ -133,7 +133,7 @@ made no visible difference: the surface offset does the cropping. So on
 
 Left over: the side columns' icons (notifications top left, settings top
 right) are drawn on top of the picture, and their touch zones still take
-taps (edge taps opened climate and settings). Solved by HIDE_COLUMNS (below).
+taps (edge taps opened climate and settings). Solved by moving the columns away (below).
 
 ### Touch: restart the projection service after the 1080p switch
 
@@ -369,7 +369,8 @@ answer came: `Session discovery failed -> waited 16.000 s: CinemoErrorTimeout`. 
 app went back to "disconnected" each time, so this isn't the stuck "connecting"
 above. Plugging the cable in again cured it at once, with the same programs running.
 The first try fell in the gap of the DLT buffer (40-312 s), and there is no log of
-the phone, so the cause isn't known. If it comes back: `LOG=1` before the start,
+the phone, so the cause isn't known. If it comes back: record the
+NAC system log (`SYSLOG=1`) before the start,
 and the phone's logcat.
 
 **Not checked yet:** a wireless dongle, taps by hand after an early start, opening
@@ -414,7 +415,7 @@ service, then 65's hook) with full screen and taps right; off again left no
 mount, no drop-in and no library in the app. Not on the bench: the
 manager's Tasks (files copied by hand over SSH) and a USB-stick install.
 
-## The side columns: HIDE_COLUMNS
+## The side columns
 
 The columns are drawn by `HMIInternalApplication`
 (`ovip-sys-hmi-uifwkappprocess.service`) from **plain QML files** on the
@@ -432,8 +433,7 @@ column, AA opened and left twice): `StatusLineApi.statusBarState` is
 `screenManager`'s focus signals. Probably the same for CarPlay (the
 status-line code knows "offboard" devices in general): not tested.
 
-`HIDE_COLUMNS=1` (default, with `FULLSCREEN=1`): `64-aafs.sh` checks both
-files' SHA-256 (42.01.72.32), writes copies to `/run/nac-aafs/qml/` with
+With `FULLSCREEN=1`, `64-aafs.sh` checks both files' SHA-256 (42.01.72.32), writes copies to `/run/nac-aafs/qml/` with
 three lines after `width: 320` in the root item:
 
 ```qml
@@ -448,10 +448,12 @@ undone. Moving them below the screen (not resizing: 0 px takes all input,
 1 px spins the process at ~375 % CPU, per the issue) takes their touch zones
 along, so the edges belong to Android Auto. On the bench (2026-12-09): both
 columns gone while AA is in front, edges reach AA, both back with every
-other screen; the process idles at 0 % CPU; switching `HIDE_COLUMNS` alone
-restarts only that process; after a clean reboot all of it came on by
+other screen; the process idles at 0 % CPU; after a clean reboot all of it came on by
 itself. Notifications, settings and A/C: leave Android Auto (its own exit,
 or any hard key) and the columns are back.
+
+Until 2026-12-30 this had a switch of its own, `HIDE_COLUMNS` (on by default). Full screen
+without it makes no sense, so it went; the key is ignored in older files.
 
 ## 42.03.31.32 and 42.03.33.42 (2026-12-19, from the files)
 
@@ -494,7 +496,7 @@ Then check the picture and taps with a wired (1080p) and a wireless (720p) phone
 
 ## Still to do
 
-1. CarPlay with `HIDE_COLUMNS=1`: if its status line also goes `SMALL`, the
+1. CarPlay with the full screen on: if its status line also goes `SMALL`, the
    columns hide around CarPlay's window too (no iPhone on the bench).
 2. Check: priority screens (reverse camera, calls, climate pop-ups),
    decoder load at 1080p, reconnects, and that the boot's Bluetooth restart

@@ -5,6 +5,7 @@
 #include "media.h"
 
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -57,7 +58,7 @@ static struct sigmap g_signals;
 #define PREVIEW_MS 4000u
 /* While we guide, the NAC's own navigation is kept off the displays (navmute.h)
  * and only changes are sent, as TomTom does. Where that can't be done (another
- * firmware, QUIET_NAV=0), it writes the same signals as the car moves (ETAT_NAV
+ * firmware), it writes the same signals as the car moves (ETAT_NAV
  * 0 with a compass heading, and the current street or an empty one), which takes
  * ours off the MATT until we send again (ANDROID_AUTO.md, "The NAC's own
  * navigation writes over ours"): everything shown is then sent again this often.
@@ -70,6 +71,8 @@ static struct sigmap g_signals;
  * and where that text can't be muted, then again and again. */
 #define TRACK_AGAIN_MS 500u
 #define TRACK_REPEAT_MS 5000u
+#define TRACK_CHECK_MS 10000u
+#define UNCHAINED_FEATURES "/opt/nac-unchained/features"
 
 /* Android Auto's turn events (NavigationNextTurnEvent) and sides */
 enum { AA_LEFT = 1, AA_RIGHT = 2 };
@@ -690,33 +693,6 @@ void cluster_body(const struct cluster_state *s, int parts, struct dbus_buffer *
     dbus_set_u32(body, 0, (uint32_t)(body->size - start));
 }
 
-int cluster_enabled(const char *conf_path)
-{
-    FILE *f = conf_path && *conf_path ? fopen(conf_path, "r") : NULL;
-    int on = 0;
-    char line[256];
-    if (!f)
-        return 0;
-    while (fgets(line, sizeof line, f)) {
-        const char *p = line;
-        while (*p == ' ' || *p == '\t')
-            p++;
-        if (strncmp(p, "CLUSTER", 7))
-            continue;
-        p += 7;
-        while (*p == ' ' || *p == '\t')
-            p++;
-        if (*p++ != '=')
-            continue;
-        while (*p == ' ' || *p == '\t')
-            p++;
-        if (*p == '0' || *p == '1')
-            on = *p == '1';
-    }
-    fclose(f);
-    return on;
-}
-
 /* "KEY = value" of one settings line, or NULL: the value without its comment
  * (" #" or "\t#") and surrounding blanks, copied to value */
 static const char *setting_value(const char *line, const char *key, char *value, size_t size)
@@ -761,6 +737,11 @@ static int read_switch(const char *conf_path, const char *key, int missing)
     return on;
 }
 
+int cluster_enabled(const char *conf_path)
+{
+    return read_switch(conf_path, "ENABLED", 0);
+}
+
 int cluster_logging(const char *conf_path)
 {
     return read_switch(conf_path, "LOG", 0);
@@ -769,11 +750,6 @@ int cluster_logging(const char *conf_path)
 int cluster_lane_texts(const char *conf_path)
 {
     return read_switch(conf_path, "LANE_TEXT", 0);
-}
-
-int cluster_quiet_nav(const char *conf_path)
-{
-    return read_switch(conf_path, "QUIET_NAV", 1);
 }
 
 int cluster_track_projection(const char *conf_path)
@@ -826,6 +802,8 @@ int cluster_offset(const char *conf_path)
     return offset;
 }
 
+static int g_firmware_known;  /* it is in sigmap.c */
+
 int cluster_signals(const char *conf_path, const char *os_release)
 {
     static int known;
@@ -833,6 +811,7 @@ int cluster_signals(const char *conf_path, const char *os_release)
     sigmap_firmware(os_release, firmware, sizeof firmware);
     const struct sigmap *found = sigmap_find(firmware);
     struct sigmap now = found ? *found : sigmap_guess(cluster_offset(conf_path));
+    g_firmware_known = found != NULL;
     if (known && now.info == g_signals.info && now.limit == g_signals.limit && now.high == g_signals.high &&
         now.hud == g_signals.hud)
         return 0;
@@ -1315,6 +1294,8 @@ static int quiet_nav(int on, const char **why)
     if (!sink_file)
         return navmute_set(on, why);
     *why = "";
+    if (getenv("NAC_TEST_CANT_MUTE"))
+        return 0;
     if (sink_state == on)
         return 1;
     sink_state = on;
@@ -1326,6 +1307,41 @@ static int quiet_nav(int on, const char **why)
     return 2;
 }
 
+/* A feature 10 of NAC UNCHAINED (Misc Stuff) that is switched on: it puts the
+ * track on the cluster too. As the apps' clash scripts read it. */
+static int unchained_track(const char *features)
+{
+    DIR *d = opendir(features);
+    int found = 0;
+    for (struct dirent *e; d && !found && (e = readdir(d));) {
+        char path[512];
+        if (strncmp(e->d_name, "10-", 3))
+            continue;
+        snprintf(path, sizeof path, "%s/%s/DISABLED", features, e->d_name);
+        found = access(path, F_OK) != 0;
+    }
+    if (d)
+        closedir(d);
+    return found;
+}
+
+int cluster_track_wanted(const char *conf_path, const char *features, int firmware_known)
+{
+    static const char tail[] = "/etc/aanav.conf";
+    size_t len = conf_path ? strlen(conf_path) : 0, n = sizeof tail - 1;
+    if (!len || access(conf_path, R_OK) != 0)
+        return 0;
+    if (len > n && !strcmp(conf_path + len - n, tail)) {  /* removing the app can leave its settings */
+        char path[512];
+        snprintf(path, sizeof path, "%.*s/share/aanav/settings", (int)(len - n), conf_path);
+        if (access(path, R_OK) != 0)
+            return 0;
+    }
+    if (!firmware_known && !cluster_enabled(conf_path) && !cluster_offset(conf_path))
+        return 0;
+    return !unchained_track(features);
+}
+
 static void *sender_thread(void *arg)
 {
     (void)arg;
@@ -1335,8 +1351,9 @@ static void *sender_thread(void *arg)
     int logging = 0, lane_text = 0, lane_test = 0, testing = 0;
     int info_valid = 0, detail_valid = 0, lane_shown = 0, enabled = -1, failing = 0;
     uint32_t retry_at = 0, repeat_at = 0, test_at = 0, quiet_at = 0;
-    int projection = 0;
-    int quiet_wanted = 1, quiet = -1;  /* quiet: -1 not tried in this guidance, 0 it can't be done, 1 muted */
+    int projection = 0, track_on = 0;
+    uint32_t track_at = 0;
+    int quiet = -1;  /* quiet: -1 not tried in this guidance, 0 it can't be done, 1 muted */
     int confirm = 0, hud_shown = 0;
     const char *why = "";
     struct stat seen = {0};
@@ -1373,13 +1390,17 @@ static void *sender_thread(void *arg)
             cluster_read_map(conf_file, &map);
             logging = cluster_logging(conf_file);
             lane_text = cluster_lane_texts(conf_file);
-            quiet_wanted = cluster_quiet_nav(conf_file);
             projection = cluster_track_projection(conf_file);
             seen = st;
+            track_at = now - TRACK_CHECK_MS;
+        }
+        if (now - track_at >= TRACK_CHECK_MS) {  /* apps come and go without a change of the settings */
+            track_on = cluster_track_wanted(conf_file, UNCHAINED_FEATURES, g_firmware_known);
+            track_at = now;
         }
         struct media_now track;
         media_now(&track);
-        cluster_track_step(enabled, projection, resend, &track, now);
+        cluster_track_step(track_on, projection, resend, &track, now);
 
         struct nav_state nav;
         char road[sizeof nav.road];
@@ -1402,15 +1423,15 @@ static void *sender_thread(void *arg)
         if (testing && (!enabled || !cluster_picture_test(now - test_at, &want)))
             testing = 0;
         int over = !want.active && !last_info.active && !last_detail.active && !lane_shown && !hud_shown;
-        if (quiet == 1 && (over || !quiet_wanted)) {
+        if (quiet == 1 && over) {
             quiet_nav(0, &why);
             fprintf(stderr, "cluster: the NAC's own navigation may write to the displays again\n");
         }
-        if (over || !quiet_wanted)
+        if (over) {
             quiet = -1;
-        if (over)
             continue;  /* not ours: leave the frames to the NAC's own navigation */
-        if (want.active && quiet_wanted && (quiet < 0 || now - quiet_at >= QUIET_CHECK_MS)) {
+        }
+        if (want.active && (quiet < 0 || now - quiet_at >= QUIET_CHECK_MS)) {
             int got = quiet_nav(1, &why);
             if (got == 2) {
                 fprintf(stderr, "cluster: the NAC's own navigation is kept off the displays\n");

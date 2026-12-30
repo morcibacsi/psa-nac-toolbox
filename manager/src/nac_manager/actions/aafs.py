@@ -42,7 +42,7 @@ def load_settings_values(runner: Any) -> tuple[dict[str, Any] | None, str]:
     s = af.parse_read_conf(r.stdout)
     if s is None:
         return None, f"{af.CONF} isn't on the NAC (full screen not installed?): showing the defaults"
-    return ({"fullscreen": bool(s.FULLSCREEN), "hide_columns": bool(s.HIDE_COLUMNS)},
+    return ({"fullscreen": bool(s.FULLSCREEN)},
             f"loaded from the NAC ({af.CONF})")
 
 
@@ -66,8 +66,8 @@ def _check_result(settings: af.AafsSettings | None, st: af.AafsStatus) -> str:
     if settings and settings.FULLSCREEN:
         if not (st.patched_pid and st.mounted and st.dropin):
             return f"not on: {st.state}"
-        if bool(settings.HIDE_COLUMNS) != st.columns:
-            return f"the side columns aren't as asked: {st.state}"
+        if not st.columns:
+            return f"the side columns aren't away: {st.state}"
         return ""
     if st.anything_on:
         return f"switched off, but something is still on: {st.state}"
@@ -168,8 +168,6 @@ class InstallAafs(Action):
 
 SETTING_PARAMS = [
     ActionParam("fullscreen", f"FULLSCREEN: {af.HELP['FULLSCREEN']}", type="bool", required=False, default=False),
-    ActionParam("hide_columns", f"HIDE_COLUMNS: {af.HELP['HIDE_COLUMNS']}", type="bool", required=False,
-                default=True),
 ]
 
 

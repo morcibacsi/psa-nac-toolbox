@@ -46,14 +46,15 @@ def _setting_param(app: str, key: str, description: str, current: Any,
 
 
 _BINARY_KEYS = {
-    "ENABLED", "INVERT", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT",
-    "QUIET_NAV", "TRACK_PROJECTION", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
-    "HIDE_COLUMNS", "PHONE",
+    "ENABLED", "INVERT", "START", "TURN_IMAGE", "STREET_MAP", "LANES", "LANE_TEXT",
+    "TRACK_PROJECTION", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
+    "PHONE", "SYSLOG",
 }
 
-# App service has one small setting and no Python settings class.
+# App service has two small settings and no Python settings class.
 _SETTING_PARAMS: dict[str, list[ActionParam]] = {
-    "appserver": [_setting_param("appserver", "PHONE", "App service — allow opening the page from a phone", False)],
+    "appserver": [_setting_param("appserver", "PHONE", "App service — allow opening the page from a phone", False),
+                  _setting_param("appserver", "SYSLOG", "App service — record the NAC's system log", False)],
     "speedlimit": [
         _setting_param("speedlimit", "ENABLED", "Speed limits — send map limits to the cluster", False),
         _setting_param("speedlimit", "LOG", "Speed limits — write position and limits to the log", False),

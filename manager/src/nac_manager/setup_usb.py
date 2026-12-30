@@ -59,12 +59,14 @@ PROFILE_APPS: dict[str, tuple[str, Any, tuple[str, ...]]] = {
     "aafs": ("etc/aafs.conf", af.AafsSettings, ()),
     "aanav": ("etc/aanav.conf", an.AanavSettings, ()),
     "aawifi": ("etc/aawifi.conf", aw.AawifiSettings, ()),
-    "appserver": ("etc/appserver.conf", None, ("PHONE",)),
+    "appserver": ("etc/appserver.conf", None, ("PHONE", "SYSLOG")),
     "speedlimit": ("etc/speedlimit.conf", None, ("ENABLED", "LOG")),
     "texts": ("etc/texts.conf", None, ("ENABLED",)),
     "topswipe": ("etc/topswipe.conf", ts.TopswipeSettings, ()),
     "updateunlock": ("etc/updateunlock.conf", None, ("ENABLED",)),
 }
+# Settings that are gone. Setup profiles made before may still have them.
+RETIRED = {"aafs": ("HIDE_COLUMNS",), "aanav": ("CLUSTER", "QUIET_NAV")}
 
 
 class SetupError(ValueError):
@@ -137,6 +139,8 @@ def _render_app_patch(app: str, values: Mapping[str, Any]) -> bytes:
     chosen: set[str] = set()
     for given, raw in values.items():
         key = str(given).upper()
+        if key in RETIRED.get(app, ()):
+            continue
         if key not in {f.name for f in fields(obj)}:
             known = ", ".join(f.name for f in fields(obj))
             raise SetupError(f"settings.{app}.{given}: unknown setting (known: {known})")

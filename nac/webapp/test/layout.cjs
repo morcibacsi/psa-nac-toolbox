@@ -8,6 +8,9 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const fakeServer = require('./fake-server.cjs');
 
+// Not on their app's own view: the page's language, the recordings (Logs) and what only shows when changed
+const elsewhere = ['LANGUAGE', 'LOG', 'SYSLOG', 'START', 'TURN_IMAGE', 'STREET_MAP', 'RESCUE', 'IDLE', 'STUCK'];
+
 function description(app) {
     const file = path.join(__dirname, '../../apps', app, 'share', app, 'settings');
     const text = fs.readFileSync(file, 'utf8');
@@ -114,10 +117,12 @@ async function check(browser, width, height) {
         }
     }
     await scan('home');
-    assert.equal(await page.locator('.np-tile').count(), 6);
-    for (const [main, ...sub] of [['#android', '#android-advanced'], ['aanav', '#guidance'],
-        ['topswipe', '#zone', '#gesture'], ['appserver'], ['usbupdate', '#result']]) {
-        seen.clear();
+    assert.equal(await page.locator('.np-tile').count(), 5);
+    for (const [group, main, ...sub] of [['', '#android', '#android-advanced', '#android-experimental'],
+        ['', '#cluster', '#cluster-advanced'], ['', 'topswipe', '#zone', '#gesture'], ['#system', 'appserver'],
+        ['', 'usbupdate', '#result']]) {
+        if (group) { await go(group); await scan(group); }
+        if (main !== '#cluster') { seen.clear(); }      // the turns' settings are in both
         await go(main);
         if (main === 'usbupdate') {
             assert.equal(await page.locator('[data-testid="np-upload"]').count(), 0);
@@ -137,13 +142,14 @@ async function check(browser, width, height) {
             }
             await back();
         }
-        const members = main === '#android' ? ['aawifi', 'aafs'] : [main];
+        const members = main === '#android' ? ['aawifi', 'aafs'] : main === '#cluster' ? ['aanav'] : [main];
         for (const app of apps.filter(a => members.includes(a.app))) {
             for (const s of app.settings || []) {
-                if (s.type !== 'status' && s.key !== 'LANGUAGE') { assert.ok(seen.has(s.key), height + ' unreachable ' + s.key); }
+                if (s.type !== 'status' && !elsewhere.includes(s.key)) { assert.ok(seen.has(s.key), height + ' unreachable ' + s.key); }
             }
         }
         await back();
+        if (group) { await back(); }
     }
     await go('#android');
     await click('#np-aafs-FULLSCREEN');
@@ -168,6 +174,7 @@ async function check(browser, width, height) {
         .map(r => [r.data.key, r.data.value])), [['FULLSCREEN', true], ['AXIS', 'y'], ['ZONE_X0', 10], ['STEP_PX', 48]]);
     await back();
     await back();
+    await go('#system');
     await go('#log');
     assert.ok(await page.locator('.st-side .np-visual').isVisible());
     assert.equal(await page.locator('[data-testid="np-download"]').count(), 0);
@@ -179,7 +186,10 @@ async function check(browser, width, height) {
     await all('drives');
     assert.ok(seen.has('drive7'));
     await back();
+    seen.clear();
     await all('logs');
+    assert.ok(seen.has('LOG'));
+    await back();
     await back();
     await click('.st-acts button:last-child');
     seen.clear();
@@ -196,16 +206,18 @@ async function check(browser, width, height) {
             choices: Array.from({length: 40}, (_, i) => 'Choice ' + i), value: 'Choice 0', default: 'Choice 0'}]});
     }, speedLimits());
     await click('.st-refresh');
-    await go('#more');
+    await go('#cluster');
+    await scan('cluster');
     await go('speedlimit');
     await all('speedlimit');
     assert.equal(await page.locator('.st-side .np-sign text').textContent(), '130');
     assert.equal(await page.locator('[data-status="MAPS"] .np-fact-value').count(), 3);
-    await click('#np-speedlimit-LOG');
+    await click('#np-speedlimit-ENABLED');
     await click('.st-acts .st-primary');
     await page.waitForSelector('.st-refresh', {timeout: 2000});
     assert.deepEqual(await page.evaluate(() => server.requests.filter(r => r.method === 'POST' && r.data.app === 'speedlimit')
-        .map(r => [r.data.key, r.data.value])), [['LOG', true]]);
+        .map(r => [r.data.key, r.data.value])), [['ENABLED', false]]);
+    await back();
     await back();
     await go('extra');
     await click('.st-pick');
@@ -287,45 +299,43 @@ async function checkRemote(browser, width, height) {
     await page.click('#np-aafs-FULLSCREEN');
     await page.click('[data-key="#android-advanced"]');
     await checkWidth();
-    assert.equal(await page.locator('.np-advanced .st-row').count(), 5);
+    assert.equal(await page.locator('.np-advanced .st-row').count(), 3);
     if (process.env.NAC_SHOTS) {
         await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-advanced.png')});
     }
-    await page.click('[data-path="IDLE"] button:last-child');
-    assert.equal(await page.inputValue('#np-aawifi-IDLE'), '130');
-    await page.click('#np-aafs-HIDE_COLUMNS');
+    await page.click('#np-aawifi-CLIENT_OFF');
+    await page.click('.st-back');
+    await page.click('#np-aanav-ENABLED');
+    await page.click('[data-key="#android-experimental"]');
+    await checkWidth();
+    if (process.env.NAC_SHOTS) {
+        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-experimental.png')});
+    }
+    await page.click('[data-path="MUSIC_DUCK"] button:last-child');
+    assert.equal(await page.inputValue('#np-aanav-MUSIC_DUCK'), '10');
     await page.click('.st-back');
     await page.click('.st-acts .st-primary');
     await page.waitForSelector('.st-refresh');
     assert.deepEqual(await page.evaluate(() => server.requests.filter(r => r.method === 'POST')
-        .map(r => r.data.key).sort()), ['FULLSCREEN', 'HIDE_COLUMNS', 'IDLE']);
+        .map(r => r.data.key).sort()), ['CLIENT_OFF', 'ENABLED', 'FULLSCREEN', 'MUSIC_DUCK']);
     await page.click('.st-back');
-    await page.click('[data-key="aanav"]');
+    await page.click('[data-key="#cluster"]');
     await checkWidth();
-    assert.equal(await page.locator('.np-compact').isVisible(), width <= 760);
-    if (process.env.NAC_SHOTS) {
-        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-navigation.png')});
-    }
-    await page.click('#np-aanav-ENABLED');
-    await page.click('#np-aanav-CLUSTER');
-    await page.click('[data-key="#guidance"]');
+    await page.click('[data-key="#cluster-advanced"]');
     await checkWidth();
-    assert.equal(await page.locator('.np-guidance .st-row').count(), 10);
+    assert.equal(await page.locator('.np-advanced .st-row').count(), 2);
     assert.match(await page.locator('[data-path="LANE_TEST"]').innerText(), /only while parked/i);
     if (process.env.NAC_SHOTS) {
-        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-guidance.png')});
+        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-cluster.png')});
     }
     await page.click('[data-path="CLUSTER_OFFSET"] button:last-child');
     assert.equal(await page.inputValue('#np-aanav-CLUSTER_OFFSET'), '5');
     await checkWidth();
-    if (process.env.NAC_SHOTS) {
-        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-diagnostics.png')});
-    }
-    await page.click('.st-back');
     await page.click('.st-acts .st-primary');
     await page.waitForSelector('.st-refresh');
     assert.deepEqual(await page.evaluate(() => server.requests.filter(r => r.method === 'POST' && r.data.app === 'aanav')
-        .map(r => r.data.key).sort()), ['CLUSTER', 'CLUSTER_OFFSET', 'ENABLED']);
+        .map(r => r.data.key).sort()), ['CLUSTER_OFFSET', 'ENABLED', 'MUSIC_DUCK']);
+    await page.click('.st-back');
     await page.click('.st-back');
     async function swipeView(key, name) {
         await page.click('[data-key="' + key + '"]');
@@ -358,6 +368,8 @@ async function checkRemote(browser, width, height) {
     await page.click('.st-back');
     await page.click('.st-back');
     await page.click('.st-back');
+    await page.click('[data-key="#system"]');
+    await checkWidth();
     await page.click('[data-key="appserver"]');
     await checkWidth();
     assert.equal(await page.locator('.np-compact').isVisible(), width <= 760);
@@ -368,6 +380,7 @@ async function checkRemote(browser, width, height) {
     await page.click('#np-appserver-PHONE');
     await page.getByText(/disconnect this device/).waitFor();
     await page.click('#np-appserver-PHONE');
+    await page.click('.st-back');
     await page.click('.st-back');
     await page.click('[data-key="usbupdate"]');
     await page.getByText('2 detected').waitFor();
@@ -390,6 +403,7 @@ async function checkRemote(browser, width, height) {
     await page.waitForSelector('.np-log');
     await checkWidth();
     await page.click('.st-acts button:last-child');
+    await page.click('[data-key="#system"]');
     await page.click('[data-key="#log"]');
     await page.waitForSelector('.np-log');
     if (process.env.NAC_SHOTS) {
@@ -412,7 +426,7 @@ async function checkRemote(browser, width, height) {
     await page.click('.st-acts button:last-child');
     await page.evaluate(app => { server.data.apps.push(app); }, speedLimits());
     await page.click('.st-refresh');
-    await page.click('[data-key="#more"]');
+    await page.click('[data-key="#cluster"]');
     await page.click('[data-key="speedlimit"]');
     await checkWidth();
     assert.equal(await page.locator('.np-compact').isVisible(), width <= 760);
@@ -452,7 +466,7 @@ async function checkLanguage(browser, width, height, code) {
         window.NAC_ENDPOINT = 'ws://127.0.0.1:18300/';
         window.server = window.fake(window, {api: 1, apps, log: ['NAC USB update, 2026-12-16 00:14:05', 'topswipe: installed 3 (was 2)']});
         window.server.languages = {[lang]: file};
-    }, [['aawifi', 'aafs', 'aanav', 'topswipe'].map(description).concat({app: 'usbupdate', version: '4'}, app, speedLimits()),
+    }, [['aawifi', 'aafs', 'aanav', 'topswipe', 'texts', 'updateunlock'].map(description).concat({app: 'usbupdate', version: '4'}, app, speedLimits()),
         code, JSON.parse(fs.readFileSync(path.join(__dirname, '../../apps/appserver/share/appserver/lang-' + code + '.json'), 'utf8'))]);
     await page.addScriptTag({path: path.join(__dirname, '../dist/nac-page.js')});
     const issues = [];
@@ -467,9 +481,10 @@ async function checkLanguage(browser, width, height, code) {
             .concat(Array.from(document.querySelectorAll('.np-tile')).filter(el => el.scrollHeight > el.clientHeight + 2)
                 .map(el => 'too high: ' + el.textContent)))).map(text => name + ': ' + text));
     }
-    const views = [['#android', '#android-advanced'], ['aanav', '#guidance'], ['topswipe', '#zone', '#bounds'],
-        ['topswipe', '#gesture', '#movement'], ['usbupdate', '#result'], ['#log'], ['#more'], ['#more', 'appserver'],
-        ['#more', 'speedlimit']];
+    const views = [['#android', '#android-advanced'], ['#android', '#android-experimental'], ['#cluster', '#cluster-advanced'],
+        ['#cluster', 'speedlimit'], ['#personal', 'texts'], ['#personal', 'topswipe', '#zone', '#bounds'],
+        ['#personal', 'topswipe', '#gesture', '#movement'], ['#updates', 'usbupdate', '#result'],
+        ['#updates', 'updateunlock'], ['#system', '#log'], ['#system', 'appserver']];
     await page.waitForSelector('.np-tiles');
     await look('home');
     for (const view of views) {

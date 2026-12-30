@@ -258,7 +258,7 @@ static void track_tests(void)
     STEP(m, 0, 33500);
     STEP(m, 0, 34000);
     cluster_track_step(0, 0, 0, &m, 34500);
-    SENT("media:54 mute unmute ", "back, then CLUSTER=0");
+    SENT("media:54 mute unmute ", "back, then not wanted any more");
 
     cluster_test_sink(sink, 0);  /* it can't be muted: over and over */
     STEP(m, 0, 40000);
@@ -284,8 +284,41 @@ static void track_tests(void)
     remove(sink);
 }
 
+/* When the track is wanted at all: the turns app is there, and nothing else shows it */
+static void track_wanted_tests(void)
+{
+    char dir[] = "/tmp/nac-test-track-XXXXXX", cmd[256], conf[128], features[128];
+    if (!mkdtemp(dir)) {
+        CHECK(0, "a folder for the test");
+        return;
+    }
+    snprintf(conf, sizeof conf, "%s/etc/aanav.conf", dir);
+    snprintf(features, sizeof features, "%s/features", dir);
+#define SH(what) do { snprintf(cmd, sizeof cmd, "cd %s && " what, dir); CHECK(system(cmd) == 0, "%s", cmd); } while (0)
+    CHECK(!cluster_track_wanted(conf, features, 1) && !cluster_track_wanted("", features, 1), "no app");
+    SH("mkdir -p etc share/aanav && echo ENABLED=0 > etc/aanav.conf");
+    CHECK(!cluster_track_wanted(conf, features, 1), "only the settings a removed app left");
+    SH("touch share/aanav/settings");
+    CHECK(cluster_track_wanted(conf, features, 1), "installed: also with ENABLED=0");
+    CHECK(!cluster_track_wanted(conf, features, 0), "not with guessed signal numbers");
+    SH("echo CLUSTER_OFFSET=15 >> etc/aanav.conf");
+    CHECK(cluster_track_wanted(conf, features, 0), "with an offset set");
+    SH("echo ENABLED=1 > etc/aanav.conf");
+    CHECK(cluster_track_wanted(conf, features, 0), "or the turns on");
+    SH("mkdir -p features/01-x features/100-y");
+    CHECK(cluster_track_wanted(conf, features, 1), "other features of NAC UNCHAINED");
+    SH("mkdir -p features/10-misc");
+    CHECK(!cluster_track_wanted(conf, features, 1), "its feature 10 shows the track");
+    SH("touch features/10-misc/DISABLED");
+    CHECK(cluster_track_wanted(conf, features, 1), "switched off there");
+    snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+    CHECK(system(cmd) == 0, "%s", cmd);
+#undef SH
+}
+
 static void popup_tests(void)
 {
+    track_wanted_tests();
     popup_reason_tests();
     struct cluster_popup popup = {0};
     struct nav_state nav = {.active = 1, .event = 4, .side = 2, .distance_for_turn = 1, .road = "Green Lane"};
@@ -677,11 +710,11 @@ int main(void)
     /* the setting */
     const char *conf = "/tmp/test_cluster.conf";
     FILE *f = fopen(conf, "w");
-    fputs("ENABLED=1\nCLUSTER=1   # on\n", f);
+    fputs("ENABLED=1   # on\nCLUSTER=0\n", f);
     fclose(f);
-    CHECK(cluster_enabled(conf) == 1, "CLUSTER=1");
+    CHECK(cluster_enabled(conf) == 1, "ENABLED=1, whatever an old CLUSTER says");
     f = fopen(conf, "w");
-    fputs("CLUSTER=1\nCLUSTER = 0\nCLUSTERX=1\n", f);
+    fputs("ENABLED=1\nENABLED = 0\nENABLEDX=1\nCLUSTER=1\n", f);
     fclose(f);
     CHECK(cluster_enabled(conf) == 0, "the last one wins, other keys ignored");
     remove(conf);
@@ -691,7 +724,7 @@ int main(void)
     struct cluster_map map;
     char out[256];
     f = fopen(conf, "w");
-    fputs("CLUSTER=1\nSTREET_MAP=1   # on\nMAP=ő>ö  # Hungarian\nMAP=ű>ü\nMAP=ß>ss\nMAP=bad\nMAP=>x\n", f);
+    fputs("ENABLED=1\nSTREET_MAP=1   # on\nMAP=ő>ö  # Hungarian\nMAP=ű>ü\nMAP=ß>ss\nMAP=bad\nMAP=>x\n", f);
     fclose(f);
     cluster_read_map(conf, &map);
     CHECK(map.enabled && map.count == 3, "three valid MAP lines (%d)", map.count);
@@ -704,7 +737,7 @@ int main(void)
     cluster_apply_map(&map, "Kőér u.", out, sizeof out);
     CHECK(!map.enabled && !strcmp(out, "Kőér u."), "STREET_MAP=0: as it is (%s)", out);
     f = fopen(conf, "w");
-    fputs("CLUSTER=1\n", f);
+    fputs("ENABLED=1\n", f);
     fclose(f);
     cluster_read_map(conf, &map);
     cluster_apply_map(&map, "Őrház köz, Ű", out, sizeof out);
@@ -724,15 +757,15 @@ int main(void)
     /* the signal ID offset */
     CHECK(cluster_offset("/nonexistent") == 0 && cluster_offset(NULL) == 0, "offset: no file: 0");
     f = fopen(conf, "w");
-    fputs("CLUSTER=1\nCLUSTER_OFFSET=15   # 44.07\n", f);
+    fputs("ENABLED=1\nCLUSTER_OFFSET=15   # 44.07\n", f);
     fclose(f);
-    CHECK(cluster_offset(conf) == 15 && cluster_enabled(conf) == 1, "CLUSTER_OFFSET=15, CLUSTER still 1");
+    CHECK(cluster_offset(conf) == 15 && cluster_enabled(conf) == 1, "CLUSTER_OFFSET=15, ENABLED still 1");
     f = fopen(conf, "w");
     fputs("CLUSTER_OFFSET=15\nCLUSTER_OFFSET=x\nCLUSTER_OFFSET=-1\nCLUSTER_OFFSET=201\nCLUSTER_OFFSET=\n", f);
     fclose(f);
     CHECK(cluster_offset(conf) == 15, "invalid values ignored, the last valid one wins");
     f = fopen(conf, "w");
-    fputs("CLUSTER=1\n", f);
+    fputs("ENABLED=1\n", f);
     fclose(f);
     CHECK(cluster_offset(conf) == 0, "no CLUSTER_OFFSET line: 0");
     remove(conf);

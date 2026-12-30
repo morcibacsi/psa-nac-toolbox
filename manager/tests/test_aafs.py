@@ -35,8 +35,7 @@ def test_parse_conf_and_errors():
     assert af.parse_conf("FULLSCREEN=1\nFULLSCREEN=0  # off\n").FULLSCREEN == 0
     assert af.parse_conf("FULLSCREEN=yes\n") == af.AafsSettings()
     assert af.AafsSettings(FULLSCREEN=2).errors() == {"FULLSCREEN": "0 or 1"}
-    assert af.AafsSettings().HIDE_COLUMNS == 1
-    assert af.parse_conf("FULLSCREEN=1\nHIDE_COLUMNS=0\n") == af.AafsSettings(FULLSCREEN=1, HIDE_COLUMNS=0)
+    assert af.parse_conf("FULLSCREEN=1\nHIDE_COLUMNS=0\n") == af.AafsSettings(FULLSCREEN=1)  # gone: ignored
 
 
 # --- status and commands -------------------------------------------------------------------
@@ -85,7 +84,7 @@ def test_settings_description():
                     "apply": "restart start.d/64-aafs.sh"}
     assert af.CONF.endswith("/" + head["file"]) and af.START.endswith(head["apply"].split()[1])
     rows = [line.split(None, 4) for line in lines if "=" not in line]
-    assert [r[:4] for r in rows] == [["FULLSCREEN", "bool", "-", "0"], ["HIDE_COLUMNS", "bool", "-", "1"]]
+    assert [r[:4] for r in rows] == [["FULLSCREEN", "bool", "-", "0"]]
 
 
 def test_patch_words_agree():
@@ -335,6 +334,11 @@ class Nac:
         self.columns_script = early
         self.env = {"PATH": f"{p(b)}:/usr/bin:/bin", "T": p(tmp)}
 
+    def on_without_columns(self) -> None:
+        """Full screen on, with side columns the script doesn't know: it leaves those alone."""
+        (self.qml / "RWHDScreenUILogicZ5.qml").write_text("Item {\n    width: 321\n}\n", newline="\n")
+        self.conf.write_text("FULLSCREEN=1\n")
+
     def run(self, *args: str) -> subprocess.CompletedProcess:
         (self.t / "calls").write_text("")
         # from a file: Windows mangles quotes in a long "sh -c" argument
@@ -459,7 +463,7 @@ def test_64_restarts_cannot_leave_the_app_connecting(tmp_path):
     """The app is stopped before the service, and the service stays down until the new app and
     Bluetooth are up (2026-12-25: a restart while connecting left the app stuck)."""
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.on_without_columns()
     nac.run()
     app, bt, service = ALL_THREE
     calls = [c for c in nac.calls() if c.split()[1] in ("stop", "restart")]
@@ -471,7 +475,7 @@ def test_64_restarts_cannot_leave_the_app_connecting(tmp_path):
 @needs_sh
 def test_64_early_needs_no_restart(tmp_path):
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=1\n")
+    nac.conf.write_text("FULLSCREEN=1\n")
     armed, tries = tmp_path / "var" / "armed", tmp_path / "var" / "tries"
 
     nac.reboot()
@@ -515,7 +519,7 @@ def test_64_early_needs_no_restart(tmp_path):
 @pytest.mark.parametrize("change", ["library", "firmware"])
 def test_64_early_only_with_what_was_seen_working(tmp_path, change):
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.on_without_columns()
     (tmp_path / "os-release").write_text('BUILD_ID="42.01"\n')
     nac.run()
     nac.reboot()
@@ -531,7 +535,7 @@ def test_64_early_only_with_what_was_seen_working(tmp_path, change):
 def test_64_early_gives_up_after_three_starts_that_went_wrong(tmp_path):
     """The NAC restarted before the normal run saw it work, three times in a row."""
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.on_without_columns()
     nac.run()
     for early in (True, True, True, False, False):
         nac.reboot()
@@ -546,7 +550,7 @@ def test_64_early_gives_up_after_three_starts_that_went_wrong(tmp_path):
 def test_64_early_stops_itself(tmp_path):
     """Left to systemd's time limit, Android Auto would wait 30 s more (its crash dump)."""
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.on_without_columns()
     nac.run()
     nac.reboot()
     good = nac.script
@@ -564,7 +568,7 @@ def test_64_early_stops_itself(tmp_path):
 def armed_columns(tmp_path) -> Nac:
     """A NAC whose normal run saw the changed side columns work, just powered on."""
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=1\n")
+    nac.conf.write_text("FULLSCREEN=1\n")
     (tmp_path / "os-release").write_text('NAME="x"\nBUILD_ID="NAC_42.01#1-2"\n', newline="\n")
     assert "another firmware" in nac.columns_early() and nac.columns() == 0  # nothing seen working yet
     nac.run()
@@ -588,9 +592,9 @@ def test_64_columns_in_time_need_no_restart(tmp_path):
     assert nac.restarts() == [] and nac.columns() == 2 and "columns away" in nac.state.read_text()
     assert not (tmp_path / "store" / "tries").exists()
 
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")  # off: undone, and not early again
+    nac.conf.write_text("FULLSCREEN=0\n")  # off: undone, and not early again
     nac.run()
-    assert nac.restarts() == [COLUMNS] and nac.columns() == 0
+    assert nac.restarts() == ALL_THREE + [COLUMNS] and nac.columns() == 0
     nac.reboot()
     nac.columns_early()
     assert nac.columns() == 0
@@ -660,7 +664,7 @@ def test_columns_unit_never_holds_the_interface_up():
 @needs_sh
 def test_64_early_app_that_does_not_come_up_is_put_right(tmp_path):
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.on_without_columns()
     nac.run()
     nac.reboot()
     nac.run("--early")
@@ -679,27 +683,26 @@ def test_early_units_never_hold_the_nac_up():
 
 
 @needs_sh
-def test_64_side_columns_follow_their_setting(tmp_path):
+def test_64_side_columns_follow_the_full_screen(tmp_path):
     nac = Nac(tmp_path)
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")  # a setting of older versions: ignored
     assert nac.run().returncode == 0
-    assert nac.restarts() == ALL_THREE and nac.columns() == 0
-    assert "side columns as they came" in nac.state.read_text()
-
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=1\n")  # only the columns' process restarts
-    assert nac.run().returncode == 0
-    assert nac.restarts() == [COLUMNS] and nac.columns() == 2
+    assert nac.restarts() == ALL_THREE + [COLUMNS] and nac.columns() == 2
     assert "side columns away" in nac.state.read_text()
 
-    nac.conf.write_text("FULLSCREEN=1\nHIDE_COLUMNS=0\n")
+    nac.conf.write_text("FULLSCREEN=0\n")
     assert nac.run().returncode == 0
-    assert nac.restarts() == [COLUMNS] and nac.columns() == 0
+    assert nac.restarts() == ALL_THREE + [COLUMNS] and nac.columns() == 0
 
+
+@needs_sh
+def test_64_leaves_other_side_columns_alone(tmp_path):
+    nac = Nac(tmp_path)
     # QML other than the one this was made for: left alone, the full screen still on
     (nac.qml / "RWHDScreenUILogicZ5.qml").write_text("Item {\n    width: 320\n}\n", newline="\n")
     nac.conf.write_text("FULLSCREEN=1\n")
     assert nac.run().returncode == 0
-    assert nac.restarts() == [] and nac.columns() == 0
+    assert nac.restarts() == ALL_THREE and nac.columns() == 0
     assert nac.state.read_text().startswith("on:") and "not the QML this was made for" in nac.state.read_text()
 
 
@@ -780,8 +783,7 @@ def test_settings_are_read_from_the_nac():
         def run(self, *a, **k):
             return CommandResult(command="", stdout=self.out, exit_code=0)
 
-    assert load_settings_values(Runner("AF_CONF\nFULLSCREEN=1\n"))[0] == {"fullscreen": True, "hide_columns": True}
-    assert load_settings_values(Runner("AF_CONF\nHIDE_COLUMNS=0\n"))[0] == {"fullscreen": False,
-                                                                          "hide_columns": False}
+    assert load_settings_values(Runner("AF_CONF\nFULLSCREEN=1\n"))[0] == {"fullscreen": True}
+    assert load_settings_values(Runner("AF_CONF\n"))[0] == {"fullscreen": False}
     values, note = load_settings_values(Runner("AF_NO_CONF\n"))
     assert values is None and "defaults" in note

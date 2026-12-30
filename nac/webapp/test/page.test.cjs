@@ -108,7 +108,7 @@ test('Home lists installed apps and logs, with separate in-app Back and Home act
     assert.ok(t.$('.st-acts .st-refresh svg.st-i-refresh path'));
     assert.deepEqual(t.server.requests, [{method: 'GET', path: 'settings.json', data: null}]);
     assert.deepEqual(t.$$('.st-ititle').map(e => e.textContent),
-        ['Swipe volume', 'USB updates', 'Logs', 'App service']);
+        ['Swipe volume', 'USB updates', 'System']);
     assert.match(t.$('[data-testid="np-status"]').textContent, /3 apps/);
     await go(t, 'topswipe');
     assert.match(t.$('.np-caption').textContent, /Custom area/);
@@ -117,10 +117,10 @@ test('Home lists installed apps and logs, with separate in-app Back and Home act
     assert.equal(t.row('ZONE_X0').querySelector('input').value, '1690');
     await go(t, 'back', 'back', 'back');
     assert.deepEqual(t.closed, []);
-    await go(t, '#log');
+    await go(t, '#system', '#log');
     await tick();
     assert.match(t.$('.np-log').textContent, /topswipe: installed 3 \(was 2\)/);
-    await go(t, 'action', 'appserver');
+    await go(t, 'action', '#system', 'appserver');
     await tick();
     assert.match(t.$('.st-main').textContent, /no settings to change here/);
     t.stop();
@@ -133,7 +133,7 @@ const SANDISK = {id: '5678-EF01', name: 'SanDisk Ultra', size: 31000000000, free
 async function openLogs(drives) {
     const t = open(DATA());
     t.server.drives = drives;
-    await go(t, '#log');
+    await go(t, '#system', '#log');
     await until(() => t.$('.np-btns button'), 'the Logs view');
     await tick(50);
     t.button = () => t.$$('button').filter(e => e.textContent === 'Copy logs to USB')[0];
@@ -147,7 +147,7 @@ test('On a phone the Logs view also offers the download; on the NAC it does not'
     assert.equal(t.$('[data-testid="np-download"]'), null);
     t.w.close();
     const phone = open(DATA(), {phone: 'http://192.168.100.29:18303/'});
-    await go(phone, '#log');
+    await go(phone, '#system', '#log');
     await until(() => phone.$('[data-testid="np-download"]'), 'the download on a phone');
     assert.deepEqual(phone.$$('button').map(e => e.textContent).filter(text => /logs/.test(text)),
         ['Download logs', 'Copy logs to USB']);
@@ -158,7 +158,7 @@ test('Download logs shows how it goes, and waits for the end before it can be ta
     const t = open(DATA(), {phone: 'http://192.168.100.29:18303/'});
     const button = () => t.$('[data-testid="np-download"] button');
     const status = () => (t.$('[data-testid="np-download-status"]') || {textContent: ''}).textContent;
-    await go(t, '#log');
+    await go(t, '#system', '#log');
     await until(button, 'the download on a phone');
     await tick(50);
     assert.equal(status(), '');
@@ -410,22 +410,29 @@ test('With several drives a popup asks which one; Cancel copies nothing', async 
     t.w.close();
 });
 
-test('The Logs view says whether the directions are logged, following the switch', async () => {
+test('The Logs view has every recording switch, and leaving it asks about edits', async () => {
     const data = DATA();
-    data.apps.push({app: 'aanav', version: '7', running: null, apply: 'restart',
-        settings: [{key: 'LOG', type: 'bool', label: 'Log the directions', default: false, value: false}]});
+    const log = {key: 'LOG', type: 'bool', label: 'Log', default: false, value: false};
+    data.apps[0].settings = [{key: 'PHONE', type: 'bool', label: 'Phone', default: false, value: false},
+        {key: 'SYSLOG', type: 'bool', label: 'System log', default: false, value: false}];
+    data.apps.push({app: 'aanav', version: '7', running: null, apply: 'restart', settings: [log]},
+        {app: 'speedlimit', version: '2', running: null, apply: 'reload', settings: [log]});
     const t = open(data);
-    await go(t, '#log');
+    await go(t, '#system', '#log');
     await until(() => t.$('[data-testid="np-logging"]'), 'the Logs view');
-    assert.match(t.$('[data-testid="np-logging"]').textContent, /aren't being recorded/);
-    await go(t, 'action', 'aanav', '#guidance');
-    await until(() => t.row('LOG'), 'the switch');
-    t.row('LOG').querySelector('[role="switch"]').click();
-    await go(t, 'apply');
-    await until(() => t.row('LOG') && /Saved/.test(t.row('LOG').textContent), 'LOG saved');
-    await go(t, 'action', '#log');
-    await until(() => t.$('[data-testid="np-logging"]'), 'the Logs view again');
-    assert.match(t.$('[data-testid="np-logging"]').textContent, /are being recorded, with the\s+streets/);
+    assert.deepEqual(t.$$('[data-testid="np-logging"] [role="switch"]').map(e => e.id),
+        ['np-appserver-SYSLOG', 'np-aanav-LOG', 'np-speedlimit-LOG']);
+    t.$('#np-appserver-SYSLOG').click();
+    await tick();
+    await go(t, 'back');
+    assert.match(t.$('.np-note').textContent, /Apply changes before leaving/);
+    t.$('.np-btns .st-primary').click();
+    await until(() => t.$('[data-key="appserver"]'), 'System, once saved');
+    assert.deepEqual(t.server.requests.filter(r => r.method === 'POST').map(r => r.data),
+        [{app: 'appserver', key: 'SYSLOG', value: true}]);
+    await go(t, 'appserver');
+    assert.ok(t.row('PHONE'));
+    assert.equal(t.row('SYSLOG'), null);
     t.stop();
     t.w.close();
 });
@@ -447,7 +454,7 @@ test('App service keeps remote access pending until Apply and never writes ELM32
     ];
     const t = open(data, {phone: 'http://toolbox.test/'});
     try {
-        await go(t, 'appserver');
+        await go(t, '#system', 'appserver');
         const posts = () => t.server.requests.filter(r => r.method === 'POST').map(r => r.data);
         assert.equal(t.row('ADAPTER').querySelector('button,input'), null);
         t.row('PHONE').click();
@@ -470,7 +477,7 @@ test('On the NAC the App service view shows a QR code of the phone address, foll
     t.server.phone = {on: false, address: '192.168.100.29', url: 'http://192.168.100.29:18303/'};
     const note = () => t.$('[data-testid="np-qr"]');
     try {
-        await go(t, 'appserver');
+        await go(t, '#system', 'appserver');
         await until(note, 'the QR note');
         assert.match(note().textContent, /Switch on Phone and PC access above/);
         assert.equal(t.$('svg.np-qr'), null);
@@ -505,7 +512,7 @@ test('The NAC gets its up/down buttons when the QR code makes the App service vi
     Object.defineProperty(proto, 'scrollHeight', {configurable: true,
         get() { return isBody(this) ? (this.querySelector('svg.np-qr') ? 800 : 300) : 0; }});
     try {
-        await go(t, 'appserver');
+        await go(t, '#system', 'appserver');
         await until(() => t.$('svg.np-qr'), 'the QR code');
         await until(() => t.$('.st-main .sc-rail'), 'the scroll buttons');
         const down = t.$('.st-main .sc-down');
@@ -526,7 +533,7 @@ test('No QR code without Wi-Fi, on a phone or from an older App service', async 
     const t = open(withAccess());
     t.server.phone = {on: true, address: null, url: null};
     try {
-        await go(t, 'appserver');
+        await go(t, '#system', 'appserver');
         await until(() => t.$('[data-testid="np-qr"]'), 'the QR note');
         assert.match(t.$('[data-testid="np-qr"]').textContent, /isn't connected to a Wi-Fi network/);
         assert.equal(t.$('svg.np-qr'), null);
@@ -535,7 +542,7 @@ test('No QR code without Wi-Fi, on a phone or from an older App service', async 
         const p = open(withAccess(), extra);
         if (extra.phone) { p.server.phone = {on: true, address: '192.168.100.29', url: 'http://192.168.100.29:18303/'}; }
         try {
-            await go(p, 'appserver');
+            await go(p, '#system', 'appserver');
             await until(() => p.$('.np-access'), 'the App service view');
             await tick(100);
             assert.equal(p.$('[data-testid="np-qr"]'), null);
@@ -551,7 +558,7 @@ test('Shows App service status without controls', async () => {
     ];
     const t = open(data);
     try {
-        await go(t, 'appserver');
+        await go(t, '#system', 'appserver');
         await until(() => t.row('WEBSOCKET'), 'App service status');
         assert.match(t.$('.np-head').textContent, /read-only/);
         assert.match(t.row('WEBSOCKET').textContent, /8765/);
@@ -567,44 +574,31 @@ test('Shows App service status without controls', async () => {
     }
 });
 
-test('Navigation groups only installed settings and keeps unknown options reachable', async () => {
+test('Android Auto turns are in the Android Auto tile, and saved through the settings API', async () => {
     const data = DATA();
-    data.apps.push({app: 'aanav', settings: ['ENABLED', 'LOG', 'EXTRA'].map(key =>
-        ({key, value: false, default: false, type: 'bool', label: key}))});
-    const t = open(data);
-    try {
-        await go(t, 'aanav', '#guidance');
-        assert.deepEqual(t.$$('.np-guidance h2').map(el => el.textContent), ['Diagnostics', 'Other settings']);
-        assert.ok(t.row('EXTRA').querySelector('[role="switch"]'));
-    } finally {
-        t.stop();
-        t.w.close();
-    }
-});
-
-test('Shows Android Auto turns settings and saves switches through the settings API', async () => {
-    const data = DATA();
-    const settings = [['ENABLED', true], ['START', false], ['TURN_IMAGE', true], ['CLUSTER', false],
-        ['STREET_MAP', true]].map(([key, value]) => ({key, value, default: value, type: 'bool', label: key}));
+    const settings = [['ENABLED', false], ['TRACK_PROJECTION', false], ['LANES', false], ['CLUSTER_OFFSET', false],
+        ['EXTRA', false]].map(([key, value]) => ({key, value, default: value, type: 'bool', label: key}));
     data.apps.push({app: 'aanav', version: 'manager', running: false, apply: 'restart', settings});
     const t = open(data);
+    const switches = () => t.$$('[role="switch"]').map(e => e.id.replace('np-aanav-', ''));
     try {
-        await go(t, 'aanav');
-        await until(() => t.row('CLUSTER'), 'Android Auto turns settings');
-        const primary = t.$$('[role="switch"]').map(e => e.id);
-        await go(t, '#guidance');
-        assert.deepEqual(primary.concat(t.$$('[role="switch"]').map(e => e.id)).sort(),
-            settings.map(s => 'np-aanav-' + s.key).sort());
+        await go(t, '#android');
+        await until(() => t.row('ENABLED'), 'the directions');
+        assert.deepEqual(switches(), ['ENABLED', 'TRACK_PROJECTION']);
+        assert.equal(t.$('.np-caption').textContent, 'Directions off');
+        await go(t, '#android-advanced');
+        assert.deepEqual(switches(), ['EXTRA']);
+        await go(t, 'back', '#android-experimental');
+        assert.deepEqual(switches(), ['LANES']);
         await go(t, 'back');
-        assert.equal(t.$('.np-head').textContent, 'installed by the manager');
-        assert.match(t.$('.np-zone-text').textContent, /may restart Android Auto/);
-        assert.equal(t.$('.np-caption').textContent, 'Directions on');
-        t.row('CLUSTER').querySelector('[role="switch"]').click();
-        await until(() => t.$('.np-caption').textContent === 'On the cluster', 'cluster preview');
+        t.row('ENABLED').querySelector('[role="switch"]').click();
+        await until(() => t.$('.np-caption').textContent === 'Directions on', 'the preview');
         await go(t, 'apply');
-        await until(() => t.row('CLUSTER') && /Saved, applying changes/.test(t.row('CLUSTER').textContent), 'CLUSTER saved');
+        await until(() => t.row('ENABLED') && /Saved, applying changes/.test(t.row('ENABLED').textContent), 'ENABLED saved');
         assert.deepEqual(t.server.requests[1], {method: 'POST', path: 'settings.json',
-            data: {app: 'aanav', key: 'CLUSTER', value: true}});
+            data: {app: 'aanav', key: 'ENABLED', value: true}});
+        await go(t, 'back', '#cluster', '#cluster-advanced');
+        assert.deepEqual(switches(), ['CLUSTER_OFFSET']);
     } finally {
         t.stop();
         t.w.close();
@@ -688,7 +682,7 @@ test('Swipe volume shows its area on a drawing of the screen, following the edge
     assert.match(zone().textContent, /Horizontal swipe/);
     await go(t, 'back');
     t.$$('.np-btns button').filter(b => b.textContent === 'Discard')[0].click();
-    await go(t, 'appserver');
+    await go(t, '#system', 'appserver');
     assert.equal(zone(), null);  // only Swipe volume has one
     t.stop();
     t.w.close();
@@ -899,7 +893,7 @@ test('Without a parent, Back posts nothing and reloads; in an iframe it posts na
 });
 
 test('Android Auto and Advanced preview just the installed component and follow display edits', async () => {
-    for (const [app, main, advanced] of [['aawifi', 'WIRELESS', 'RESCUE'], ['aafs', 'FULLSCREEN', 'HIDE_COLUMNS']]) {
+    for (const [app, main, advanced] of [['aawifi', 'WIRELESS', 'CLIENT_OFF'], ['aafs', 'FULLSCREEN', 'FUTURE']]) {
         const data = DATA();
         data.apps.push({app, version: '4', settings: [main, advanced].map(key =>
             ({key, label: key, type: 'bool', default: true, value: true}))});
@@ -908,15 +902,15 @@ test('Android Auto and Advanced preview just the installed component and follow 
             await go(t, '#android');
             assert.equal(!!t.$('.np-map'), app === 'aafs');
             assert.ok(t.row(main));
-            await go(t, '#android-advanced');
-            assert.equal(!!t.$('.np-map'), app === 'aafs');
-            assert.ok(t.row(advanced));
             if (app === 'aafs') {
                 const paths = t.$$('.np-map path').length;
-                t.row(advanced).querySelector('button').click();
+                t.row(main).querySelector('button').click();
                 await tick();
                 assert.equal(t.$$('.np-map path').length, paths + 1);
             }
+            await go(t, '#android-advanced');
+            assert.equal(!!t.$('.np-map'), app === 'aafs');
+            assert.ok(t.row(advanced));
         } finally {
             t.stop();
             t.w.close();
@@ -956,8 +950,8 @@ test('Platform edits survive Back and partial failures. Retry sends only unackno
 test('More, long enums, Refresh, and the installed app index work with a changing list', async () => {
     const data = DATA();
     const choices = ['one', 'two', 'three', 'four', 'five'];
-    data.apps.push({app: 'two'}, {app: 'extra', settings: [{key: 'MODE', type: 'enum', label: 'Mode', choices,
-        default: 'one', value: 'one'}]}, {app: 'three'});
+    data.apps.push({app: 'two'}, {app: 'three'}, {app: 'extra', settings: [{key: 'MODE', type: 'enum', label: 'Mode', choices,
+        default: 'one', value: 'one'}]}, {app: 'four'});
     const t = open(data);
     try {
         await go(t, '#more', 'extra');

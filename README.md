@@ -32,7 +32,7 @@ project by Omelnyk55.
 |---|---|
 | **Wireless Android Auto** | Android Auto without the cable, over the NAC's own Wi-Fi hotspot ([notes](docs/research/AA_WIRELESS.md)) |
 | **Android Auto full screen** | Uses the whole 1920x720 screen instead of a window in the middle ([notes](docs/research/AA_FULLSCREEN.md)) |
-| **Android Auto turns** | Receives the next turn from Android Auto and can show it on the display in the instrument cluster, if that supports it ([notes](docs/research/ANDROID_AUTO.md)). Experimental, off by default: for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts, lowers the music at that moment; not tried in a car yet |
+| **Android Auto turns** | Shows the next turn from Android Auto on the display in the instrument cluster, if that supports it, and the title of the track that plays ([notes](docs/research/ANDROID_AUTO.md)). Experimental, off by default: for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts, lowers the music at that moment; not tried in a car yet |
 | **Swipe volume** | Drag along the top bar of the screen to change the volume |
 | **Speed limits** | Sends the speed limit from OpenStreetMap instead of the old TomTom map; you make and renew the map yourself ([guide](docs/guides/SPEED_LIMITS.md)) |
 | **Texts** | Your own words in the NAC's interface, for example for the scents of the air freshener ([guide](docs/guides/TEXTS.md)) |

@@ -3,11 +3,11 @@ import {Frame, Nav, Row, Switch, Choice, Options, Stepper, Button, RefreshButton
 import {readSettings, appSummary, versionText, stepOf, limits, parseInt10, rangeText, appliedText, valuesOf,
     changes, put, putIn, serverText} from './model';
 import Logs from './Logs';
-import {catalog, summary, languageRows} from './catalog';
+import {catalog, summary, languageRows, isGroup, pathTo} from './catalog';
 import {t, tn, N, setLanguage, chosenLanguage, shownLanguage, watchLanguage, languageName} from './i18n';
-import {Settings, Home, Icon, Preview, ServiceSummary, PlatformSummary, NavigationSummary, SwipeSummary,
+import {Settings, Home, Icon, Preview, ServiceSummary, PlatformSummary, SwipeSummary,
     SpeedSummary, SpeedStatus, About} from './Toolbox';
-import {SwipeDetails, UsbDetails, ServiceDetails, GuidanceDetails} from './ToolboxDetails';
+import {SwipeDetails, UsbDetails, ServiceDetails} from './ToolboxDetails';
 import {updateInfo} from './toolboxModel';
 import PhoneUpdate from './PhoneUpdate';
 import PhoneQr from './PhoneQr';
@@ -32,28 +32,25 @@ const settingDescriptions = {
         N('Restart Bluetooth or reset Wi-Fi if stuck, even with wireless off. Never during calls or sessions.')],
     'aawifi/STUCK': [N('Connection timeout (seconds)'),
         N('How long to wait for a phone to start Android Auto before treating it as stuck.')],
-    'aafs/HIDE_COLUMNS': [N('Hide side columns'), N('Hide the NAC side panels while Android Auto is in full screen.')],
-    'aanav/ENABLED': [N('Turn-by-turn directions'), N('Receive directions from Android Auto.')],
-    'aanav/CLUSTER': [N('Show on cluster'), N('Show turns on the car’s displays.')],
+    'aanav/ENABLED': [N('Directions on the cluster'), N('Show Android Auto’s turns on the car’s displays.')],
     'aanav/START': [N('Request directions'), N('Ask the phone to start sending turns.')],
     'aanav/TURN_IMAGE': [N('Turn images'), N('Receive turn graphics from the phone on the next connection.')],
     'aanav/STREET_MAP': [N('Street name characters'), N('Replace letters the displays cannot show.')],
-    'aanav/QUIET_NAV': [N('Hide NAC guidance'), N('Hide the NAC’s own directions while Android Auto guides.')],
-    'aanav/TRACK_PROJECTION': [N('Android Auto track layout'),
-        N('Send the track title to the cluster as Android Auto instead of USB. Some clusters show no title then.')],
+    'aanav/TRACK_PROJECTION': [N('Show track as Android Auto'),
+        N('The cluster shows the track title as from USB. Switch on for Android Auto. Some clusters show no title then.')],
     'aanav/LANES': [N('Request lane guidance'),
-        N('Experimental. Request lane data using Android Auto 1.6 on the next connection.')],
+        N('Experimental, uses Android Auto 1.6. Over Wi-Fi, each phone’s first connection can take 2 minutes.')],
     'aanav/LANE_TEXT': [N('Lane details'), N('Add street, distance remaining and arrival time to the lane image.')],
     'aanav/LANE_TEST': [N('Test junction images'),
         N('Experimental. Only while parked with no route active. Cycles through nine images.')],
-    'aanav/LOG': [N('Navigation logging'), N('Record directions, including street names, and the NAC system log.')],
+    'aanav/LOG': [N('Android Auto directions'), N('Has the streets on your routes.')],
+    'appserver/SYSLOG': [N('NAC system log'), N('Has the names of phones and networks.')],
     'aanav/MUSIC_DUCK': [N('Lower music at prompts (ms)'),
-        N('Experimental, for cars with a HiFi amplifier. Against a burst of loud music when a voice prompt starts. 0 is off, try 800. Needs turn-by-turn directions on.')],
+        N('Experimental, for cars with a HiFi amplifier. Against a burst of loud music when a voice prompt starts. 0 is off, try 800. Needs directions on the cluster.')],
     'aanav/CLUSTER_OFFSET': [N('Cluster signal ID offset'), N('Only for firmware the app does not recognize.')],
     'speedlimit/ENABLED': [N('Speed limits from OpenStreetMap'),
         N('Send the map’s limit to the car in place of the NAC’s own.')],
-    'speedlimit/LOG': [N('Speed limit logging'),
-        N('Record the position, road and limit every second. The log shows where you drove.')]
+    'speedlimit/LOG': [N('Speed limits'), N('Shows where you drove: the position, road and limit every second.')]
 };
 
 // One setting's control. Module-level, so the int input keeps its focus across renders.
@@ -84,7 +81,7 @@ function SettingRow({app, setting, value, text, lo, hi, state, changed, onSet, o
             {state && state.text ? tip : <span style={{whiteSpace: 'nowrap'}}>{tip}</span>}</span>;
     return <Row path={setting.key} label={label} tip={hint}
         bad={!!(state && state.bad)}
-        stack={!!description && setting.type === 'int'}
+        stack={!!description && (setting.type === 'int' || (setting.type === 'enum' && setting.choices.length > 3))}
         changed={changed} onTap={setting.type === 'bool' ? onFlip : null}>{control}</Row>;
 }
 
@@ -243,14 +240,12 @@ export default function App({bridge, onClose, phone, http, download}) {
         if (id === 'usbupdate') { load(); }
     }
     function installed(id) {
-        const match = item => item.apps.some(app => app.app === id);
-        const tile = tiles.filter(match)[0];
-        navigate(valid.concat(tile ? [tile.key] : ['#more', id]));
+        navigate(valid.concat(pathTo(tiles, id)));
     }
     function go(next) {
         if (progress) { return; }
         const parent = next[next.length - 1];
-        if (dirty && (!parent || parent === '#settings' || parent === '#more')) {
+        if (dirty && (!parent || parent === '#settings' || isGroup(parent))) {
             setLeave(next);
         } else { navigate(next); }
     }
@@ -342,8 +337,8 @@ export default function App({bridge, onClose, phone, http, download}) {
     const about = key === '#about';
     const platform = current && current.platform;
     const swipe = current && current.icon === 'topswipe';
-    const navigation = key === 'aanav' || key === '#guidance';
-    const advanced = key === '#guidance' || (platform && key !== platform.key);
+    const displays = key === '#cluster-advanced';
+    const advanced = displays || (platform && key !== platform.key);
     const service = key === 'appserver' && rows.length && !current.apps[0].problem;
     const speed = key === 'speedlimit' && rows.length && !current.apps[0].problem;
     const side = current && (logs || about || (current.apps && current.apps.length)) && !leave && !open && !busy ?
@@ -354,8 +349,8 @@ export default function App({bridge, onClose, phone, http, download}) {
         update ? t('Updater {version}', {version: versionText(current.apps[0].version)}) :
         speed ? (phone ? 'OpenStreetMap' : t('Changes are used at once')) :
         phone && key === 'topswipe' ? t('Volume control') :
-        navigation ? (advanced ? t('Navigation') : 'Android Auto') :
-        advanced ? platform.title : platform ? t('App settings') :
+        current && isGroup(key) ? summary(current, values) :
+        displays ? t('Instrument cluster') : advanced ? platform.title : platform ? t('App settings') :
         current && current.apps && current.apps.length ?
         (current.title === current.apps[0].title ?
             appSummary(current.apps[0]) : current.apps[0].title) : tn(apps.length, '{n} app', '{n} apps');
@@ -388,8 +383,8 @@ export default function App({bridge, onClose, phone, http, download}) {
     } else if (about) {
         body = <About phone={!!phone}/>;
     } else if (key === '#log') {
-        body = <Logs bridge={bridge} log={loaded.log} logsUrl={phone && phone + 'logs.zip'} logging={(values.aanav || {}).LOG}
-            choices={drives} setChoices={setDrives} />;
+        body = <Logs bridge={bridge} log={loaded.log} logsUrl={phone && phone + 'logs.zip'} choices={drives} setChoices={setDrives}>
+            {rows.length ? rows.map(renderRow) : null}</Logs>;
     } else if (service) {
         body = <div>
             {phone && <ServiceSummary app={current.apps[0]} compact/>}
@@ -426,18 +421,17 @@ export default function App({bridge, onClose, phone, http, download}) {
     } else {
         const items = links.map(item => ({
             key: item.key, title: item.title,
-            summary: key === '#more' || item.key === '#log' ? summary(item, values) : item.rows.some(row => invalid.indexOf(idOf(row)) >= 0) ?
+            summary: isGroup(key) && item.key !== '#cluster-advanced' ? summary(item, values) : item.rows.some(row => invalid.indexOf(idOf(row)) >= 0) ?
                 t('Check the highlighted value') : tn(item.rows.length, '{n} setting', '{n} settings')
         }));
-        body = <div className={platform || navigation ? 'np-platform np-controls ' + (advanced ? 'np-advanced' : 'np-primary') :
+        body = <div className={platform || displays ? 'np-platform np-controls ' + (advanced ? 'np-advanced' : 'np-primary') :
             key === 'topswipe' ? 'np-primary' : ''}>
             {platform && phone && <PlatformSummary item={current} values={values} compact/>}
-            {navigation && phone && <NavigationSummary item={current} values={values} compact/>}
             {current.apps.map(app => app.problem ?
                 <Notice key={app.app} title={t('The settings description can\'t be read')}>{app.problem}</Notice> :
                 !app.settings || !app.settings.length ? <div key={app.app} className="np-empty">
                     {app.title}: {t('This app has no settings to change here.')}</div> : null)}
-            {key === '#guidance' ? <GuidanceDetails rows={rows} renderRow={renderRow}/> : rows.map(renderRow)}
+            {rows.map(renderRow)}
             {items.length ? <Nav items={items} label={t('More settings')} onOpen={enter} /> : null}
         </div>;
     }
@@ -445,7 +439,7 @@ export default function App({bridge, onClose, phone, http, download}) {
         <Button primary disabled={!!invalid.length} onClick={apply}>{t('Apply')}</Button> :
         <span><RefreshButton onClick={load} /><Button onClick={() => current ? go([]) : enter('#settings')}>
             <Icon name={current ? 'home' : 'settings'} />{current ? t('Home') : t('Settings')}</Button></span>;
-    const responsive = logs || update || service || platform || navigation || swipe || speed || about;
+    const responsive = logs || update || service || platform || displays || swipe || speed || about;
     // The shared Frame's Back button gets its text from the styles.
     const backText = t('Back');
     const backStyle = !phone && backText !== 'Back' &&

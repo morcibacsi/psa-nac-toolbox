@@ -1471,7 +1471,9 @@ def dltlog_service(segment, conf_text):
     after the test: the port closed and no receiver left"""
     log = DltLog()
     with tempfile.TemporaryDirectory() as www:
-        root, conf = os.path.join(www, "root"), os.path.join(www, "aanav.conf")
+        root, custom = os.path.join(www, "root"), os.path.join(www, "custom")
+        conf = os.path.join(custom, "etc", "appserver.conf")
+        os.makedirs(os.path.dirname(conf))
         logs = os.path.join(root, "tmp", "nac-syslog")
         rules = os.path.join(root, "rules")
         os.makedirs(os.path.join(root, "tmp"))
@@ -1514,7 +1516,7 @@ while :; do head -c 5000 /dev/urandom >> "$2"; sleep 0.1; done
         log.logs, log.pids = logs, os.path.join(root, "pids")
         log.setting, log.listed, log.open_rules = setting, listed, open_rules
         os.environ.update(NAC_DLT_SEGMENT=str(segment), NAC_DLT_TOTAL=str(segment * 10))
-        p, port = start(www, "-s", "", "-A", "", "-M", "-L", root, "-K", conf)
+        p, port = start(www, "-s", "", "-A", "", "-M", "-L", root, "-C", custom)
         try:
             yield log
         finally:
@@ -1529,29 +1531,29 @@ while :; do head -c 5000 /dev/urandom >> "$2"; sleep 0.1; done
 
 
 def test_dltlog():
-    """The system log is recorded while LOG=1, with the port open only then"""
-    with dltlog_service(60000, "LOG=0\n") as log:
+    """The system log is recorded while SYSLOG=1, with the port open only then"""
+    with dltlog_service(60000, "SYSLOG=0\n") as log:
         check(wait_for(lambda: log.open_rules() == []), "a port left open is closed")
         time.sleep(2)
-        check(log.listed() == [], f"nothing recorded with LOG=0: {log.listed()}")
+        check(log.listed() == [], f"nothing recorded with SYSLOG=0: {log.listed()}")
 
-        log.setting("LOG=1\n")
-        check(wait_for(log.listed, 10), "LOG=1: recorded")
+        log.setting("SYSLOG=1\n")
+        check(wait_for(log.listed, 10), "SYSLOG=1: recorded")
         check(wait_for(lambda: log.open_rules() == log.PORTS), f"the port is open on lo only: {log.open_rules()}")
         check(os.stat(log.logs).st_mode & 0o777 == 0o700, "only root can read the folder")
 
-        log.setting("LOG=0\n")
-        check(wait_for(lambda: log.open_rules() == [], 10), "the port is closed with LOG=0")
+        log.setting("SYSLOG=0\n")
+        check(wait_for(lambda: log.open_rules() == [], 10), "the port is closed with SYSLOG=0")
         check(wait_for(lambda: log.listed() and all(n.endswith(".gz") for n in log.listed()), 10),
               f"what was recorded stays: {log.listed()}")
         kept = log.listed()
-        log.setting("LOG=1\n")
+        log.setting("SYSLOG=1\n")
         check(wait_for(lambda: log.open_rules() == log.PORTS and log.listed()[-1] > kept[-1], 10), "on again: goes on")
 
 
 def test_dltlog_limits():
     """Files of a limited size, the full ones compressed, the oldest removed"""
-    with dltlog_service(60000, "LOG=1\n") as log:
+    with dltlog_service(60000, "SYSLOG=1\n") as log:
         packed = lambda: [n for n in log.listed() if n.endswith(".gz")]
         check(wait_for(lambda: len(packed()) >= 2, 30), f"full files are compressed: {log.listed()}")
         check(subprocess.run(["gzip", "-t", os.path.join(log.logs, packed()[-1])]).returncode == 0, "a whole gzip file")
@@ -1561,7 +1563,7 @@ def test_dltlog_limits():
 
 def test_dltlog_receiver_restart():
     """A receiver that ends is started again (files too large to fill up here: only that makes a new one)"""
-    with dltlog_service(60000000, "LOG=1\n") as log:
+    with dltlog_service(60000000, "SYSLOG=1\n") as log:
         check(wait_for(lambda: len(log.listed()) == 1 and os.path.exists(log.pids), 10), "recording")
         before = log.listed()[-1]
         with open(log.pids) as f:
@@ -2096,7 +2098,7 @@ def test_cluster_sender():
     with tempfile.TemporaryDirectory() as www:
         sock, conf, sink = (os.path.join(www, n) for n in ("aanav.sock", "aanav.conf", "sink"))
         with open(conf, "w") as f:
-            f.write("ENABLED=1\nCLUSTER=0\n")
+            f.write("ENABLED=0\n")
         p, port = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
         try:
             check(wait_for(lambda: os.path.exists(sock)), "nav socket created")
@@ -2104,17 +2106,17 @@ def test_cluster_sender():
                     "angle": 0, "imageLen": 0}
             dist = {"t": 2, "type": "distance", "meters": 1200, "seconds": 40, "display": 1200000, "unit": 2}
 
-            # CLUSTER=0: guidance, but nothing goes to the displays
+            # ENABLED=0: guidance, but nothing goes to the displays
             nav_send(sock, turn)
             nav_send(sock, dist)
             time.sleep(1.5)
-            check(sink_calls(sink) == [], "CLUSTER=0: nothing sent")
+            check(sink_calls(sink) == [], "ENABLED=0: nothing sent")
 
             # switched on: the turn, then the street name, in two calls (in one call
             # SensorFramework never sends the multi-frame 0x229)
             with open(conf, "w") as f:
-                f.write("ENABLED=1\nCLUSTER=1   # on\n")
-            check(wait_for(lambda: len(sink_calls(sink)) == 2, 4), "CLUSTER=1: sent")
+                f.write("ENABLED=1   # on\nCLUSTER=0\n")
+            check(wait_for(lambda: len(sink_calls(sink)) == 2, 4), "ENABLED=1: sent, whatever an old CLUSTER says")
             calls = sink_calls(sink) + [{}, {}]
             first, street = calls[0], calls[1]
             check(first.get("90") == "01" and first.get("92") == "07" and first.get("97") == "00,14" and
@@ -2146,7 +2148,7 @@ def test_cluster_sender():
 
             # STREET_MAP=0: the name again, as it is
             with open(conf, "w") as f:
-                f.write("ENABLED=1\nCLUSTER=1\nSTREET_MAP=0\n")
+                f.write("ENABLED=1\nSTREET_MAP=0\n")
             check(wait_for(lambda: len(sink_calls(sink)) == 5, 4), "map switched off: name sent again")
             fifth = (sink_calls(sink) + [{}] * 5)[4]
             check(fifth.get("945") == "4b,c5,91,c3,a9,72,20,75,2e,00", f"'Kőér u.' as it is: {fifth}")
@@ -2166,7 +2168,7 @@ def test_cluster_sender():
             nav_send(sock, dict(dist, t=9))
             check(wait_for(lambda: len(sink_calls(sink)) == 9, 4), "guidance again")
             with open(conf, "w") as f:
-                f.write("ENABLED=1\nCLUSTER=0  # off again\n")
+                f.write("ENABLED=0  # off again\n")
             check(wait_for(lambda: len(sink_calls(sink)) == 11, 4), "switched off while guiding: ended")
             calls = sink_calls(sink) + [{}] * 11
             check(calls[9].get("90") == "00" and calls[10].get("945") == "00", f"switched off: {calls[9:11]}")
@@ -2176,7 +2178,7 @@ def test_cluster_sender():
             # a roundabout, 2nd exit at 180 degrees: 0x169 with the roundabout pictogram,
             # then ID_EXPORT_NAV_ZOOM (946-974) with the arrow on segment 8, not NOMRUE
             with open(conf, "w") as f:
-                f.write("ENABLED=1\nCLUSTER=1\n")
+                f.write("ENABLED=1\n")
             nav_send(sock, dict(turn, t=10, road="Route 21", event=13, angle=180, number=2))
             nav_send(sock, dict(dist, t=11, meters=40))
             check(wait_for(lambda: len(sink_calls(sink)) == 13, 4), "roundabout sent")
@@ -2210,13 +2212,26 @@ def test_cluster_sender():
 
 
 @contextlib.contextmanager
-def cluster_guidance(conf_text):
-    """The service with its cluster signals going to a file: (guidance(meters), zooms(), nav socket, sink)"""
+def cant_mute(on=True):
+    """A service started in here can't mute the NAC's own navigation"""
+    if on:
+        os.environ["NAC_TEST_CANT_MUTE"] = "1"
+    try:
+        yield
+    finally:
+        os.environ.pop("NAC_TEST_CANT_MUTE", None)
+
+
+@contextlib.contextmanager
+def cluster_guidance(conf_text, can_mute=True):
+    """The service with its cluster signals going to a file: (guidance(meters), zooms(), nav socket, sink).
+    can_mute=False: as on a firmware where the NAC's own navigation can't be kept off the displays"""
     with tempfile.TemporaryDirectory() as www:
         sock, conf, sink = (os.path.join(www, n) for n in ("aanav.sock", "aanav.conf", "sink"))
         with open(conf, "w") as f:
             f.write(conf_text)
-        p, _ = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
+        with cant_mute(not can_mute):
+            p, _ = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
         try:
             check(wait_for(lambda: os.path.exists(sock)), "nav socket created")
             turn = {"type": "turn", "road": "Green Lane", "side": 2, "event": 4, "number": 0, "angle": 0}
@@ -2237,7 +2252,7 @@ def cluster_guidance(conf_text):
 
 def test_cluster_popup_sender():
     # the NAC's own navigation writes too: ours is repeated
-    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, zooms, sock, sink):
+    with cluster_guidance("ENABLED=1\n", can_mute=False) as (guidance, zooms, sock, sink):
         guidance(1001)
         check(wait_for(lambda: len(sink_calls(sink)) >= 2), "base guidance sent")
         check(zooms() == [], "above 1000 m: no preview")
@@ -2277,8 +2292,8 @@ def test_cluster_popup_sender():
 
 
 def test_cluster_repeats():
-    """With QUIET_NAV=0 what is shown is sent again all the time, and nothing after it ends"""
-    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, zooms, sock, sink):
+    """Where the NAC's own navigation can't be muted, what is shown is sent again all the time, and nothing after it ends"""
+    with cluster_guidance("ENABLED=1\n", can_mute=False) as (guidance, zooms, sock, sink):
         guidance(400)
         check(wait_for(lambda: len(zooms()) == 1), "at 400 m: approach")
         approach = (zooms() + [{}])[0]
@@ -2313,14 +2328,12 @@ def test_cluster_repeats():
         time.sleep(1.5)
         check(len(sink_calls(sink, repeats=True)) == before, "after the end nothing is repeated")
         mutes = lambda: [line.strip() for line in open(sink) if line.startswith("navmute")]
-        check(mutes() == [], "QUIET_NAV=0: the NAC's own navigation is left alone")
+        check(mutes() == [], "the NAC's own navigation couldn't be muted")
 
 
 def test_cluster_mutes_the_nacs_navigation():
-    """By default it's kept off the displays while guiding: only changes are sent"""
-    with cluster_guidance("CLUSTER=1\nQUIET_NAV=0\n") as (guidance, _, sock, sink):
-        with open(os.path.join(os.path.dirname(sink), "aanav.conf"), "w") as f:  # a change counts at once
-            f.write("CLUSTER=1\n")
+    """It's kept off the displays while guiding, whatever an old QUIET_NAV says: only changes are sent"""
+    with cluster_guidance("ENABLED=1\nQUIET_NAV=0\n") as (guidance, _, sock, sink):
         mutes = lambda: [line.strip() for line in open(sink) if line.startswith("navmute")]
         start_at = time.time()
         while time.time() - start_at < 3:
@@ -2346,8 +2359,9 @@ def test_cluster_lane_sender():
     with tempfile.TemporaryDirectory() as www:
         sock, conf, sink = (os.path.join(www, n) for n in ("aanav.sock", "aanav.conf", "sink"))
         with open(conf, "w") as f:
-            f.write("CLUSTER=1\nQUIET_NAV=0\n")
-        p, _ = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
+            f.write("ENABLED=1\n")
+        with cant_mute():
+            p, _ = start(www, "-s", "", "-A", sock, "-K", conf, "-y", sink)
         try:
             check(wait_for(lambda: os.path.exists(sock)), "nav socket created")
             # as the hook sends a 1.6 turn: an off-ramp on the right, the right lane of four
@@ -2410,10 +2424,10 @@ def test_cluster_lane_sender():
 
             check(lane.get("941") == text(bytes(16)) and lane.get("942") == "00", f"no texts by default: {lane}")
             with open(conf, "w") as f:
-                f.write("CLUSTER=1\nLANE_TEXT=1\n")
+                f.write("ENABLED=1\nLANE_TEXT=1\n")
             check(wait_for(lambda: shown(b"184 km 3:09", b"M0")), f"LANE_TEXT=1: both texts: {lanes()[-1]}")
             with open(conf, "w") as f:
-                f.write("CLUSTER=1\nLANE_TEXT=0\n\n")
+                f.write("ENABLED=1\nLANE_TEXT=0\n\n")
             check(wait_for(lambda: shown(b"", b"")), "and off again")
 
             # LANE_TEST: the MATT's pictures, once nothing guides
@@ -2422,11 +2436,11 @@ def test_cluster_lane_sender():
                                lanes()[-1].get("940") == "00")
             check(wait_for(cleared), "guidance ended")
             with open(conf, "w") as f:
-                f.write("CLUSTER=1\nLANE_TEST=1\n")
+                f.write("ENABLED=1\nLANE_TEST=1\n")
             check(wait_for(lambda: lanes()[-1].get("928") == "02" and
                            lanes()[-1].get("942") == text(b"Picture 2\0"), 12), f"picture 2: {lanes()[-1]}")
             with open(conf, "w") as f:
-                f.write("CLUSTER=1\nLANE_TEST=0\n\n")
+                f.write("ENABLED=1\nLANE_TEST=0\n\n")
             check(wait_for(cleared), "switched off: cleared")
         finally:
             p.terminate()

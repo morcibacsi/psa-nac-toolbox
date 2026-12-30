@@ -20,7 +20,7 @@
  * (Not 0x0A9 ID_EXPORT_NAV2_NOMRUE: SensorFramework rejects its signals here.)
  *
  * Only changes are sent; when guidance ends, once the "inactive" values the
- * NAC's navigation sends itself. Switched by CLUSTER=1 in the settings file
+ * NAC's navigation sends itself. Switched by ENABLED=1 in the settings file
  * (aanav.conf), re-read when it changes; off by default, since this puts
  * frames on the car's bus. Android Auto's and the NAC's own guidance don't run
  * at the same time, so the two don't send over each other. */
@@ -203,10 +203,6 @@ int cluster_logging(const char *conf_path);
 /* LANE_TEXT=1, read the same way */
 int cluster_lane_texts(const char *conf_path);
 
-/* QUIET_NAV=0, read the same way: let the NAC's own navigation write to the
- * displays while Android Auto guides (navmute.h). Missing: 1. */
-int cluster_quiet_nav(const char *conf_path);
-
 /* TRACK_PROJECTION=1, read the same way: Android Auto's track in 0x328's
  * projection layout instead of the media one (cluster_projection_body) */
 int cluster_track_projection(const char *conf_path);
@@ -233,7 +229,7 @@ enum { CLUSTER_INFO = 1, CLUSTER_STREET = 2, CLUSTER_ZOOM = 4, CLUSTER_ZOOM_END 
        CLUSTER_LANE = 16, CLUSTER_LANE_END = 32, CLUSTER_HUD = 64, CLUSTER_HUD_END = 128 };
 void cluster_body(const struct cluster_state *s, int parts, struct dbus_buffer *body);
 
-/* CLUSTER=0|1 from a settings file (the last one wins; missing: 0) */
+/* ENABLED=0|1 from a settings file (the last one wins; missing: 0) */
 int cluster_enabled(const char *conf_path);
 
 /* CLUSTER_OFFSET=N from the settings file, only for a firmware that isn't in
@@ -285,7 +281,7 @@ void cluster_apply_map(const struct cluster_map *map, const char *in, char *out,
  * artist, cut to CLUSTER_MEDIA_ARTIST characters, still shows. At most
  * CLUSTER_MEDIA_TEXT bytes, cut at a character boundary. Sent when it
  * changes; the NAC's own export takes the MATT back with the next source.
- * Under the same CLUSTER=1 switch.
+ * Without a switch of its own: see cluster_track_wanted.
  *
  * Another MATT (a user's MATT_C) draws the projection layout too, and shows the
  * NAC's "Android Auto: <app>" over the title. So that text is muted while ours
@@ -300,6 +296,14 @@ void cluster_apply_map(const struct cluster_map *map, const char *in, char *out,
 size_t cluster_media_text(const char *song, const char *artist, unsigned char *out);
 void cluster_media_body(const unsigned char *text, size_t len, struct dbus_buffer *body);
 void cluster_projection_body(const unsigned char *text, size_t len, struct dbus_buffer *body);
+
+/* Whether Android Auto's track goes to the cluster: always with the Android Auto
+ * turns app installed (its settings file, and beside etc/ its share/aanav),
+ * also while the turns are off (ENABLED=0). Not with NAC UNCHAINED's feature 10,
+ * which shows the track itself (features: its folder of installed ones), nor on
+ * a firmware whose signal numbers are only a guess, until the turns or
+ * CLUSTER_OFFSET are set. */
+int cluster_track_wanted(const char *conf_path, const char *features, int firmware_known);
 
 /* One step of the sender for the track; the tests call it with their own times */
 struct media_now;

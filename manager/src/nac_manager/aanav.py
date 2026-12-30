@@ -36,23 +36,21 @@ LOG = "/tmp/nac-custom/65-aanav.log"
 UNIT = "oip-pi-androidauto.service"
 
 HELP = {
-    "ENABLED": "1 = load the hook, so the phone sends its turns (nac-appserver: navigation.json)",
+    "ENABLED": "1 = get the phone's turns (nac-appserver: navigation.json) and show them on the car's displays",
     "START": "1 = also ask the phone to start the feed (not needed with the phones tried)",
     "TURN_IMAGE": "1 = also get the phone's own turn pictures (nac-appserver: navturn.json; next phone connect)",
-    "LANES": "experiment: 1 = report Android Auto 1.6 so the phone may send lane guidance (next phone connect)",
+    "LANES": "experiment: 1 = report Android Auto 1.6 so the phone may send lane guidance (next phone connect; over Wi-Fi each phone's first connection can take 2 minutes)",
     "LANE_TEXT": "1 = also put texts in the lane picture: the street in the large box, the distance left and the arrival time in the narrow one (at once)",
-    "QUIET_NAV": "1 = keep the NAC's own navigation off the displays while Android Auto guides (at once); 0 = only write over it",
     "TRACK_PROJECTION": "1 = send Android Auto's track to the cluster in its Android Auto layout instead of the USB one; some clusters show nothing then (at once)",
     "LANE_TEST": "experiment: 1 = show the display's junction pictures 1-9, 5 s each, twice, while nothing guides (off and on again to repeat)",
     "LOG": "1 = log the directions, with the streets of the route, to /tmp/nac-aanav*.log and why the turn "
-           "pop-up opened and closed, and the NAC's system log to /tmp/nac-syslog (at once, nothing restarts)",
-    "CLUSTER": "1 = also show the turns on the car's displays (CAN 0x169, street name; nac-appserver)",
+           "pop-up opened and closed (at once, nothing restarts)",
     "STREET_MAP": "1 = in street names for the displays, replace letters as the MAP lines say",
     "CLUSTER_OFFSET": "only for a firmware the App service doesn't know: added to the displays' signal IDs from 900 up (docs/research/SENSOR_INJECT_44.md)",
     "MUSIC_DUCK": "for cars with a HiFi amplifier where the music gets loud for a moment when a voice prompt starts: "
                   "lower the music for this many ms, try 800; 0 = off (at the next prompt)",
 }
-SWITCHES = ("ENABLED", "START", "TURN_IMAGE", "CLUSTER", "STREET_MAP", "LANES", "LANE_TEXT", "QUIET_NAV",
+SWITCHES = ("ENABLED", "START", "TURN_IMAGE", "STREET_MAP", "LANES", "LANE_TEXT",
             "TRACK_PROJECTION", "LANE_TEST", "LOG")
 # CLUSTER_OFFSET's range: cluster.h's CLUSTER_OFFSET_MAX (docs/research/SENSOR_INJECT_44.md)
 OFFSET_MAX = 200
@@ -73,11 +71,9 @@ class AanavSettings:
     ENABLED: int = 0   # off by default, as every app's switch
     START: int = 0
     TURN_IMAGE: int = 1
-    CLUSTER: int = 0
     STREET_MAP: int = 1
     LANES: int = 0     # experiment, off by default
     LANE_TEXT: int = 0
-    QUIET_NAV: int = 1
     TRACK_PROJECTION: int = 0
     LANE_TEST: int = 0  # experiment, off by default
     LOG: int = 0       # the directions have the route in them: only when asked for

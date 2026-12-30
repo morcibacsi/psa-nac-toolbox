@@ -1,4 +1,4 @@
-import {catalog, summary} from '../src/catalog.js';
+import {catalog, summary, pathTo} from '../src/catalog.js';
 import {qrCode, qrBytes} from '../src/qr.js';
 import {updateInfo, areaName, areaPresets, sensitivity} from '../src/toolboxModel.js';
 // Unit tests for the page's logic (src/model.js).
@@ -85,20 +85,49 @@ test('Apply expands the swipe area first in either direction and skips status an
     assert.deepEqual(changes([app], b, a).map(d => d.key), ['ZONE_X0', 'ZONE_Y0', 'ZONE_X1', 'ZONE_Y1']);
 });
 
-test('Home groups installed platform apps, preserves unknown settings and overflows after six tiles', () => {
-    const app = (app, ...keys) => ({app, title: app, settings: keys.map(key => ({key}))});
-    const wifi = app('aawifi', 'WIRELESS', 'RESCUE');
-    const display = app('aafs', 'FULLSCREEN', 'NEW_OPTION');
-    const apps = [display, app('future'), app('usbupdate'), app('aanav'), app('appserver'), wifi, app('topswipe')];
+const appOf = (app, ...keys) => ({app, title: app, settings: keys.map(key => ({key}))});
+const keysOf = item => item.rows.map(r => r.setting.key);
+
+test('Home groups by phone and purpose, preserves unknown settings and overflows after six tiles', () => {
+    const wifi = appOf('aawifi', 'WIRELESS', 'CLIENT_OFF');
+    const display = appOf('aafs', 'FULLSCREEN', 'NEW_OPTION');
+    const turns = appOf('aanav', 'ENABLED', 'TRACK_PROJECTION', 'LANES', 'LOG', 'CLUSTER_OFFSET');
+    const apps = [display, appOf('usbupdate'), turns, appOf('appserver'), wifi, appOf('topswipe'), appOf('texts'),
+        appOf('speedlimit', 'ENABLED', 'LOG'), appOf('updateunlock')];
     const tiles = catalog(apps);
-    assert.deepEqual(tiles.map(t => t.key), ['#android', 'aanav', 'topswipe', 'usbupdate', '#log', '#more']);
-    assert.deepEqual(tiles[5].links.map(t => t.key), ['appserver', 'future']);
-    assert.deepEqual(tiles[0].rows.map(r => r.app), [wifi, display]);
-    assert.deepEqual(tiles[0].links[0].rows.map(r => r.setting.key), ['RESCUE', 'NEW_OPTION']);
-    assert.equal(summary(tiles[0], {aawifi: {WIRELESS: true}, aafs: {FULLSCREEN: false}}), 'Wireless on · Standard');
+    assert.deepEqual(tiles.map(t => t.key), ['#android', '#cluster', '#personal', '#updates', '#system']);
+    assert.deepEqual(tiles.slice(1).map(t => t.links.map(l => l.key)), [['speedlimit', '#cluster-advanced'],
+        ['topswipe', 'texts'], ['usbupdate', 'updateunlock'], ['#log', 'appserver']]);
+    assert.deepEqual(keysOf(tiles[0]), ['WIRELESS', 'FULLSCREEN', 'ENABLED', 'TRACK_PROJECTION']);
+    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION'], ['LANES']]);
+    assert.deepEqual(keysOf(tiles[1].links[0]), ['ENABLED']);
+    assert.deepEqual(tiles[4].links[0].rows.map(r => r.app.app), ['aanav', 'speedlimit']);
+    assert.equal(summary(tiles[0], {aawifi: {WIRELESS: true}, aafs: {FULLSCREEN: false}, aanav: {ENABLED: true}}),
+        'Wireless on · Standard');
+    assert.equal(summary(tiles[2], {}), 'topswipe, texts');
+    assert.deepEqual(['aanav', 'texts', 'appserver', 'none'].map(id => pathTo(tiles, id)),
+        [['#android'], ['#personal', 'texts'], ['#system', 'appserver'], []]);
+
+    const more = catalog(apps.concat(appOf('one'), appOf('two')));
+    assert.deepEqual(more.map(t => t.key), ['#android', '#cluster', '#personal', '#updates', '#system', '#more']);
+    assert.deepEqual(more[5].links.map(t => t.key), ['one', 'two']);
+    assert.deepEqual(pathTo(more, 'two'), ['#more', 'two']);
+    // a group with one app is that app's tile
+    assert.deepEqual(catalog([wifi, appOf('topswipe'), appOf('speedlimit')]).map(t => t.key),
+        ['#android', 'speedlimit', 'topswipe', '#log']);
     assert.equal(catalog([display])[0].rows[0].app, display);
-    assert.equal(catalog([wifi])[0].rows[0].app, wifi);
     assert.deepEqual(catalog([]).map(t => t.key), ['#log']);
+});
+
+test('Settings that suit everyone show only when changed, and retired ones never', () => {
+    const app = (name, ...settings) => ({app: name, title: name, settings: settings.map(([key, value, def]) =>
+        ({key, value, default: def}))});
+    const shown = catalog([app('aawifi', ['WIRELESS', true, false], ['IDLE', 120, 120], ['STUCK', 60, 90]),
+        app('aafs', ['FULLSCREEN', true, false], ['HIDE_COLUMNS', false, true]),
+        app('aanav', ['ENABLED', true, false], ['CLUSTER', false, false], ['QUIET_NAV', false, true],
+            ['START', false, false], ['STREET_MAP', false, true])])[0];
+    assert.deepEqual(keysOf(shown), ['WIRELESS', 'FULLSCREEN', 'ENABLED']);
+    assert.deepEqual(shown.links.map(keysOf), [['STUCK', 'STREET_MAP']]);
 });
 
 test('A posted palette must be five hex colours', () => {

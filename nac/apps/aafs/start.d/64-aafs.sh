@@ -4,8 +4,7 @@
 # (Tasks > Android Auto full screen). See docs/research/AA_FULLSCREEN.md.
 #
 # Settings: /Data/mnt-wt/custom/etc/aafs.conf (FULLSCREEN=1 to switch it on;
-# HIDE_COLUMNS=1, the default, also moves the side columns away while Android
-# Auto is in front).
+# the side columns then also move away while Android Auto is in front).
 #
 # With FULLSCREEN=1 (only on the firmwares it was made for, 42.01.72.32,
 # 42.03.31.32 and 42.03.33.42: the SHA-256 of libAAutoHMILib is checked first,
@@ -22,7 +21,7 @@
 #     touches follow the new size). That one through 65-aanav.sh, which owns
 #     the service's LD_PRELOAD and adds libnac-aafs.so to it while our drop-in
 #     exists: it fixes the service's crop and touches for phones that choose 720p.
-#   - with HIDE_COLUMNS=1: copies of the two side columns' QML (read-only
+#   - copies of the two side columns' QML (read-only
 #     datastore, checked by SHA-256) are made in /run with three lines more
 #     (below the screen and transparent while the status line is in its
 #     projection state, "SMALL"), bind-mounted over the originals, and the
@@ -398,7 +397,6 @@ columns_on() {
 }
 
 FULLSCREEN=$(setting FULLSCREEN); FULLSCREEN=${FULLSCREEN:-0}
-HIDE_COLUMNS=$(setting HIDE_COLUMNS); HIDE_COLUMNS=${HIDE_COLUMNS:-1}
 DROPIN="[Service]
 Environment=LD_PRELOAD=$L"
 
@@ -456,10 +454,10 @@ if [ -n "$EARLY" ]; then
     exit 0
 fi
 
-# Done: the columns follow (away only with the full screen on and HIDE_COLUMNS=1)
+# Done: the columns follow (away only with the full screen on)
 finish() {   # rc, what the full screen is like
     if [ "$1" = 0 ] && [ -n "$on" ]; then arm "$(stamp)"; else rm -f "$ARMED" "$TRIES"; fi
-    if [ "$1" = 0 ] && [ -n "$on" ] && [ "$HIDE_COLUMNS" = 1 ]; then
+    if [ "$1" = 0 ] && [ -n "$on" ]; then
         cols=$(columns_on)
     else
         columns_off

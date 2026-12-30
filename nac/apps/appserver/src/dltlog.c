@@ -14,8 +14,8 @@
 #include <unistd.h>
 
 #include "child.h"
-#include "cluster.h"
 #include "dltlog.h"
+#include "settings.h"
 
 #define SEGMENT (16LL * 1024 * 1024)
 #define TOTAL (64LL * 1024 * 1024)      /* of the full ones; about 2.5 hours */
@@ -26,7 +26,7 @@
 #define RETRY_S 10
 #define NAME_LEN 32                     /* syslog-NNNN.dlt.gz.new */
 
-static char root[256], dir[288], conf[256];
+static char root[256], dir[288];
 static long long segment_max = SEGMENT, total_max = TOTAL;
 static pthread_mutex_t files_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile sig_atomic_t stopping;
@@ -229,7 +229,7 @@ static void *record_thread(void *arg)
         time_t now = uptime();
         if (!conf_at || now - conf_at >= CONF_CHECK_S) {
             conf_at = now;
-            int want = cluster_logging(conf);
+            int want = settings_conf_flag(APPSERVER_CONF, "SYSLOG", 0);
             if (want != on)
                 fprintf(stderr, "system log: recording %s\n", want ? "on" : "off");
             if (on && !want) {
@@ -292,7 +292,7 @@ static void *record_thread(void *arg)
     return NULL;
 }
 
-void dltlog_start(const char *conf_path, const char *root_dir)
+void dltlog_start(const char *root_dir)
 {
     char path[320];
     const char *v;
@@ -300,7 +300,6 @@ void dltlog_start(const char *conf_path, const char *root_dir)
     pthread_attr_t attr;
     snprintf(root, sizeof root, "%s", root_dir);
     snprintf(dir, sizeof dir, "%s" DLTLOG_DIR, root);
-    snprintf(conf, sizeof conf, "%s", conf_path ? conf_path : "");
     if (root[0]) {
         if ((v = getenv("NAC_DLT_SEGMENT")))
             segment_max = atoll(v);
@@ -308,7 +307,7 @@ void dltlog_start(const char *conf_path, const char *root_dir)
             total_max = atoll(v);
     }
     program(path, sizeof path, "/usr/bin/dlt-receive");
-    if (!conf[0] || access(path, X_OK) != 0)
+    if (access(path, X_OK) != 0)
         return;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);

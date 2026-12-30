@@ -101,7 +101,7 @@
  *   -m  check a speed limit map, print its region and date, and exit (for the
  *       updater; speedlimit.h)
  *   -M  no media listener: GET media.json then knows nothing (tests)
- *   -K  the settings file whose CLUSTER=1 shows the turns on the car's displays
+ *   -K  the settings file whose ENABLED=1 shows the turns on the car's displays
  *       (default CLUSTER_CONF; "" = never; cluster.h)
  *   -y  write those setSignals calls to this file instead of sending them (tests)
  *   -n  never download the app: serve the copy in www as it is (testing a
@@ -1383,14 +1383,13 @@ static enum resource resource_of(const char *query)
 
 /* --- the -W listener: the NAC page for phones on the bridge's Wi-Fi ------------ */
 
-#define PHONE_CONF "etc/appserver.conf"
 #define PHONE_LAUNCHER "share/appserver/nac-page.html"
 
 /* App service's switch (PHONE=1 in etc/appserver.conf), read for every connection so
  * that a change on the NAC page counts at once (apply=live in share/appserver/settings). */
 static int phone_allowed(void)
 {
-    return settings_conf_flag(PHONE_CONF, "PHONE", 0);
+    return settings_conf_flag(APPSERVER_CONF, "PHONE", 0);
 }
 
 static void http_reply(int fd, const char *status, const char *type, const char *body, size_t len)
@@ -1972,14 +1971,14 @@ int main(int argc, char **argv)
     if (nav_socket && *nav_socket)
         cluster_start(cluster_conf, cluster_sink);
     speedlimit_start();
-    dltlog_start(cluster_conf, root);
+    dltlog_start(root);
     say("nac-appserver %s on %s:%d, www %s", VERSION, address, port, www);
     if (psa_port) {
         say("ELM327 for PC tools on ws://<NAC>:%d/ws", psa_port);
         elm327_link_init(&psa_link, elm327_address, NULL);
     }
     if (phone_port)
-        say("NAC page for phones on http://<NAC>:%d/ (while PHONE=1 in %s)", phone_port, PHONE_CONF);
+        say("NAC page for phones on http://<NAC>:%d/ (while PHONE=1 in %s)", phone_port, APPSERVER_CONF);
 
     pthread_attr_t attr;
     pthread_attr_init(&attr);

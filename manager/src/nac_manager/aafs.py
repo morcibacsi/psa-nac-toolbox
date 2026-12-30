@@ -40,7 +40,6 @@ START_LOG = "/tmp/nac-custom/64-aafs.log"
 
 HELP = {
     "FULLSCREEN": "1 = Android Auto on the whole screen (switching restarts AndroidAutoApp and Bluetooth)",
-    "HIDE_COLUMNS": "1 = the side columns move away while Android Auto is in front (with FULLSCREEN=1)",
 }
 KEYS = tuple(HELP)
 
@@ -48,7 +47,6 @@ KEYS = tuple(HELP)
 @dataclass
 class AafsSettings:
     FULLSCREEN: int = 0
-    HIDE_COLUMNS: int = 1
 
     def errors(self) -> dict[str, str]:
         return {key: "0 or 1" for key in KEYS if getattr(self, key) not in (0, 1)}

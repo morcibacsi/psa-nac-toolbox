@@ -8,10 +8,10 @@ const POLL = 1000;
 
 // "Copy logs to USB" and the updater's log. GET logs.json lists the drives and says how the
 // copy goes, POST logs.json starts one (nac/apps/appserver/src/logcopy.h). With one drive the
-// copy starts at once; with more, a popup asks which. `logging`: Android Auto turns' LOG
-// setting, undefined when that app isn't installed or has no such setting. `logsUrl`: on a phone,
+// copy starts at once; with more, a popup asks which. `children`: the
+// recording switches of the installed apps. `logsUrl`: on a phone,
 // nac-appserver's GET /logs.zip (the same files as one download); null on the NAC.
-export default function Logs({bridge, log, logging, choices, setChoices, logsUrl}) {
+export default function Logs({bridge, log, choices, setChoices, logsUrl, children}) {
     const [copy, setCopy] = useState(null);         // the running or last copy
     const [note, setNote] = useState(null);         // {bad, text}: why none was started
     const [busy, setBusy] = useState(false);        // a request is on its way
@@ -95,13 +95,11 @@ export default function Logs({bridge, log, logging, choices, setChoices, logsUrl
         </div>
         {shown ? <div className={'np-copy' + (shown.bad ? ' st-bad' : '')} role="status"
             data-testid="np-copy">{shown.text}</div> : null}
-        {typeof logging === 'boolean' && <div className="np-recording" data-testid="np-logging">
-            <h2>{t('Navigation logging')} <span className={logging ? 'np-running' : ''}>{logging ? t('On') : t('Off')}</span></h2>
-            <div>{logging ? t('Android Auto\'s directions and the NAC\'s system log are being recorded, with the ' +
-                'streets on your routes and the names of phones and networks. Review the files before sharing.') :
-                t('Android Auto\'s directions and the NAC\'s system log aren\'t being recorded. Enable logging under ' +
-                'Navigation → Advanced before driving. Earlier recordings stay until restart.')}</div>
-        </div>}
+        {children ? <div className="np-recording" data-testid="np-logging">
+            <h2>{t('Recording')}</h2>
+            <div>{t('Switch on before driving. Recordings stay until the NAC restarts. Review the files before sharing.')}</div>
+            {children}
+        </div> : null}
         <h2>{t('USB update history')}</h2>
         {log.length ? <pre className="np-log">{log.join('\n')}</pre> :
             <div className="np-empty">{t('No USB stick has been used for updates yet.')}</div>}

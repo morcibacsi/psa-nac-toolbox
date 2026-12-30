@@ -1,5 +1,5 @@
-/* Records the NAC's system log (DLT) while LOG=1 in the Android Auto turns
- * settings, for logs.json to copy (logcopy.h).
+/* Records the NAC's system log (DLT) while SYSLOG=1 in App service's settings
+ * (etc/appserver.conf, read every few seconds), for logs.json to copy (logcopy.h).
  *
  * Why: dlt-daemon keeps the log only until its 10 MB buffer is full, 42 s
  * after boot, and drops everything later unless a client reads it (bench,
@@ -23,7 +23,7 @@
 
 /* Starts the thread. root: "" on the NAC, a folder to take for / in tests
  * (with NAC_DLT_SEGMENT and NAC_DLT_TOTAL, the limits in bytes). */
-void dltlog_start(const char *conf_path, const char *root);
+void dltlog_start(const char *root);
 
 /* At the end of the service: stops recording and closes the port again */
 void dltlog_stop(void);

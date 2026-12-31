@@ -47,6 +47,7 @@ import nac_manager.actions.topswipe  # noqa: F401
 import nac_manager.actions.aanav  # noqa: F401
 import nac_manager.actions.aawifi  # noqa: F401
 import nac_manager.actions.aafs  # noqa: F401
+import nac_manager.actions.aatemp  # noqa: F401
 import nac_manager.actions.texts  # noqa: F401
 import nac_manager.actions.appserver  # noqa: F401
 import nac_manager.actions.usbupdate  # noqa: F401

@@ -35,10 +35,6 @@ def test_parse_conf_and_errors():
     assert af.parse_conf("FULLSCREEN=1\nFULLSCREEN=0  # off\n").FULLSCREEN == 0
     assert af.parse_conf("FULLSCREEN=yes\n") == af.AafsSettings()
     assert af.AafsSettings(FULLSCREEN=2).errors() == {"FULLSCREEN": "0 or 1"}
-    s = af.AafsSettings(TEMPERATURE=1, TEMP_X=1500, TEMP_Y=0)
-    assert af.parse_conf(af.render_conf(s).decode()) == s and not s.errors()
-    assert af.parse_conf("TEMP_X=left\nTEMP_Y=9999  # too low\n") == af.AafsSettings(TEMP_Y=668)  # as the QML
-    assert af.AafsSettings(TEMP_X=1781, TEMP_Y=-1).errors() == {"TEMP_X": "0 to 1780", "TEMP_Y": "0 to 668"}
     assert af.parse_conf("FULLSCREEN=1\nHIDE_COLUMNS=0\n") == af.AafsSettings(FULLSCREEN=1)  # gone: ignored
 
 
@@ -88,24 +84,12 @@ def test_settings_description():
                     "apply": "restart start.d/64-aafs.sh"}
     assert af.CONF.endswith("/" + head["file"]) and af.START.endswith(head["apply"].split()[1])
     rows = [line.split(None, 4) for line in lines if "=" not in line]
-    defaults = af.AafsSettings()
-    assert [r[:4] for r in rows] == [
-        [key, "bool", "-", str(getattr(defaults, key))] if key in af.SWITCHES else
-        [key, "int", "{}..{}".format(*af.RANGES[key]), str(getattr(defaults, key))] for key in af.KEYS]
+    assert [r[:4] for r in rows] == [["FULLSCREEN", "bool", "-", "0"]]
 
 
-def test_qml_reads_the_settings_as_the_manager_writes_them():
-    """The left column's QML has the defaults and limits itself, and the box stays on the screen."""
+def test_column_qml_can_be_echoed_by_the_shell():
     script = rf.read(af.START).decode()
-    left = re.search(r"(?s)^COL_LEFT='(.*?)'$", script, re.M)[1]
-    d = af.AafsSettings()
-    assert f"{{ TEMPERATURE: {d.TEMPERATURE}, TEMP_X: {d.TEMP_X}, TEMP_Y: {d.TEMP_Y} }}" in left
-    assert f"property int aafsX: {d.TEMP_X}\n" in left and f"property int aafsY: {d.TEMP_Y}\n" in left
-    width, height = map(int, re.search(r"width: (\d+); height: (\d+)", left).groups())
-    assert af.RANGES["TEMP_X"][1] == 1920 - width and af.RANGES["TEMP_Y"][1] == 720 - height
-    assert f"Math.min(v.TEMP_X, {1920 - width})" in left and f"Math.min(v.TEMP_Y, {720 - height})" in left
-    assert f'"file://{af.CONF}"' in left
-    for name in ("COL_INSERT", "COL_LEFT", "COL_RIGHT"):  # echoed by the shell
+    for name in ("COL_INSERT", "COL_LEFT", "COL_RIGHT"):
         assert "\\" not in re.search(rf"(?s)^{name}='(.*?)'$", script, re.M)[1]
 
 
@@ -714,12 +698,9 @@ def test_64_side_columns_follow_the_full_screen(tmp_path):
     left, right = ((tmp_path / "run" / "qml" / f"{side}WHDScreenUILogicZ5.qml").read_text() for side in "LR")
     for text in (left, right):  # both come back under the main menu
         assert "aafsHide: aafsSmall && !aafsMenu" in text and text.count("{") == text.count("}")
-    assert "groupTemperature" in left and "groupTemperature" not in right
+    # the left one draws aatemp's file; 67-aatemp.sh looks for its name there
+    assert '"file:///Data/mnt-wt/custom/share/aatemp/column.qml"' in left and "aatemp" not in right
     assert "groupTime" in right and "groupTime" not in left
-
-    nac.conf.write_text("FULLSCREEN=1\nTEMPERATURE=1\nTEMP_X=1500\n")  # read by the QML: no restart
-    assert nac.run().returncode == 0
-    assert nac.restarts() == [] and nac.columns() == 2
 
     nac.conf.write_text("FULLSCREEN=0\n")
     assert nac.run().returncode == 0
@@ -796,11 +777,10 @@ def test_tasks_are_wired():
     assert all(t in TEXT for t in APP_GROUPS["aafs"])
     assert get_task("aafs_install").steps[0].action_id == "aafs_install"
     settings = get_task("aafs_settings")
-    values, errors = coerce_values(settings, {"fullscreen": True, "temperature": True, "temp_x": "1500"})
+    values, errors = coerce_values(settings, {"fullscreen": True})
     assert errors == {}
     plan = settings.plans(values, None)[0][1]  # type: ignore[arg-type]
-    for line in ("FULLSCREEN=1", "TEMPERATURE=1", "TEMP_X=1500", "TEMP_Y=36"):
-        assert any(line in c for c in plan.nac_commands)
+    assert any("FULLSCREEN=1" in c for c in plan.nac_commands)
     assert get_task("aafs_remove").steps[0].action_id == "aafs_remove"
 
 
@@ -815,9 +795,7 @@ def test_settings_are_read_from_the_nac():
         def run(self, *a, **k):
             return CommandResult(command="", stdout=self.out, exit_code=0)
 
-    defaults = {"fullscreen": False, "temperature": False, "temp_x": 1670, "temp_y": 36}
-    assert load_settings_values(Runner("AF_CONF\nFULLSCREEN=1\nTEMP_X=7\n"))[0] == {
-        **defaults, "fullscreen": True, "temp_x": 7}
-    assert load_settings_values(Runner("AF_CONF\n"))[0] == defaults
+    assert load_settings_values(Runner("AF_CONF\nFULLSCREEN=1\n"))[0] == {"fullscreen": True}
+    assert load_settings_values(Runner("AF_CONF\n"))[0] == {"fullscreen": False}
     values, note = load_settings_values(Runner("AF_NO_CONF\n"))
     assert values is None and "defaults" in note

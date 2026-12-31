@@ -1,0 +1,9 @@
+name = "Outside temperature in Android Auto"
+order = 9
+requires = ["appserver"]
+files = [
+    "start.d/67-aatemp.sh",
+    "etc/aatemp.conf",
+    "share/aatemp/column.qml",
+    "share/aatemp/settings",
+]

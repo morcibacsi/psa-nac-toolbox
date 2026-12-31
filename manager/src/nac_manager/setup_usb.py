@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from nac_manager import aafs as af
+from nac_manager import aatemp as at
 from nac_manager import aanav as an
 from nac_manager import aawifi as aw
 from nac_manager import RELEASE, remote_files, topswipe as ts, usbupdate as uu
@@ -59,6 +60,7 @@ PROFILE_APPS: dict[str, tuple[str, Any, tuple[str, ...]]] = {
     "aafs": ("etc/aafs.conf", af.AafsSettings, ()),
     "aanav": ("etc/aanav.conf", an.AanavSettings, ()),
     "aawifi": ("etc/aawifi.conf", aw.AawifiSettings, ()),
+    "aatemp": ("etc/aatemp.conf", at.AatempSettings, ()),
     "appserver": ("etc/appserver.conf", None, ("PHONE", "SYSLOG")),
     "speedlimit": ("etc/speedlimit.conf", None, ("ENABLED", "LOG")),
     "texts": ("etc/texts.conf", None, ("ENABLED",)),

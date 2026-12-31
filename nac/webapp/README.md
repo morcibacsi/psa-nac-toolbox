@@ -41,7 +41,7 @@ a wireless and display app with the same setting keys as Android Auto.
 Either component may be absent. Preserve the app and key on every row,
 including any additional options in Advanced. Other installed apps get
 their own tile. With more than six entries the sixth tile opens More.
-The tiles are Android Auto (wireless, full screen, directions, track),
+The tiles are Android Auto (wireless, full screen, outside temperature, directions, track),
 Speed limits, Personalise (swipe volume, texts), Updates (USB updates,
 update unlock), Logs and App service. A group with one installed app
 opens that app directly. Recording switches of all apps are in Logs. Rows that

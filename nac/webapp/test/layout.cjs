@@ -55,7 +55,7 @@ async function check(browser, width, height) {
     const page = await browser.newPage({viewport: {width, height}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
-    const apps = ['aawifi', 'aafs', 'aanav', 'topswipe'].map(description);
+    const apps = ['aawifi', 'aafs', 'aatemp', 'aanav', 'topswipe'].map(description);
     apps.push({app: 'usbupdate'}, service(false));
     await page.setContent('<!DOCTYPE html><body></body>');
     await page.addScriptTag({content: 'window.fake = ' + fakeServer.toString()});
@@ -140,7 +140,7 @@ async function check(browser, width, height) {
             }
             await back();
         }
-        const members = main === '#android' ? ['aawifi', 'aafs', 'aanav'] : [main];
+        const members = main === '#android' ? ['aawifi', 'aafs', 'aatemp', 'aanav'] : [main];
         for (const app of apps.filter(a => members.includes(a.app))) {
             for (const s of app.settings || []) {
                 if (s.type !== 'status' && !elsewhere.includes(s.key)) { assert.ok(seen.has(s.key), height + ' unreachable ' + s.key); }

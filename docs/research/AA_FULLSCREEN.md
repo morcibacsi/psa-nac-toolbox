@@ -470,18 +470,36 @@ Then the columns would show at its sides until it closes.
 
 ### The outside temperature over Android Auto (2026-12-31)
 
-`TEMPERATURE=1` keeps the outside temperature, which the left column shows, over AA: the column
-shrinks to a dark box of 140x52 px with white text and a light outline (readable on AA's light and
-dark maps and cards), at `TEMP_X`, `TEMP_Y`. The default place is left of the page dots of AA's
-media card.
+An app of its own, `nac/apps/aatemp`: a dark box with white text and a light outline (readable on AA's
+light and dark maps and cards). One switch and one position (`etc/aatemp.conf`) for every NAC, but two
+places where it is drawn, because the windows differ:
 
-- **The values** come from the stock group (`groupTemperature.item.children`: 1 the number, 2 the
+**1920x720 with full screen: the left column.** Its window can be anywhere on the screen, AA's own ends at
+x 1600. `COL_LEFT` in `64-aafs.sh` makes `share/aatemp/column.qml` into an item of the column
+(`Qt.createQmlObject`) and shrinks the column to it while AA is in front. It looks at the file when AA
+comes to the front and every 5 s there, so installing, changing or deleting it restarts nothing.
+The default place, 1670, 36, is left of the page dots of AA's media card. Without full screen the column
+shows the temperature itself, and `67-aatemp.sh` does nothing.
+
+- The values come from the stock group (`groupTemperature.item.children`: 1 the number, 2 the
   ice warning, 3 the unit; `SETTINGS_0002_Group_OutsideTemperatureLogic` in
   `libInternalApplicationGroupPlugin.so`), so °C/°F and the snowflake are the NAC's own. Its number is
   hidden when the car sends no temperature (`0x0F6` bytes 5 and 6 `FF`), and then the box is too.
-- **The settings:** the QML reads `etc/aafs.conf` itself (`XMLHttpRequest` on `file://`) each time AA
-  comes to the front. A change needs no restart, only AA opened again.
-- The box is above AA, so taps on it probably don't reach the phone (not tried).
+
+**800x480: AA's own window.** There are no side columns, and the top bar is behind AA. `67-aatemp.sh` mounts a
+copy of `AAuto/qml/AAutoHMILib/INTERNET_0033SkinLogic.qml` with the box added at its end; it checks the
+file's structure, not its hash. `AndroidAutoApp` loads the file once, when AA is first opened after its
+start, so switched on later, the box can need a restart of the NAC.
+
+- The temperature is byte 6 (filtered; else 5) of `0x0F6`, value / 2 - 40, asked every 10 s from the App
+  service (`canframes.json`). Rounded as the NAC does it (`TemperatureGroup::getTemperature`).
+- The NAC's °C/°F setting can't be read from there, so `FAHRENHEIT` is a setting. The snowflake up to 3 °C is
+  an assumption.
+- The default place is AA's bottom bar, between the microphone (ends at about x 125) and the media card (from
+  about 242). -17 with the snowflake is 100 px wide and starts at 136, without it the box starts at 150.
+
+Tried on 42.01.72.32 (1920x720) and 44.07.05.22 (800x480). Not tried: taps on the box, other firmwares.
+
 - `/dev/fb0` screenshots sometimes show a gap through the box; the screen itself doesn't.
 - To test: `dbus-send --system --print-reply --dest=com.ovip.interHMI.Communication.AAutoHMI
   /com/ovip/interHMI/Communication/AAutoHMI com.ovip.interHMI.Communication.AAutoHMI.sltShowAAutoMainScreen`

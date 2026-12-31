@@ -32,7 +32,7 @@ async def test_setup_usb_task_picks_folder_previews_and_writes_without_connectio
         context = str(app.query_one("#task-context", Static).render())
         assert "Runs on this PC" in context and "no NAC connection" in context
         groups = list(app.query_one("#task-form").query(Collapsible))
-        assert len(groups) == 8
+        assert len(groups) == 9
         assert all(group.collapsed for group in groups), "app groups start collapsed"
         titles = [str(group.title) for group in groups]
         assert "App service — included, package defaults" in titles
@@ -111,12 +111,13 @@ async def test_setup_task_fields_have_valid_defaults_and_folder_browse(tmp_path)
             "Wireless Android Auto — included, package defaults",
             "Android Auto full screen — included, package defaults",
             "Speed limits — included, package defaults",
+            "Outside temperature in Android Auto — included, package defaults",
             "Update unlock — included, package defaults",
             "Texts — included, package defaults",
         ]
         assert all(g.collapsed for g in groups)
         # App selection defaults to all; per-app settings are opt-in.
-        for app_id in ("appserver", "topswipe", "aanav", "aawifi", "aafs", "speedlimit", "texts", "updateunlock"):
+        for app_id in ("appserver", "topswipe", "aanav", "aawifi", "aafs", "aatemp", "speedlimit", "texts", "updateunlock"):
             assert app.query_one(f"#tp-{gen}-include_{app_id}", Checkbox).value is True
             assert app.query_one(f"#tp-{gen}-configure_{app_id}", Checkbox).value is False
         assert app.query_one(f"#tp-{gen}-dest", Input).value == ""

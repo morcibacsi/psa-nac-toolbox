@@ -90,16 +90,17 @@ const keysOf = item => item.rows.map(r => r.setting.key);
 
 test('Home groups by phone and purpose, preserves unknown settings and overflows after six tiles', () => {
     const wifi = appOf('aawifi', 'WIRELESS', 'CLIENT_OFF');
-    const display = appOf('aafs', 'FULLSCREEN', 'TEMPERATURE', 'TEMP_X', 'NEW_OPTION');
+    const display = appOf('aafs', 'FULLSCREEN', 'NEW_OPTION');
+    const outside = appOf('aatemp', 'ENABLED', 'X', 'FAHRENHEIT');
     const turns = appOf('aanav', 'ENABLED', 'TRACK_PROJECTION', 'LANES', 'LOG', 'LANE_TEST', 'CLUSTER_OFFSET');
-    const apps = [display, appOf('usbupdate'), turns, appOf('appserver'), wifi, appOf('topswipe'), appOf('texts'),
+    const apps = [display, outside, appOf('usbupdate'), turns, appOf('appserver'), wifi, appOf('topswipe'), appOf('texts'),
         appOf('speedlimit', 'ENABLED', 'LOG'), appOf('updateunlock')];
     const tiles = catalog(apps);
     assert.deepEqual(tiles.map(t => t.key), ['#android', 'speedlimit', '#personal', '#updates', '#log', 'appserver']);
     assert.deepEqual(tiles.slice(2, 4).map(t => t.links.map(l => l.key)),
         [['topswipe', 'texts'], ['usbupdate', 'updateunlock']]);
-    assert.deepEqual(keysOf(tiles[0]), ['WIRELESS', 'FULLSCREEN', 'TEMPERATURE', 'ENABLED', 'TRACK_PROJECTION']);
-    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'TEMP_X', 'NEW_OPTION', 'CLUSTER_OFFSET'], ['LANES', 'LANE_TEST']]);
+    assert.deepEqual(keysOf(tiles[0]), ['WIRELESS', 'FULLSCREEN', 'ENABLED', 'ENABLED', 'TRACK_PROJECTION']);
+    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION', 'X', 'FAHRENHEIT', 'CLUSTER_OFFSET'], ['LANES', 'LANE_TEST']]);
     assert.deepEqual(keysOf(tiles[1]), ['ENABLED']);
     assert.deepEqual(tiles[4].rows.map(r => r.app.app), ['aanav', 'speedlimit']);
     assert.equal(summary(tiles[0], {aawifi: {WIRELESS: true}, aafs: {FULLSCREEN: false}, aanav: {ENABLED: true}}),
@@ -116,6 +117,8 @@ test('Home groups by phone and purpose, preserves unknown settings and overflows
     assert.deepEqual(catalog([wifi, appOf('topswipe'), appOf('speedlimit')]).map(t => t.key),
         ['#android', 'speedlimit', 'topswipe', '#log']);
     assert.equal(catalog([display])[0].rows[0].app, display);
+    // the outside temperature is in the same place without full screen (800x480)
+    assert.deepEqual(catalog([outside]).map(t => [t.key, keysOf(t)])[0], ['#android', ['ENABLED']]);
     assert.deepEqual(catalog([]).map(t => t.key), ['#log']);
 });
 

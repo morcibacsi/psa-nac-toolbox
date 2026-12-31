@@ -1,0 +1,13 @@
+# The outside temperature over Android Auto: the settings the NAC settings page shows and may change.
+# Read by nac-appserver; format in docs/development/NAC_SETTINGS_PLAN.md
+# ("Settings described by the apps"). Keys and defaults are those of
+# src/nac_manager/aatemp.py (tests/test_aatemp.py checks they agree).
+# Must keep LF line endings.
+title=Outside temperature in Android Auto
+file=etc/aatemp.conf
+apply=restart start.d/67-aatemp.sh
+# KEY        TYPE  RANGE    DEFAULT  LABEL
+ENABLED      bool  -        0        "Outside temperature over Android Auto (on 1920x720 with full screen)"
+X            int   0..1900  0        "Left edge (pixels, 0: automatic)"
+Y            int   0..700   0        "Top edge (pixels, 0: automatic)"
+FAHRENHEIT   bool  -        0        "In Fahrenheit (800x480 only)"

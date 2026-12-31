@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from nac_manager import aafs as af
+from nac_manager import aatemp as at
 from nac_manager import aanav as an
 from nac_manager import aawifi as aw
 from nac_manager import topswipe as ts
@@ -48,7 +49,7 @@ def _setting_param(app: str, key: str, description: str, current: Any,
 _BINARY_KEYS = {
     "ENABLED", "INVERT", "START", "TURN_IMAGE", "STREET_MAP", "LANES", "LANE_TEXT",
     "TRACK_PROJECTION", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
-    "TEMPERATURE", "PHONE", "SYSLOG",
+    "FAHRENHEIT", "PHONE", "SYSLOG",
 }
 
 # App service has two small settings and no Python settings class.
@@ -80,6 +81,11 @@ af_defaults = af.AafsSettings()
 _SETTING_PARAMS["aafs"] = [
     _setting_param("aafs", key, f"Android Auto full screen — {af.HELP[key]}", getattr(af_defaults, key))
     for key in af.KEYS
+]
+at_defaults = at.AatempSettings()
+_SETTING_PARAMS["aatemp"] = [
+    _setting_param("aatemp", key, f"Outside temperature in Android Auto — {at.HELP[key]}", getattr(at_defaults, key))
+    for key in at.KEYS
 ]
 an_defaults = an.AanavSettings()
 _SETTING_PARAMS["aanav"] = [

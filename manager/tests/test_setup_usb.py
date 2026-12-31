@@ -58,7 +58,7 @@ def _write_tar(path: Path, entries: list[tuple[str, bytes, int]]) -> None:
 
 def test_example_profile_is_valid_and_covers_the_config_apps():
     profile = su.load_profile(ROOT / "manager" / "setup-profile.example.toml")
-    assert set(profile) == {"appserver", "topswipe", "aanav", "aawifi", "aafs", "speedlimit", "texts", "updateunlock"}
+    assert set(profile) == {"appserver", "topswipe", "aanav", "aawifi", "aafs", "aatemp", "speedlimit", "texts", "updateunlock"}
     assert profile["topswipe"] == {"ENABLED": 1, "AXIS": "y", "STEP_PX": 80}
 
 
@@ -398,7 +398,7 @@ def test_setup_task_is_host_only_and_exposes_apps_and_settings():
     assert task.params[0].type == "folder"
     for app in SETUP_APPS:
         assert f"include_{app}" in names
-        if app in {"appserver", "topswipe", "aanav", "aawifi", "aafs", "speedlimit", "texts", "updateunlock"}:
+        if app in {"appserver", "topswipe", "aanav", "aawifi", "aafs", "aatemp", "speedlimit", "texts", "updateunlock"}:
             assert f"configure_{app}" in names
     for name in ("set_topswipe_enabled", "set_topswipe_axis", "set_aanav_map", "set_aawifi_ssid",
                  "set_aafs_fullscreen", "set_appserver_phone", "set_speedlimit_log",

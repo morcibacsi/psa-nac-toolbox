@@ -12,12 +12,13 @@ APP_GROUPS = {
     "aanav": ("aanav_install", "aanav_settings", "aanav_remove"),
     "aawifi": ("aawifi_install", "aawifi_settings", "aawifi_events", "aawifi_remove"),
     "aafs": ("aafs_install", "aafs_settings", "aafs_remove"),
+    "aatemp": ("aatemp_install", "aatemp_settings", "aatemp_remove"),
     "texts": ("texts_install", "texts_settings", "texts_remove"),
     "appserver": ("appserver_install", "appserver_elm327", "appserver_remove"),
     "usbupdate": ("usbupdate_install", "usbupdate_remove"),
 }
 # Listed under a heading of their own, as on the NAC settings page
-ANDROID_AUTO = ("aawifi", "aafs", "aanav")
+ANDROID_AUTO = ("aawifi", "aafs", "aatemp", "aanav")
 # Pages of their own: other people's add-ons, kept apart from our apps
 EXTERNAL = {"ext-unchained": "NAC UNCHAINED"}
 TASK_APP = {task: app for app, tasks in APP_GROUPS.items() for task in tasks}
@@ -88,8 +89,11 @@ TEXT = {
     "aawifi_events": TaskText("Wireless Android Auto event log", "See what wireless Android Auto did and why, without SSH.", "Show log"),
     "aawifi_remove": TaskText("Remove Wireless Android Auto", "Remove wireless Android Auto support from the NAC.", "Remove app"),
     "aafs_install": TaskText("Install Android Auto full screen", "Show Android Auto across the whole screen instead of a window.", "Install app"),
-    "aafs_settings": TaskText("Configure Android Auto full screen", "Turn full screen and the outside temperature over it on or off.", "Save settings"),
+    "aafs_settings": TaskText("Configure Android Auto full screen", "Turn full screen on or off.", "Save settings"),
     "aafs_remove": TaskText("Remove Android Auto full screen", "Go back to the factory Android Auto window and remove the add-on.", "Remove app"),
+    "aatemp_install": TaskText("Install Outside temperature", "Show the outside temperature in a small box over Android Auto.", "Install app"),
+    "aatemp_settings": TaskText("Configure Outside temperature", "Turn it on or off, and choose its place on the screen.", "Save settings"),
+    "aatemp_remove": TaskText("Remove Outside temperature", "Take the temperature off Android Auto and remove the add-on.", "Remove app"),
     "texts_install": TaskText("Install Texts", "Show your own words in the NAC's interface. Edit texts installs this too.", "Install app"),
     "texts_settings": TaskText("Switch Texts on or off", "Show your own texts or the NAC's, from its next start.", "Save settings"),
     "texts_remove": TaskText("Remove Texts", "Go back to the NAC's own texts and delete your changes.", "Remove app"),

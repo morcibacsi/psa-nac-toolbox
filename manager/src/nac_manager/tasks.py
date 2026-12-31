@@ -28,6 +28,8 @@ from nac_manager.actions.aawifi import SETTING_PARAMS as AAWIFI_PARAMS
 from nac_manager.actions.aawifi import load_settings_values as load_aawifi_values
 from nac_manager.actions.aafs import SETTING_PARAMS as AAFS_PARAMS
 from nac_manager.actions.aafs import load_settings_values as load_aafs_values
+from nac_manager.actions.aatemp import SETTING_PARAMS as AATEMP_PARAMS
+from nac_manager.actions.aatemp import load_settings_values as load_aatemp_values
 from nac_manager.actions.texts import SETTING_PARAMS as TEXTS_PARAMS
 from nac_manager.actions.texts import load_settings_values as load_texts_values
 from nac_manager.actions.appserver import INSTALL_PARAMS as APPSERVER_INSTALL_PARAMS
@@ -665,8 +667,8 @@ TASKS: list[Task] = [
             "library is loaded into AndroidAutoApp, and AndroidAutoApp, Bluetooth and the Android Auto "
             "service are restarted once. The two side columns move "
             "off the screen while Android Auto is in front (copies of their QML mounted from /run, "
-            "their process restarted once), so the edges belong to Android Auto; the outside temperature "
-            "can stay as a small box (in the settings). Switched off, all "
+            "their process restarted once), so the edges belong to Android Auto. The app Outside temperature in "
+            "Android Auto can show the temperature they had. Switched off, all "
             "of it is undone: the factory window again. "
             "Nothing on the root filesystem changes. Needs SSH."
         ),
@@ -677,10 +679,9 @@ TASKS: list[Task] = [
         name="Android Auto full screen: settings",
         category="Custom",
         description=(
-            "Switch Android Auto full screen on or off, and the outside temperature shown over it (with its "
-            "position): writes /Data/mnt-wt/custom/etc/aafs.conf and "
+            "Switch Android Auto full screen on or off: writes /Data/mnt-wt/custom/etc/aafs.conf and "
             "applies it. Switching restarts AndroidAutoApp, Bluetooth and the Android Auto service "
-            "(a connected phone reconnects); the temperature needs no restart, only Android Auto opened again. Saving also "
+            "(a connected phone reconnects); saving without a change restarts nothing. Saving also "
             "retries a library build that was undone after AndroidAutoApp failed with it. The form "
             "is filled from the NAC's settings."
         ),
@@ -698,6 +699,44 @@ TASKS: list[Task] = [
         params=[ActionParam("keep_settings", "Keep the settings file", type="bool", required=False,
                             default=True)],
         steps=[TaskStep("aafs_remove", "Switch off and delete",
+                        params=lambda v: {"keep_settings": v.get("keep_settings", True)})],
+    ),
+    Task(
+        id="aatemp_install",
+        name="Outside temperature in Android Auto: install",
+        category="Custom",
+        description=(
+            "Shows the outside temperature in a small box over Android Auto (see docs/research/AA_FULLSCREEN.md). "
+            "On 800x480 the box is drawn in Android Auto's own window (a copy of its QML, mounted from /run) and "
+            "the temperature is read from the car's CAN frame 0x0F6 through the App service, which has to be "
+            "installed. On 1920x720 the side column shows the temperature already; only Android Auto full screen "
+            "hides it, and then draws the box. Copies 67-aatemp.sh and its files and writes the default settings "
+            "(off) if there are none. Restarts nothing; the root filesystem doesn't change."
+        ),
+        steps=[TaskStep("aatemp_install", "Install and apply")],
+    ),
+    Task(
+        id="aatemp_settings",
+        name="Outside temperature in Android Auto: settings",
+        category="Custom",
+        description=(
+            "Switch the outside temperature over Android Auto on or off and choose its place: writes "
+            "/Data/mnt-wt/custom/etc/aatemp.conf and applies it. Restarts nothing. Switched on for the first time, "
+            "it may need one restart of the NAC on 800x480. The form is filled from the NAC's settings."
+        ),
+        params=list(AATEMP_PARAMS),
+        load_values=load_aatemp_values,
+        steps=[TaskStep("aatemp_settings", "Write the settings and apply",
+                        params=lambda v: {p.name: v[p.name] for p in AATEMP_PARAMS})],
+    ),
+    Task(
+        id="aatemp_remove",
+        name="Outside temperature in Android Auto: remove",
+        category="Custom",
+        description="Take the outside temperature off Android Auto and delete the app's files.",
+        params=[ActionParam("keep_settings", "Keep the settings file", type="bool", required=False,
+                            default=True)],
+        steps=[TaskStep("aatemp_remove", "Switch off and delete",
                         params=lambda v: {"keep_settings": v.get("keep_settings", True)})],
     ),
     Task(

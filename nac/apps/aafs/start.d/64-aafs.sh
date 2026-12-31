@@ -4,8 +4,7 @@
 # (Tasks > Android Auto full screen). See docs/research/AA_FULLSCREEN.md.
 #
 # Settings: /Data/mnt-wt/custom/etc/aafs.conf (FULLSCREEN=1 to switch it on;
-# the side columns then also move away while Android Auto is in front;
-# TEMPERATURE=1 keeps the outside temperature over it, at TEMP_X, TEMP_Y).
+# the side columns then also move away while Android Auto is in front).
 #
 # With FULLSCREEN=1 (only on the firmwares it was made for, 42.01.72.32,
 # 42.03.31.32 and 42.03.33.42: the SHA-256 of libAAutoHMILib is checked first,
@@ -27,9 +26,9 @@
 #     (below the screen and transparent while the status line is in its
 #     projection state, "SMALL", and the main menu isn't over it),
 #     bind-mounted over the originals, and the process that draws them
-#     (ovip-sys-hmi-uifwkappprocess.service) restarted. The left one reads the
-#     TEMP... settings itself each time Android Auto comes to the front, so
-#     they need no restart.
+#     (ovip-sys-hmi-uifwkappprocess.service) restarted. The left one can
+#     show the outside temperature over Android Auto: share/aatemp/column.qml
+#     of the app aatemp, if it's there.
 # With FULLSCREEN=0 all of that is undone, with the same restarts, but only if
 # anything was on. Nothing on the root filesystem changes; a reboot without
 # this script leaves the NAC as it came. Nothing is restarted when the NAC
@@ -99,6 +98,7 @@ TURN=/run/nac-aafs.turn   # this script has had LOCK since the boot
 PROC=/proc
 SETTLE=20   # seconds AndroidAutoApp must stay up patched
 COLUMNS_SETTLE=10
+OVER=/Data/mnt-wt/custom/share/aatemp/column.qml   # drawn by the left column over Android Auto
 
 # the early step (--early): see "before the first start"
 ARMED=/Data/mnt-wt/custom/var/aafs.armed
@@ -233,68 +233,42 @@ COL_INSERT='    // nac-uart-manager (Android Auto full screen): off the screen w
         onSgnFocusLost: aafsMenu = true
         onSgnFocusGained: aafsMenu = false
     }'
-# The outside temperature over Android Auto: the column shrinks to a small box with the
-# values of the stock group (its children: anchor, number, ice warning, unit)
-COL_LEFT='    property bool aafsShow: false
-    property int aafsX: 1670
-    property int aafsY: 36
-    property var aafsParts: groupTemperature.item ? groupTemperature.item.children : []
-    property bool aafsPill: aafsHide && aafsShow && aafsParts.length > 3 && aafsParts[1].visible
-    function aafsRead() {
+# Another app's item over Android Auto: that app's file (OVER) is made into an item here, and
+# the column's window shrinks to it while it is "shown" (at atX, atY, boxWidth x boxHeight).
+# Looked at when Android Auto comes to the front and every 5 s there, so a new, changed or
+# deleted file needs no restart. aatemp's is the outside temperature.
+COL_LEFT='    property string aafsOverText: ""
+    property var aafsOver: null
+    property bool aafsOverShown: aafsHide && aafsOver !== null && aafsOver.shown
+    function aafsLoad() {
         var r = new XMLHttpRequest()
         r.onreadystatechange = function() {
-            if (r.readyState !== XMLHttpRequest.DONE || !r.responseText) return
-            var v = { TEMPERATURE: 0, TEMP_X: 1670, TEMP_Y: 36 }
-            r.responseText.split(String.fromCharCode(10)).forEach(function(line) {
-                var at = line.indexOf("=")
-                var key = line.substring(0, at).trim()
-                var n = parseInt(line.substring(at + 1), 10)
-                if (at > 0 && v[key] !== undefined && n >= 0) v[key] = n
-            })
-            aafsX = Math.min(v.TEMP_X, 1780)
-            aafsY = Math.min(v.TEMP_Y, 668)
-            aafsShow = v.TEMPERATURE === 1
+            if (r.readyState !== XMLHttpRequest.DONE || r.responseText === aafsOverText) return
+            var old = aafsOver
+            aafsOver = null
+            if (old) old.destroy()
+            aafsOverText = r.responseText
+            if (!aafsOverText) return
+            try { aafsOver = Qt.createQmlObject(aafsOverText, idLWHDScreenUILogicZ5, "aatemp-column") }
+            catch (e) { console.log("nac-aafs: " + e) }
         }
-        r.open("GET", "file:///Data/mnt-wt/custom/etc/aafs.conf")
+        r.open("GET", "file://'$OVER'")
         r.send()
     }
-    onAafsHideChanged: if (aafsHide) aafsRead()
-    Component.onCompleted: aafsRead()
+    onAafsHideChanged: if (aafsHide) aafsLoad()
+    Component.onCompleted: aafsLoad()
+    Timer { interval: 5000; repeat: true; running: aafsHide; onTriggered: aafsLoad() }
     states: State {
-        when: aafsPill
-        PropertyChanges { target: idLWHDScreenUILogicZ5; x: aafsX; y: aafsY; width: 140; height: 52; opacity: 1 }
-        PropertyChanges { target: groupTemperature.parent.parent; opacity: 0; enabled: false }
-    }
-    Rectangle {
-        anchors.fill: parent
-        visible: aafsPill
-        radius: height / 2
-        color: "#E6101010"
-        border.color: "#B0B0B0"
-        border.width: 2
-        Row {
-            anchors.centerIn: parent
-            spacing: 3
-            Text {
-                id: aafsValue
-                text: aafsPill ? aafsParts[1].text : ""
-                color: "white"
-                font.family: Style.ambiance.specific_statusline_temperature_font_family
-                font.pixelSize: 36
-            }
-            Text {
-                anchors.baseline: aafsValue.baseline
-                text: aafsPill ? aafsParts[3].text : ""
-                color: "white"
-                font.family: Style.ambiance.specific_statusline_temperature_font_family
-                font.pixelSize: 22
-            }
-            Image {
-                anchors.verticalCenter: parent.verticalCenter
-                source: "image://ambiance/1305_Snow"
-                visible: aafsPill && aafsParts[2].visible
-            }
+        when: aafsOverShown
+        PropertyChanges {
+            target: idLWHDScreenUILogicZ5
+            x: aafsOver ? aafsOver.atX : 0
+            y: aafsOver ? aafsOver.atY : 0
+            width: aafsOver ? aafsOver.boxWidth : 320
+            height: aafsOver ? aafsOver.boxHeight : 0
+            opacity: 1
         }
+        PropertyChanges { target: groupTemperature.parent.parent; opacity: 0; enabled: false }
     }'
 # The NAC hides its clock while the state is SMALL
 COL_RIGHT='    states: State {

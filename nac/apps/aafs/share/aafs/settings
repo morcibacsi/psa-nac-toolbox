@@ -4,16 +4,12 @@
 # src/nac_manager/aafs.py (tests/test_aafs.py checks they agree).
 # A change runs start.d/64-aafs.sh again, as the manager's apply does:
 # switching it on or off restarts AndroidAutoApp, Bluetooth and the Android
-# Auto service. TEMPERATURE, TEMP_X and TEMP_Y restart nothing: the left side
-# column reads them when Android Auto comes to the front.
+# Auto service.
 # Installed by nac-uart-manager or a USB stick from
 # nac/apps/aafs/share/aafs/settings.
 # Must keep LF line endings.
 title=Android Auto full screen
 file=etc/aafs.conf
 apply=restart start.d/64-aafs.sh
-# KEY        TYPE  RANGE    DEFAULT  LABEL
-FULLSCREEN   bool  -        0        "Android Auto on the whole screen (switching restarts Bluetooth)"
-TEMPERATURE  bool  -        0        "Outside temperature over full-screen Android Auto"
-TEMP_X       int   0..1780  1670     "Outside temperature: left edge (pixels)"
-TEMP_Y       int   0..668   36       "Outside temperature: top edge (pixels)"
+# KEY        TYPE  RANGE  DEFAULT  LABEL
+FULLSCREEN   bool  -      0        "Android Auto on the whole screen (switching restarts Bluetooth)"

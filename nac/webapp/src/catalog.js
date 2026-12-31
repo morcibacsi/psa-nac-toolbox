@@ -5,8 +5,8 @@ import {t, tn} from './i18n.js';
 // By phone: everything a phone system does is under its own tile, whichever app does it.
 // The apps keep their identities for POSTs, and any of them may be missing.
 const platforms = [
-    {key: '#android', title: 'Android Auto', wireless: 'aawifi', display: 'aafs', directions: 'aanav',
-        main: ['aawifi/WIRELESS', 'aafs/FULLSCREEN', 'aafs/TEMPERATURE', 'aanav/ENABLED', 'aanav/TRACK_PROJECTION'],
+    {key: '#android', title: 'Android Auto', wireless: 'aawifi', display: 'aafs', temperature: 'aatemp', directions: 'aanav',
+        main: ['aawifi/WIRELESS', 'aafs/FULLSCREEN', 'aatemp/ENABLED', 'aanav/ENABLED', 'aanav/TRACK_PROJECTION'],
         experimental: ['aanav/LANES', 'aanav/LANE_TEXT', 'aanav/MUSIC_DUCK', 'aanav/LANE_TEST']}
 ];
 // The recording switches, in the Logs view
@@ -50,7 +50,7 @@ function split(parent, key, title, select) {
 }
 
 function platformTile(platform, byId) {
-    const members = [platform.wireless, platform.display, platform.directions].map(byId).filter(Boolean);
+    const members = [platform.wireless, platform.display, platform.temperature, platform.directions].map(byId).filter(Boolean);
     if (!members.length) { return null; }
     const elsewhere = isIn(RECORDING);
     const all = rowsOf(members).filter(row => !elsewhere(row));
@@ -112,7 +112,7 @@ export function catalog(apps) {
     const placed = ['speedlimit', 'topswipe', 'texts', 'usbupdate', 'updateunlock', 'appserver'];
     platforms.forEach(platform => {
         const item = platformTile(platform, byId);
-        placed.push(platform.wireless, platform.display, platform.directions);
+        placed.push(platform.wireless, platform.display, platform.temperature, platform.directions);
         if (item) { tiles.push(item); }
     });
     // A group with one app is that app's tile

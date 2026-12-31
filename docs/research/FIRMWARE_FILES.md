@@ -54,7 +54,8 @@ From every firmware to be supported, with their full paths:
 | `/usr/lib/ovip/AAuto/libAAutoHMILib.so.1.0.0` | Full screen | patched in memory |
 | `/usr/lib/ovip/Android/libAndroidAutoAppLogic.so` | Full screen | patched in memory |
 | `/usr/bin/conn_AndroidAutoProjection.out` | Full screen, Turns, Wireless | patched in memory; our libraries are loaded into it |
-| `/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml` and `RWHDScreenUILogicZ5.qml` | Full screen (hiding the side columns) | changed copy mounted over it |
+| `/media/datastore/ui/HMIApplications/UIFramework/UIFwkApplications/HMIInternalApplication/qml/StatusBar/LWHDScreenUILogicZ5.qml` and `RWHDScreenUILogicZ5.qml` | Full screen (hiding the side columns), Outside temperature on 1920x720 | changed copy mounted over it |
+| `/media/datastore/ui/HMIApplications/AAuto/qml/AAutoHMILib/INTERNET_0033SkinLogic.qml` | Outside temperature on 800x480 | changed copy mounted over it |
 | `/usr/lib/cinemo/libNmeAndroidAuto.so` | Turns (lanes), Wireless | patched in memory, calls replaced |
 | `/usr/lib/libNmeSDK.so` | Turns | two functions wrapped |
 | `/usr/lib/libNmeBaseClasses.so` | Wireless | one function replaced, an object's function table changed |
@@ -333,7 +334,7 @@ These can also differ in another firmware. Nothing is changed in them:
 | What | Used by |
 |---|---|
 | `/dev/input/event0` (`lvds_ts.ko`), `/dev/vuc_sim` (`ntw.ko`) | Swipe volume |
-| `/dev/vuc_spy` | App service (car data) |
+| `/dev/vuc_spy` | App service (car data, also for Outside temperature on 800x480) |
 | `/usr/lib/libpersistence_client_library.so.7` | `nac-urlpsa` (start page) |
 | `com.contiautomotive.sensor` (`SensorFramework`) | Turns, Speed limits (GPS and sending) |
 | `com.contiautomotive.AAPService`, `Bluetooth.MgrService`, `Serial.Manager`, `TelephonyService` | Wireless, App service |

@@ -46,7 +46,10 @@ def test_large_images_are_split_on_fat_only():
     fat = UsbDrive("/dev/sda1", "/m", "vfat", True)
     parts = image_parts(big, fat)
     assert [p[0] for p in parts] == ["p4.img.000", "p4.img.001", "p4.img.002"]
-    assert parts[1][1] == "dd if=/dev/mmcblk1p4 bs=1M skip=2048 count=2048 2>/dev/null"
+    # In sequence from one descriptor: the NAC's dd reads other data with skip= beyond 4 GiB
+    script = backup_usb.job_script("/m/bk", parts, big.device)
+    assert "skip=" not in script and script.count("exec 3< /dev/mmcblk1p4\n") == 1
+    assert script.count("dd bs=1048576 count=2048 <&3") == 3
     assert image_parts(big, UsbDrive("/dev/sda1", "/m", "ext4", True)) == [("p4.img", big.read_cmd)]
     big.block_device = False
     with pytest.raises(BackupError, match="4 GiB"):
@@ -151,12 +154,20 @@ def test_usb_backup_writes_verifies_splits_and_resumes(nac):
     again = run_usb_backup(nac, ["nand", "emmc-boot"], folder_name="bk")  # type: ignore[arg-type]
     assert again.saved == [] and len(again.skipped) == 6
 
+    # Split parts of a backup from before the fix hold wrong data: copied again
+    del manifest["images"]["mmcblk1p1.img"]["read_in_sequence"]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    (folder / "mmcblk1p1.img.002").write_bytes(b"x" * (MiB // 2))
+    redone = run_usb_backup(nac, ["nand", "emmc-boot"], folder_name="bk")  # type: ignore[arg-type]
+    assert redone.saved == ["mmcblk1p1.img"]
+    assert b"".join(p.read_bytes() for p in parts) == nac.data["mmcblk1p1"]
+
 
 def test_usb_backup_detects_a_bad_copy_and_leaves_no_part_files(nac, monkeypatch):
     real_script = backup_usb.job_script
 
-    def corrupting(folder, parts):  # damage the file between writing and reading back
-        script = real_script(folder, parts)
+    def corrupting(folder, parts, device):  # damage the file between writing and reading back
+        script = real_script(folder, parts, device)
         return script.replace("sync\n", "sync\nprintf X >> 'mtd0-nba.bin.part'\n", 1)
 
     monkeypatch.setattr(backup_usb, "job_script", corrupting)

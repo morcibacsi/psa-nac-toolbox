@@ -305,7 +305,8 @@ network. The NAC mounts USB drives read-only; the drive is remounted read-write 
 and read-only again afterwards. Each image is hashed while it is read, then read back from the
 drive (after dropping the page cache) and hashed again; only matching copies are kept. On FAT
 drives, images over 4 GiB are split into 2 GiB parts (`name.img.000`, `.001`, ...; join them with
-`cat` or `copy /b`). The backup goes into `nac-backup-<time>/` on the drive.
+`cat` or `copy /b`). Such parts made before 2027 are wrong beyond 4 GiB although their checksums
+match: run the backup again with the same folder to copy them again. The backup goes into `nac-backup-<time>/` on the drive.
 
 ```bash
 python -m nac_manager.backup --list               # also shows the USB drive(s) on the NAC

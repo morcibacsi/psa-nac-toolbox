@@ -12,6 +12,8 @@ SSH connection doesn't stop it; the PC polls it):
   3. the PC compares both hashes, then renames .part -> final name
 FAT drives cap files at 4 GiB, so larger eMMC partitions are written as
 2 GiB parts (<name>.000, .001, ...: `cat` / `copy /b` them back together).
+The parts are read one after the other from a device opened once, never with
+"dd skip=": beyond 4 GiB the NAC's busybox silently reads other data with it.
 
 The NAC mounts USB drives read-only; the drive is remounted read-write for
 the backup and back to read-only afterwards. The backup goes into
@@ -110,7 +112,8 @@ def pick_drive(drives: list[UsbDrive], mount: str | None = None) -> UsbDrive:
 # --- What to write ---------------------------------------------------------------
 
 def image_parts(image: BackupImage, drive: UsbDrive) -> list[tuple[str, str]]:
-    """(file name, NAC read command) for each file the image is stored in."""
+    """(file name, NAC read command) for each file the image is stored in. The commands
+    of a split image read on from descriptor 3, opened by job_script."""
     if not drive.is_fat or image.size <= FAT_FILE_MAX:
         return [(image.filename, image.read_cmd)]
     if not image.block_device:
@@ -118,11 +121,11 @@ def image_parts(image: BackupImage, drive: UsbDrive) -> list[tuple[str, str]]:
     part = PART_MIB * 1024 * 1024
     count = -(-image.size // part)
     return [(f"{image.filename}.{i:03d}",
-             f"dd if={image.device} bs=1M skip={i * PART_MIB} count={PART_MIB} 2>/dev/null")
+             f"dd bs=1048576 count={PART_MIB} <&3 2>/dev/null")
             for i in range(count)]
 
 
-def job_script(folder: str, parts: list[tuple[str, str]]) -> str:
+def job_script(folder: str, parts: list[tuple[str, str]], device: str) -> str:
     """Shell script that copies and verifies one image (see module doc)."""
     d = shell_quote(folder)
     lines = [
@@ -130,6 +133,8 @@ def job_script(folder: str, parts: list[tuple[str, str]]) -> str:
         f"cd {d} || exit 91",
         f"rm -f {_STATUS} {_STATUS}.tmp; : > {_STATUS}.tmp",
     ]
+    if len(parts) > 1:
+        lines.append(f"exec 3< {device}")
     for name, read_cmd in parts:
         q = shell_quote(name + ".part")
         lines += [
@@ -174,6 +179,9 @@ def verify_parts(image: BackupImage, names: list[str], status: dict[str, dict]) 
                               f"(read {s.get('stream_sha') or 'none'}, drive {s['check_sha'] or 'unreadable'})"
                               " - the drive may have disconnected (see dmesg)")
         out.append({"file": name, "size": s["size"], "sha256": s["check_sha"]})
+    size = sum(p["size"] for p in out)
+    if image.block_device and size != image.size:
+        raise BackupError(f"{image.name}: {size} bytes copied instead of {image.size}")
     return out
 
 
@@ -190,7 +198,7 @@ def copy_image(ssh: NacSsh, image: BackupImage, folder: str, parts: list[tuple[s
                on_bytes: Callable[[int, bool], None] | None = None,
                cancel: threading.Event | None = None) -> list[dict]:
     """Run the job for one image on the NAC; returns the verified parts."""
-    ssh.run_text(f"cat > {_JOB}", job_script(folder, parts).encode())
+    ssh.run_text(f"cat > {_JOB}", job_script(folder, parts, image.device).encode())
     pid = ssh.run_text(f"rm -f {_STATUS}; setsid sh {_JOB} > {_LOG} 2>&1 < /dev/null & echo $!").strip()
     if not pid.isdigit():
         raise BackupError(f"Could not start the copy job on the NAC: {pid}")
@@ -288,6 +296,7 @@ def run_usb_backup(ssh: NacSsh, groups: list[str] | tuple[str, ...], mount: str 
                 entry["sha256"] = verified[0]["sha256"]
             else:
                 entry["parts"] = verified
+                entry["read_in_sequence"] = True
             done_images[image.filename] = entry
             _write_manifest(ssh, folder, manifest)
             result.saved.append(image.filename)
@@ -319,6 +328,8 @@ def _already_done(image: BackupImage, done: dict[str, dict], existing: dict[str,
     entry = done.get(image.filename)
     if not entry:
         return False
+    if entry.get("parts") and not entry.get("read_in_sequence"):
+        return False  # made with "dd skip=": wrong data beyond 4 GiB
     files = entry.get("parts") or [{"file": image.filename, "size": entry["size"]}]
     return all(existing.get(p["file"]) == p["size"] for p in files)
 

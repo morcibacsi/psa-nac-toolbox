@@ -12,7 +12,7 @@ from textual import work
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Checkbox, Collapsible, Input, Label, OptionList, RichLog, Select, Static
+from textual.widgets import Button, Checkbox, Collapsible, Input, Label, Link, OptionList, RichLog, Select, Static
 from textual.widgets.option_list import Option
 
 from nac_manager import usbupdate as uu
@@ -83,6 +83,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
     #task-detail { height: 2fr; scrollbar-size-vertical: 1; }
     #task-title { text-style: bold; color: $accent; }
     #task-desc { margin-bottom: 1; }
+    #task-link { display: none; margin-bottom: 1; }
     #task-context { height: auto; color: $text-muted; margin-bottom: 1; }
     #task-preview { height: auto; margin-bottom: 1; }
     #task-app-actions { height: auto; }
@@ -136,6 +137,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             with VerticalScroll(id="task-detail"):
                 yield Static("Select a task", id="task-title")
                 yield Static("", id="task-desc")
+                yield Link("", id="task-link")
                 yield Static("", id="task-context")
                 yield Button("Back to app", id="btn-task-back")
                 yield Button("Set up updater", id="btn-task-updater")
@@ -326,6 +328,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self.query_one("#task-title", Static).update(escape(uu.APP_NAMES[app]) if app else "No matching tasks")
         for selector in ("#task-desc", "#task-values-source", "#task-preview"):
             self.query_one(selector, Static).update("")
+        self.query_one("#task-link", Link).display = False
         self.query_one("#btn-task-back", Button).display = False
         self.query_one("#btn-task-run", Button).display = False
         self.query_one("#task-technical", Collapsible).display = False
@@ -365,6 +368,9 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             f"{escape(copy.title)}  [{_DANGER_STYLE[danger]}]({badge})[/]"
         )
         self.query_one("#task-desc", Static).update(escape(copy.summary))
+        link = self.query_one("#task-link", Link)
+        link.text = link.url = copy.url
+        link.display = bool(copy.url)
         self.query_one("#task-description-full", Static).update(escape(task.description))
         technical = self.query_one("#task-technical", Collapsible)
         technical.display = True

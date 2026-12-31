@@ -65,6 +65,7 @@ class TaskText:
     title: str
     summary: str
     button: str
+    url: str = ""  # a link below the summary
 
 
 TEXT = {
@@ -76,7 +77,8 @@ TEXT = {
     "ping": TaskText("Check network reachability", "Check whether the PC and NAC can reach each other.", "Check network"),
     "diagnostics": TaskText("Collect diagnostics", "Read device and connection information for troubleshooting.", "Collect diagnostics"),
     "backup": TaskText("Back up firmware", "Copy the selected firmware partitions to your PC or a USB stick.", "Start backup"),
-    "emulator_dump": TaskText("Dump the NAC for the emulator", "Copy the NAC's system to this PC or a USB drive, in the format the PSA NAC Emulator needs.", "Start dump"),
+    "emulator_dump": TaskText("Dump the NAC for the emulator", "Copy the NAC's system to this PC or a USB drive, in the format the PSA NAC Emulator needs.", "Start dump",
+                              "https://github.com/DrumSlayers/psa-nac-emulator"),
     "cluster_test": TaskText("Send a test track to the cluster", "Show a custom title on the instrument cluster (MATT) at a chosen signal-ID offset, to test the cluster export.", "Send to cluster"),
     "topswipe_install": TaskText("Install Swipe volume", "Install the app that changes volume with a swipe.", "Install app"),
     "topswipe_settings": TaskText("Configure Swipe volume", "Choose where and how a swipe changes volume.", "Save settings"),

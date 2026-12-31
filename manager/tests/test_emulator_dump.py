@@ -308,6 +308,33 @@ async def test_task_offers_this_pc_and_every_drive(tmp_path):
         assert dest().value == tasks._raw["emulator_dump"]["dest"] == "pc"
 
 
+async def test_task_links_to_the_emulator(tmp_path, monkeypatch):
+    from nac_manager.tui.app import NACManagerApp
+    from textual.widgets import Link
+
+    cfg = AppConfig()
+    cfg.journal.path = str(tmp_path / "j.db")
+    app = NACManagerApp(cfg)
+    opened = []
+    monkeypatch.setattr(app, "open_url", lambda url, **_: opened.append(url))
+    async with app.run_test(size=(120, 40)) as pilot:
+        tasks = app.query_one("TasksScreen")
+        app.query_one("TabbedContent").active = app.query_one("TasksScreen").parent.id
+        await pilot.pause()
+        await tasks._show_task(get_task("emulator_dump"))
+        await pilot.pause()
+        link = app.query_one("#task-link", Link)
+        assert str(link.render()) == "https://github.com/DrumSlayers/psa-nac-emulator"
+        await pilot.click("#task-link")
+        assert opened == ["https://github.com/DrumSlayers/psa-nac-emulator"]
+        await tasks._show_task(get_task("ping"))
+        assert not link.display
+        await tasks._show_task(get_task("emulator_dump"))
+        assert link.display
+        await tasks._show_overview("texts")
+        assert not link.display
+
+
 def test_action_sends_the_choice_to_the_right_place(monkeypatch, tmp_path):
     from nac_manager.actions import emulator_dump as action
     from nac_manager.models import ActionStatus, JournalEntry

@@ -157,7 +157,7 @@ class PackagePicker(ModalScreen[Path | None]):
 
 
 class FolderPicker(ModalScreen[Path | None]):
-    """Choose a mounted drive or any local folder (for the setup USB task)."""
+    """Choose a mounted drive or any local folder."""
 
     BINDINGS = [Binding("escape", "cancel", show=False, description="Cancel"),
                 Binding("backspace", "up", show=False, description="Up")]
@@ -186,7 +186,7 @@ class FolderPicker(ModalScreen[Path | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="folder-picker-box"):
-            yield Static("Choose a drive or folder for nac-setup/", id="folder-picker-title")
+            yield Static("Choose a drive or folder", id="folder-picker-title")
             yield self._location
             yield self._listing
             yield self._message

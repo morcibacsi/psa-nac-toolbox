@@ -120,6 +120,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         # tasks with load_values: id -> the user edited the form since it was filled
         self._edited: dict[str, bool] = {}
         self._loaded: dict[str, bool] = {}  # id -> values were read from the NAC
+        self._options_read: dict[str, dict[str, list[tuple[str, str]]]] = {}  # id -> from Task.load_options
 
     # --- Layout ----------------------------------------------------------------
 
@@ -214,7 +215,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._refresh_prompts()
         self._request_inventory()
         task = self._current
-        if task and (task.load_values or task.read_current) and not self._loaded.get(task.id):
+        if task and (task.load_values or task.read_current or task.load_options) and not self._loaded.get(task.id):
             self._start_loading(task)  # e.g. just connected: try again
         self._update_context()
         self._update_plan()
@@ -396,6 +397,13 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             if p.type == "bool":
                 value = saved.get(p.name, p.default)
                 field = Checkbox("", value=bool(value), id=wid)
+            elif p.options:
+                options = self._param_options(task, p)
+                value = saved.get(p.name, p.default)
+                if value not in [v for v, _ in options]:
+                    value = p.default
+                field = Select([(lab, v) for v, lab in options], value=value, allow_blank=False,
+                               compact=True, id=wid)
             elif p.choices:
                 value = p.default if task.read_current else saved.get(p.name, p.default)
                 field = Select([(v, v) for v in p.choices], value=value, allow_blank=False,
@@ -409,7 +417,12 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             field.param_name = p.name  # type: ignore[attr-defined]
             field.param_type = p.type  # type: ignore[attr-defined]
             saved[p.name] = value
-            if p.type in ("package_path", "folder"):
+            if p.options and task.load_options:
+                refresh = Button("Refresh", id=f"refresh-{wid}", classes="package-browse")
+                rows.append(Horizontal(label, Static("", classes="form-error", id=f"te-{wid}"),
+                                       classes="form-row package-source-label"))
+                rows.append(Horizontal(field, refresh, classes="form-row"))
+            elif p.type in ("package_path", "folder"):
                 browse = Button("Browse…", id=f"browse-{wid}", classes="package-browse")
                 rows.append(Horizontal(label, classes="form-row package-source-label"))
                 rows.append(Horizontal(field, browse, classes="form-row"))
@@ -444,11 +457,14 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             await form.mount(collapsible)
             self._group_widgets[group] = collapsible
         self.query_one("#task-values-source", Static).update("")
-        if task.load_values or task.read_current:
+        if task.load_values or task.read_current or task.load_options:
             self._start_loading(task)
         self._update_plan()
 
-    # --- Current values from the NAC (Task.load_values) ---------------------------
+    def _param_options(self, task: Task, p: Any) -> list[tuple[str, str]]:
+        return [*(p.options or []), *self._options_read.get(task.id, {}).get(p.name, [])]
+
+    # --- Current values from the NAC (Task.load_values, load_options) ---------------
 
     def _start_loading(self, task: Task) -> None:
         source = self.query_one("#task-values-source", Static)
@@ -456,6 +472,14 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             source.update("[dim]Values: your edits (not re-read from the NAC)[/]")
             return
         runner = self.manager.runner
+        if task.load_options:
+            if runner is None or not self.manager.connected:
+                self._apply_options(task, self._form_gen, {}, "Not connected, so the NAC couldn't be asked "
+                                    "for its USB drives.", False)
+                return
+            source.update("[dim]Reading from the NAC…[/]")
+            self._load_options(task, self._form_gen, runner)
+            return
         if runner is None or not self.manager.connected:
             source.update("[yellow]Values: defaults. Not connected, so the NAC's settings "
                           "couldn't be read.[/]")
@@ -476,6 +500,37 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
             if not task.read_current:
                 note += ": showing the defaults"
         self.app.call_from_thread(self._apply_loaded, task, gen, values, note, ok)
+
+    @work(thread=True, exit_on_error=False, group="task-load")
+    def _load_options(self, task: Task, gen: int, runner: Any) -> None:
+        try:
+            options, note = task.load_options(runner)  # type: ignore[misc]
+            ok = True
+        except Exception as e:  # reading must never take the UI down
+            options, note, ok = {}, f"Couldn't read from the NAC ({e})", False
+        self.app.call_from_thread(self._apply_options, task, gen, options, note, ok)
+
+    def _apply_options(self, task: Task, gen: int, options: dict[str, list[tuple[str, str]]], note: str,
+                       ok: bool) -> None:
+        if gen != self._form_gen or self._current is not task:
+            return
+        self._loaded[task.id] = ok
+        self._options_read[task.id] = options
+        raw = self._raw[task.id]
+        for p in task.params:
+            if not p.options:
+                continue
+            now = self._param_options(task, p)
+            if raw.get(p.name) not in [v for v, _ in now]:
+                raw[p.name] = p.default  # e.g. a drive that was unplugged
+            for select in self.query(f"#tp-{gen}-{p.name}"):
+                if isinstance(select, Select):
+                    # Back to the first entry, then to the user's: _field_changed ignores the first event
+                    select.set_options([(lab, v) for v, lab in now])
+                    select.value = raw[p.name]
+        style = "green" if options else "yellow"
+        self.query_one("#task-values-source", Static).update(f"[{style}]{escape(note)}[/]")
+        self._update_plan()
 
     def _apply_loaded(self, task: Task, gen: int, values: dict[str, Any] | None, note: str,
                       ok: bool) -> None:
@@ -647,6 +702,10 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 await self._show_task(get_task(UPDATE_TASK))
             elif self._nav_id and self._nav_id.startswith("app-"):
                 await self._show_overview(self._nav_id.removeprefix("app-"))
+            return
+        if button_id.startswith("refresh-tp-"):
+            if self._current:
+                self._start_loading(self._current)
             return
         if button_id.startswith("browse-tp-"):
             field = self.query_one(f"#{button_id.removeprefix('browse-')}", Input)

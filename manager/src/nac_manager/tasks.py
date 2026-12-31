@@ -19,6 +19,8 @@ from nac_manager import remote_files, secure_time
 from nac_manager.actions.base import ActionParam, ActionPlan
 from nac_manager.actions.registry import get_action, get_action_class
 from nac_manager.actions.backup import GROUP_PARAM_INFO, OUT_PARAM, USB_PARAM
+from nac_manager.actions.emulator_dump import PARAMS as EMULATOR_DUMP_PARAMS
+from nac_manager.emulator_dump import load_destinations
 from nac_manager.actions.topswipe import SETTING_PARAMS, load_settings_values
 from nac_manager.actions.aanav import SETTING_PARAMS as AANAV_PARAMS
 from nac_manager.actions.aanav import load_settings_values as load_aanav_values
@@ -83,6 +85,9 @@ class Task:
     load_values: Callable[[CommandRunner], tuple[Params | None, str]] | None = None
     # Display a live reading separately from the user's proposed changes.
     read_current: Callable[[CommandRunner], str] | None = None
+    # Read more entries for ActionParam.options from the NAC: ({param name: [(value,
+    # label), ...]}, note for the form). Run when the task is opened, and by Refresh.
+    load_options: Callable[[CommandRunner], tuple[dict[str, list[tuple[str, str]]], str]] | None = None
     # Optional read-only check on the NAC before asking the user to confirm a run.
     review: Callable[[Params, CommandRunner], str] | None = None
     # Heading for a collapsible group of ActionParams (group key, current form
@@ -398,6 +403,25 @@ TASKS: list[Task] = [
         steps=[TaskStep("backup_firmware", "Back up flash",
                         params=lambda v: dict(v))],
         read_only=True,
+    ),
+    Task(
+        id="emulator_dump",
+        name="Dump for the emulator",
+        category="Diagnostics",
+        description=(
+            "Copy the NAC's system in the format of the PSA NAC Emulator "
+            "(github.com/DrumSlayers/psa-nac-emulator): system.tar, the partitions in pieces of 256 MiB "
+            "and MD5SUMS. Give the finished folder to its setup.sh. Uses SSH (run Enable SSH access "
+            "first). About 6 GB, to this PC or to a USB drive on the NAC. Each file is checked with MD5; "
+            "on a USB drive all are read back at the end. Stop keeps the finished files, and running it "
+            "again continues. A dump to a USB drive goes on if the connection is lost: run it again to "
+            "follow it. Nothing on the NAC's flash is changed."
+        ),
+        params=EMULATOR_DUMP_PARAMS,
+        load_options=load_destinations,
+        steps=[TaskStep("emulator_dump", "Dump the NAC", params=lambda v: dict(v))],
+        read_only=True,
+        success_hint=lambda v: "On the emulator's PC:  ./nac-emu setup <the dump's folder>",
     ),
     Task(
         id="enable_ssh",

@@ -27,6 +27,9 @@ class ActionParam:
     # Suggested values, (value, label): offered in a list next to the field, which
     # still takes any other value (unlike choices).
     presets: list[tuple[str, str]] | None = None
+    # A fixed list to pick from, (value, label). Task.load_options can add to it what
+    # the NAC has at the moment, e.g. its USB drives.
+    options: list[tuple[str, str]] | None = None
     # Optional form section. Consecutive parameters with the same group are
     # rendered together in a collapsible Tasks-form block (e.g. one per app).
     group: str | None = None

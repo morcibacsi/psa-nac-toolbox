@@ -34,6 +34,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
 - **Programs for the NAC** — C sources in `nac/`, cross-compiled on a Linux build machine by `tools/build_nac.py` (see [nac/BUILD.md](../nac/BUILD.md))
 - **Screenshot** (over SSH) — save what a NAC display shows as PNG (Tasks → Take a screenshot, or `nac-screenshot`)
 - **Firmware backup** (over SSH) — raw NAND, UBI volumes and eMMC partitions, each SHA-256 verified end to end, resumable (Tasks → Back up firmware, or `nac-backup`)
+- **Dump for the NAC emulator** (over SSH) — the NAC's system in the format of the [PSA NAC Emulator](https://github.com/DrumSlayers/psa-nac-emulator), to this PC or to a USB drive on the NAC: see [below](#dump-for-the-nac-emulator)
 
 In **Tasks**, every task is listed, grouped by purpose (scroll for Files & transfers, Browser,
 Network & services and System); **Search tasks** narrows the list.
@@ -312,6 +313,33 @@ match: run the backup again with the same folder to copy them again. The backup 
 python -m nac_manager.backup --list               # also shows the USB drive(s) on the NAC
 python -m nac_manager.backup --usb                # default groups onto the USB drive
 python -m nac_manager.backup --usb --all --out nac-backup-<time>   # everything / resume
+```
+
+## Dump for the NAC emulator
+
+Tasks → Screen & diagnostics → **Dump the NAC for the emulator** makes the folder that the
+[PSA NAC Emulator](https://github.com/DrumSlayers/psa-nac-emulator) needs (`./nac-emu setup <folder>`).
+**Save to** offers this PC and every USB drive the NAC has mounted; **Refresh** looks again after you
+plug one in. Needs SSH.
+
+- **This PC:** the dump goes into `backups/nac-dump-<time>/`, or into the folder you choose. How long it
+  takes depends on the NAC's Wi-Fi: 40 minutes at 2.5 MB/s, but hours on a slow link. After a lost
+  connection it goes on by itself with the first missing file.
+- **USB drive:** goes into `nac-dump-<time>/` on the drive, several times faster. The NAC copies on its
+  own, so a lost connection or a closed manager doesn't stop it: run the task again to follow it. At
+  the end everything is read back from the drive and checked, and the drive is read-only again.
+
+The dump is about 6 GB: `system.tar`, the partitions mtd0, mmcblk1p1, p2 and p3 in pieces of 256 MiB,
+and `MD5SUMS`. Two options add what the emulator doesn't read: the other NAND and boot areas (~1.1 GB)
+and the maps partition (~26 GB). **Stop** keeps the finished files; the next run continues an
+unfinished dump of the same NAC, unless you untick that.
+
+A dump holds personal data (contacts, Wi-Fi keys, phone pairings, the car's identity): don't share it.
+
+```bash
+python -m nac_manager.emulator_dump --list                # files to copy, USB drives on the NAC
+python -m nac_manager.emulator_dump                       # to backups/ on this PC
+python -m nac_manager.emulator_dump --usb /media/<drive>  # to that USB drive
 ```
 
 ## Quick Start

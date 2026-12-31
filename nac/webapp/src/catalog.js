@@ -6,7 +6,7 @@ import {t, tn} from './i18n.js';
 // The apps keep their identities for POSTs, and any of them may be missing.
 const platforms = [
     {key: '#android', title: 'Android Auto', wireless: 'aawifi', display: 'aafs', directions: 'aanav',
-        main: ['aawifi/WIRELESS', 'aafs/FULLSCREEN', 'aanav/ENABLED', 'aanav/TRACK_PROJECTION'],
+        main: ['aawifi/WIRELESS', 'aafs/FULLSCREEN', 'aafs/TEMPERATURE', 'aanav/ENABLED', 'aanav/TRACK_PROJECTION'],
         experimental: ['aanav/LANES', 'aanav/LANE_TEXT', 'aanav/MUSIC_DUCK', 'aanav/LANE_TEST']}
 ];
 // The recording switches, in the Logs view

@@ -8,15 +8,17 @@ On the NAC:
                                               (LD_PRELOAD, by a systemd drop-in in /run)
     /Data/mnt-wt/custom/start.d/64-aafs.sh    the cfg over /home/root, the drop-in and the
                                               restarts, at every boot; all undone when off
-    /Data/mnt-wt/custom/etc/aafs.conf         the settings (FULLSCREEN)
+    /Data/mnt-wt/custom/etc/aafs.conf         the settings (the QML of the left side
+                                              column reads the TEMP... ones itself)
     /Data/mnt-wt/custom/etc/aafs.failed       AndroidAutoApp didn't stay up with this build
-    /Data/mnt-wt/custom/share/aafs/settings   what the NAC settings page shows (the on/off switch)
+    /Data/mnt-wt/custom/share/aafs/settings   what the NAC settings page shows
     /tmp/nac-aafs.state                       64-aafs.sh's last result
     /tmp/nac-aafs.log                         the library's report (one line per start)
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from nac_manager.shell.quoting import shell_quote
@@ -40,16 +42,25 @@ START_LOG = "/tmp/nac-custom/64-aafs.log"
 
 HELP = {
     "FULLSCREEN": "1 = Android Auto on the whole screen (switching restarts AndroidAutoApp and Bluetooth)",
+    "TEMPERATURE": "1 = the outside temperature over Android Auto (full screen only; no restart)",
+    "TEMP_X": "its left edge, screen pixels (0..1780); used when Android Auto is opened again",
+    "TEMP_Y": "its top edge, screen pixels (0..668)",
 }
 KEYS = tuple(HELP)
+RANGES = {"FULLSCREEN": (0, 1), "TEMPERATURE": (0, 1), "TEMP_X": (0, 1780), "TEMP_Y": (0, 668)}
+SWITCHES = tuple(key for key in KEYS if RANGES[key] == (0, 1))
 
 
 @dataclass
 class AafsSettings:
     FULLSCREEN: int = 0
+    TEMPERATURE: int = 0
+    TEMP_X: int = 1670
+    TEMP_Y: int = 36
 
     def errors(self) -> dict[str, str]:
-        return {key: "0 or 1" for key in KEYS if getattr(self, key) not in (0, 1)}
+        return {key: "0 or 1" if key in SWITCHES else f"{lo} to {hi}"
+                for key, (lo, hi) in RANGES.items() if not lo <= getattr(self, key) <= hi}
 
 
 def render_conf(s: AafsSettings) -> bytes:
@@ -67,15 +78,18 @@ def render_conf(s: AafsSettings) -> bytes:
 
 
 def parse_conf(text: str) -> AafsSettings:
-    """As the script reads it: KEY=0|1, the last one wins, anything else keeps the default."""
+    """As the script and the QML read it: KEY=0|1 or a number, the last one wins, anything
+    else keeps the default."""
     s = AafsSettings()
     for raw in text.splitlines():
         line = raw.strip()
         if line.startswith("#") or "=" not in line:
             continue
         key, value = (x.strip() for x in line.split("=", 1))
-        if key in KEYS and value[:1] in ("0", "1"):
+        if key in SWITCHES and value[:1] in ("0", "1"):
             setattr(s, key, int(value[0]))
+        elif key in KEYS and key not in SWITCHES and (number := re.match("[0-9]+", value)):
+            setattr(s, key, min(int(number[0]), RANGES[key][1]))
     return s
 
 

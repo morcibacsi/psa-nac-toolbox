@@ -42,7 +42,7 @@ def load_settings_values(runner: Any) -> tuple[dict[str, Any] | None, str]:
     s = af.parse_read_conf(r.stdout)
     if s is None:
         return None, f"{af.CONF} isn't on the NAC (full screen not installed?): showing the defaults"
-    return ({"fullscreen": bool(s.FULLSCREEN)},
+    return ({key.lower(): bool(getattr(s, key)) if key in af.SWITCHES else getattr(s, key) for key in af.KEYS},
             f"loaded from the NAC ({af.CONF})")
 
 
@@ -95,7 +95,7 @@ class InstallAafs(Action):
             nac_commands=[
                 f"copy {af.LIB} (over SSH, SHA-256 checked) and {af.START}",
                 f"write {af.CONF} with the defaults (FULLSCREEN=0), only if it doesn't exist",
-                f"copy {af.DESCRIPTION} (the on/off switch on the NAC settings page)",
+                f"copy {af.DESCRIPTION} (the settings on the NAC settings page)",
                 f"sh {af.START}: with FULLSCREEN=1 AndroidAutoApp, Bluetooth and the Android Auto "
                 "service are restarted once (a connected phone reconnects); undone again if "
                 "AndroidAutoApp doesn't stay up with it",
@@ -166,8 +166,11 @@ class InstallAafs(Action):
         return journal
 
 
+_DEFAULTS = af.AafsSettings()
 SETTING_PARAMS = [
-    ActionParam("fullscreen", f"FULLSCREEN: {af.HELP['FULLSCREEN']}", type="bool", required=False, default=False),
+    ActionParam(key.lower(), f"{key}: {af.HELP[key]}", type="bool" if key in af.SWITCHES else "int", required=False,
+                default=bool(getattr(_DEFAULTS, key)) if key in af.SWITCHES else getattr(_DEFAULTS, key))
+    for key in af.KEYS
 ]
 
 

@@ -641,7 +641,8 @@ TASKS: list[Task] = [
             "library is loaded into AndroidAutoApp, and AndroidAutoApp, Bluetooth and the Android Auto "
             "service are restarted once. The two side columns move "
             "off the screen while Android Auto is in front (copies of their QML mounted from /run, "
-            "their process restarted once), so the edges belong to Android Auto. Switched off, all "
+            "their process restarted once), so the edges belong to Android Auto; the outside temperature "
+            "can stay as a small box (in the settings). Switched off, all "
             "of it is undone: the factory window again. "
             "Nothing on the root filesystem changes. Needs SSH."
         ),
@@ -652,10 +653,10 @@ TASKS: list[Task] = [
         name="Android Auto full screen: settings",
         category="Custom",
         description=(
-            "Switch Android Auto full screen on or off, and whether the side columns move away while "
-            "Android Auto is in front: writes /Data/mnt-wt/custom/etc/aafs.conf and "
+            "Switch Android Auto full screen on or off, and the outside temperature shown over it (with its "
+            "position): writes /Data/mnt-wt/custom/etc/aafs.conf and "
             "applies it. Switching restarts AndroidAutoApp, Bluetooth and the Android Auto service "
-            "(a connected phone reconnects); saving without a change restarts nothing. Saving also "
+            "(a connected phone reconnects); the temperature needs no restart, only Android Auto opened again. Saving also "
             "retries a library build that was undone after AndroidAutoApp failed with it. The form "
             "is filled from the NAC's settings."
         ),

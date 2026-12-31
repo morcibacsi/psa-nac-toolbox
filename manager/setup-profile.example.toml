@@ -22,6 +22,9 @@ IDLE = 120
 
 [settings.aafs]
 FULLSCREEN = 0               # firmware 42.01.72.32 / 42.03 only; restarts Android Auto when changed
+TEMPERATURE = 0              # 1 = the outside temperature over Android Auto
+TEMP_X = 1670
+TEMP_Y = 36
 
 [settings.speedlimit]
 ENABLED = 0                  # requires a speed-limit map on the NAC

@@ -48,7 +48,7 @@ def _setting_param(app: str, key: str, description: str, current: Any,
 _BINARY_KEYS = {
     "ENABLED", "INVERT", "START", "TURN_IMAGE", "STREET_MAP", "LANES", "LANE_TEXT",
     "TRACK_PROJECTION", "LANE_TEST", "LOG", "WIRELESS", "CLIENT_OFF", "RESCUE", "FULLSCREEN",
-    "PHONE", "SYSLOG",
+    "TEMPERATURE", "PHONE", "SYSLOG",
 }
 
 # App service has two small settings and no Python settings class.

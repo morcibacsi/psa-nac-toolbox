@@ -429,15 +429,15 @@ logging copy of both showed only the Z5 one loaded).
 What says "Android Auto is in front" (logged from a copy of the right
 column, AA opened and left twice): `StatusLineApi.statusBarState` is
 `"SMALL"` and `StatusLineApi.isTimeGroupVisible` false while AA is in front,
-`"NORMAL"`/true on every other screen; the switch comes ~0.4 s before
+`"NORMAL"`/true on every other screen except the main menu opened from AA (below); the switch comes ~0.4 s before
 `screenManager`'s focus signals. Probably the same for CarPlay (the
 status-line code knows "offboard" devices in general): not tested.
 
 With `FULLSCREEN=1`, `64-aafs.sh` checks both files' SHA-256 (42.01.72.32), writes copies to `/run/nac-aafs/qml/` with
-three lines after `width: 320` in the root item:
+more lines after `width: 320` in the root item (`COL_INSERT` in both, then `COL_LEFT` or `COL_RIGHT`). The part that hides them:
 
 ```qml
-property bool aafsHide: StatusLineApi.statusBarState === "SMALL"
+property bool aafsHide: aafsSmall && !aafsMenu   // statusBarState "SMALL", main menu not open
 y: aafsHide ? ScreenInfo.height : 0
 opacity: aafsHide ? 0 : 1
 ```
@@ -454,6 +454,38 @@ or any hard key) and the columns are back.
 
 Until 2026-12-30 this had a switch of its own, `HIDE_COLUMNS` (on by default). Full screen
 without it makes no sense, so it went; the key is ignored in older files.
+
+### The main menu over Android Auto (2026-12-31)
+
+The main menu opened from AA keeps the state `"SMALL"`, so the columns stayed hidden there
+(no temperature, clock, notifications or settings button). The signal that tells them apart is
+`screenManager.sgnFocusLost` / `sgnFocusGained` in the columns' process. On the bench
+(42.01.72.32) `LOST` came when the menu opened, from AA or from another screen, and `GAINED` when
+it closed (also by itself, after about 7 s). The volume bar, the climate, settings and
+Applications screens fired no `LOST`. So `aafsMenu` follows these two, and the columns come back under the
+menu. The NAC hides its clock while the state is `SMALL`; `COL_RIGHT` shows it there.
+
+Not tried: whether the reverse camera, a phone call or a warning pop-up over AA fires `LOST`.
+Then the columns would show at its sides until it closes.
+
+### The outside temperature over Android Auto (2026-12-31)
+
+`TEMPERATURE=1` keeps the outside temperature, which the left column shows, over AA: the column
+shrinks to a dark box of 140x52 px with white text and a light outline (readable on AA's light and
+dark maps and cards), at `TEMP_X`, `TEMP_Y`. The default place is left of the page dots of AA's
+media card.
+
+- **The values** come from the stock group (`groupTemperature.item.children`: 1 the number, 2 the
+  ice warning, 3 the unit; `SETTINGS_0002_Group_OutsideTemperatureLogic` in
+  `libInternalApplicationGroupPlugin.so`), so °C/°F and the snowflake are the NAC's own. Its number is
+  hidden when the car sends no temperature (`0x0F6` bytes 5 and 6 `FF`), and then the box is too.
+- **The settings:** the QML reads `etc/aafs.conf` itself (`XMLHttpRequest` on `file://`) each time AA
+  comes to the front. A change needs no restart, only AA opened again.
+- The box is above AA, so taps on it probably don't reach the phone (not tried).
+- `/dev/fb0` screenshots sometimes show a gap through the box; the screen itself doesn't.
+- To test: `dbus-send --system --print-reply --dest=com.ovip.interHMI.Communication.AAutoHMI
+  /com/ovip/interHMI/Communication/AAutoHMI com.ovip.interHMI.Communication.AAutoHMI.sltShowAAutoMainScreen`
+  brings AA to the front (it did nothing without `--print-reply`), and key `24` opens the main menu (`VUC_SIM.md`).
 
 ## 42.03.31.32 and 42.03.33.42 (2026-12-19, from the files)
 

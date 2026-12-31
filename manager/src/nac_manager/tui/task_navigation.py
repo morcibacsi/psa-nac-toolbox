@@ -86,7 +86,7 @@ TEXT = {
     "aawifi_events": TaskText("Wireless Android Auto event log", "See what wireless Android Auto did and why, without SSH.", "Show log"),
     "aawifi_remove": TaskText("Remove Wireless Android Auto", "Remove wireless Android Auto support from the NAC.", "Remove app"),
     "aafs_install": TaskText("Install Android Auto full screen", "Show Android Auto across the whole screen instead of a window.", "Install app"),
-    "aafs_settings": TaskText("Configure Android Auto full screen", "Turn full screen on or off.", "Save settings"),
+    "aafs_settings": TaskText("Configure Android Auto full screen", "Turn full screen and the outside temperature over it on or off.", "Save settings"),
     "aafs_remove": TaskText("Remove Android Auto full screen", "Go back to the factory Android Auto window and remove the add-on.", "Remove app"),
     "texts_install": TaskText("Install Texts", "Show your own words in the NAC's interface. Edit texts installs this too.", "Install app"),
     "texts_settings": TaskText("Switch Texts on or off", "Show your own texts or the NAC's, from its next start.", "Save settings"),

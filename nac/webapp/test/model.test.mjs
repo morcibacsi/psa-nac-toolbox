@@ -91,7 +91,7 @@ const keysOf = item => item.rows.map(r => r.setting.key);
 test('Home groups by phone and purpose, preserves unknown settings and overflows after six tiles', () => {
     const wifi = appOf('aawifi', 'WIRELESS', 'CLIENT_OFF');
     const display = appOf('aafs', 'FULLSCREEN', 'NEW_OPTION');
-    const outside = appOf('aatemp', 'ENABLED', 'X', 'FAHRENHEIT');
+    const outside = appOf('aatemp', 'ENABLED', 'X');
     const turns = appOf('aanav', 'ENABLED', 'TRACK_PROJECTION', 'LANES', 'LOG', 'LANE_TEST', 'CLUSTER_OFFSET');
     const apps = [display, outside, appOf('usbupdate'), turns, appOf('appserver'), wifi, appOf('topswipe'), appOf('texts'),
         appOf('speedlimit', 'ENABLED', 'LOG'), appOf('updateunlock')];
@@ -100,7 +100,7 @@ test('Home groups by phone and purpose, preserves unknown settings and overflows
     assert.deepEqual(tiles.slice(2, 4).map(t => t.links.map(l => l.key)),
         [['topswipe', 'texts'], ['usbupdate', 'updateunlock']]);
     assert.deepEqual(keysOf(tiles[0]), ['WIRELESS', 'FULLSCREEN', 'ENABLED', 'ENABLED', 'TRACK_PROJECTION']);
-    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION', 'X', 'FAHRENHEIT', 'CLUSTER_OFFSET'], ['LANES', 'LANE_TEST']]);
+    assert.deepEqual(tiles[0].links.map(keysOf), [['CLIENT_OFF', 'NEW_OPTION', 'X', 'CLUSTER_OFFSET'], ['LANES', 'LANE_TEST']]);
     assert.deepEqual(keysOf(tiles[1]), ['ENABLED']);
     assert.deepEqual(tiles[4].rows.map(r => r.app.app), ['aanav', 'speedlimit']);
     assert.equal(summary(tiles[0], {aawifi: {WIRELESS: true}, aafs: {FULLSCREEN: false}, aanav: {ENABLED: true}}),

@@ -10,4 +10,3 @@ apply=restart start.d/67-aatemp.sh
 ENABLED      bool  -        0        "Outside temperature over Android Auto (on 1920x720 with full screen)"
 X            int   0..1900  0        "Left edge (pixels, 0: automatic)"
 Y            int   0..700   0        "Top edge (pixels, 0: automatic)"
-FAHRENHEIT   bool  -        0        "In Fahrenheit (800x480 only)"

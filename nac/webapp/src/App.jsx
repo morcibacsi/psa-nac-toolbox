@@ -26,7 +26,6 @@ const settingDescriptions = {
         N('Shown over Android Auto, on wide screens only with full screen. May need a restart of the NAC.')],
     'aatemp/X': [N('Temperature: left edge (px)'), N('0 is automatic.')],
     'aatemp/Y': [N('Temperature: top edge (px)'), N('0 is automatic.')],
-    'aatemp/FAHRENHEIT': [N('Temperature in Fahrenheit'), N('Wide screens always use the NAC’s own unit.')],
     'aawifi/CLIENT_OFF': [N('Pause NAC Wi-Fi'), N('Disconnect from other Wi-Fi networks during a wireless session.')],
     'aawifi/CHANNEL': [N('Hotspot channel'),
         N('Another one may help when Android Auto stutters. Used from the next start of the hotspot.')],

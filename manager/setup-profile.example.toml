@@ -27,7 +27,6 @@ FULLSCREEN = 0               # firmware 42.01.72.32 / 42.03 only; restarts Andro
 ENABLED = 0                  # the outside temperature over Android Auto; 1920x720 screens need full screen
 X = 0                        # 0 = automatic place
 Y = 0
-FAHRENHEIT = 0               # 800x480 only; other screens follow the NAC
 
 [settings.speedlimit]
 ENABLED = 0                  # requires a speed-limit map on the NAC

@@ -708,7 +708,7 @@ TASKS: list[Task] = [
         description=(
             "Shows the outside temperature in a small box over Android Auto (see docs/research/AA_FULLSCREEN.md). "
             "On 800x480 the box is drawn in Android Auto's own window (a copy of its QML, mounted from /run) and "
-            "the temperature is read from the car's CAN frame 0x0F6 through the App service, which has to be "
+            "the NAC's own temperature is checked against the car's through the App service, which has to be "
             "installed. On 1920x720 the side column shows the temperature already; only Android Auto full screen "
             "hides it, and then draws the box. Copies 67-aatemp.sh and its files and writes the default settings "
             "(off) if there are none. Restarts nothing; the root filesystem doesn't change."

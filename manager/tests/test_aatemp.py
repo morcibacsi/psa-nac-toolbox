@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import struct
 import subprocess
 
 import pytest
@@ -51,15 +52,42 @@ def run(tmp_path, commands: str, stdin: str = "") -> list[str]:
 
 @needs_sh
 def test_temperature_as_the_nac_shows_it(tmp_path):
-    def byte(celsius: float) -> str:
-        return f"{int((celsius + 40) * 2):02X}"
-    cases = [(-17.5, 0, "-17|C|1"), (-0.5, 0, "0|C|1"), (0, 0, "0|C|1"), (3, 0, "3|C|1"), (3.5, 0, "4|C|0"),
-             (21.5, 0, "22|C|0"), (-40, 0, "-40|C|1"), (-17.5, 1, "1|F|1"), (20, 1, "68|F|0")]
-    commands = "\n".join(f"shown 8800000000{byte(t)}{byte(t)}00 {f}" for t, f, _ in cases)
-    assert run(tmp_path, commands) == [want for *_, want in cases]
+    cases = [("-175 0 1", "-17|C|1"), ("-5 0 1", "0|C|1"), ("0 0 1", "0|C|1"), ("35 0 0", "4|C|0"),
+             ("215 0 0", "22|C|0"), ("5 1 1", "1|F|1"), ("680 1 0", "68|F|0")]
+    assert run(tmp_path, "\n".join(f"show {given}" for given, _ in cases)) == [want for _, want in cases]
     # byte 6 is the filtered one, byte 5 the fallback, FF: the car sends none
-    assert run(tmp_path, "shown 880000000050FF00 0; shown 8800000000FF5000 0; shown 8800000000FFFF00 0; shown '' 0") \
-        == ["0|C|1", "0|C|1"]
+    assert run(tmp_path, "celsius 88000000002D2D00; celsius 880000000050FF00; celsius 8800000000FFFF00; celsius ''") \
+        == ["-175", "0"]
+
+
+def nac_bytes(tenths: int, unit: int, ice: int) -> bytes:
+    return bytes(6) + bytes([ice]) + bytes(29) + struct.pack("<iii", unit, 2, tenths)
+
+
+@needs_sh
+def test_the_nacs_own_values_only_when_they_fit_the_cars(tmp_path):
+    def own(celsius: int, data: bytes) -> list[str]:
+        return run(tmp_path, f"own {celsius} '{' '.join(map(str, data))}'")
+    assert own(-175, nac_bytes(-175, 0, 1)) == ["-175 0 1"]
+    assert own(-175, nac_bytes(5, 1, 1)) == ["5 1 1"]  # the NAC is set to Fahrenheit
+    assert own(200, nac_bytes(680, 1, 0)) == ["680 1 0"]
+    for celsius, data in [(-175, nac_bytes(-175, 1, 1)), (200, nac_bytes(0, 0, 0)), (200, nac_bytes(200, 7, 0)),
+                          (200, nac_bytes(200, 0, 9)), (200, nac_bytes(200, 0, 0)[:40]), (200, b"")]:
+        assert own(celsius, data) == []
+
+
+@needs_sh
+def test_finds_the_nacs_shared_memory(tmp_path):
+    proc = tmp_path / "proc"
+    (proc / "sysvipc").mkdir(parents=True)
+    (proc / "77").mkdir()
+    (proc / "sysvipc/shm").write_text("  key shmid perms size\n 5 65538 666 196 0\n 1359821196 98307 600 1420 1982\n",
+                                      newline="\n")
+    (proc / "77/maps").write_text("00001000-00002000 rw-s 00000000 00:04 32769      /SYSV510d1b0b (deleted)\n"
+                                  "00003000-00004000 rw-s 00000000 00:04 98307      /SYSV510d398c (deleted)\n", newline="\n")
+    (proc / "77/mem").write_bytes(bytes(0x3000 + 0x540) + nac_bytes(-175, 0, 1) + bytes(100))
+    stubs = "PROC=proc\npidof() { echo 77 78; }\nhexdump() { od -An -v -tu1; }\n"
+    assert run(tmp_path, stubs + 'own -175 "$(echo $(block))"; OWN_SIZE=9; own -175 "$(block)"') == ["-175 0 1"]
 
 
 @needs_sh
@@ -78,8 +106,8 @@ def test_request_has_its_length_in_the_frame_header():
 
 @needs_sh
 def test_settings(tmp_path):
-    (tmp_path / "conf").write_bytes(b"ENABLED=0 # off\nX = 1440\nY=9999\nFAHRENHEIT=yes\nX=100  # last one\n")
-    assert run(tmp_path, "conf ENABLED 0 1; conf X 0 1900; conf Y 0 700; conf FAHRENHEIT 0 1") == ["0", "100", "0", "0"]
+    (tmp_path / "conf").write_bytes(b"ENABLED=0 # off\nX = 1440\nY=9999\nX=100  # last one\n")
+    assert run(tmp_path, "conf ENABLED 0 1; conf X 0 1900; conf Y 0 700") == ["0", "100", "0"]
     (tmp_path / "conf").unlink()
     assert run(tmp_path, "conf ENABLED 0 1") == ["0"]
 
@@ -97,7 +125,7 @@ def test_shipped_settings_agree():
 
 
 def test_settings_file():
-    s = at.AatempSettings(ENABLED=1, X=1500, Y=20, FAHRENHEIT=1)
+    s = at.AatempSettings(ENABLED=1, X=1500, Y=20)
     assert at.parse_conf(at.render_conf(s).decode()) == s and not s.errors()
     assert at.parse_conf("ENABLED=yes\nX=9\nX=9999 # too much\nY = 5\n") == at.AatempSettings(Y=5)
     assert at.AatempSettings(ENABLED=2, X=-1, Y=701).errors() == {"ENABLED": "0 or 1", "X": "0 to 1900", "Y": "0 to 700"}
@@ -189,5 +217,5 @@ def test_tasks_are_wired():
     values, errors = coerce_values(settings, {"enabled": True, "x": "1500"})
     assert errors == {}
     plan = settings.plans(values, None)[0][1]  # type: ignore[arg-type]
-    for line in ("ENABLED=1", "X=1500", "Y=0", "FAHRENHEIT=0"):
+    for line in ("ENABLED=1", "X=1500", "Y=0"):
         assert any(line in c for c in plan.nac_commands)

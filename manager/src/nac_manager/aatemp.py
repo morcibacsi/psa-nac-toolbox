@@ -3,7 +3,7 @@ This module knows the settings file and the commands to install, apply and remov
 
 On the NAC:
     /Data/mnt-wt/custom/start.d/67-aatemp.sh      800x480: the box in Android Auto's window, and the
-                                                  temperature for it from the CAN frame 0x0F6
+                                                  NAC's own temperature for it
     /Data/mnt-wt/custom/share/aatemp/column.qml   1920x720 with full screen: the box, drawn by the
                                                   NAC's left side column (64-aafs.sh loads it)
     /Data/mnt-wt/custom/etc/aatemp.conf           the settings, the same for both
@@ -31,10 +31,9 @@ HELP = {
     "ENABLED": "1 = show it (on 1920x720 only with Android Auto full screen)",
     "X": "its left edge, screen pixels; 0 = automatic",
     "Y": "its top edge, screen pixels; 0 = automatic",
-    "FAHRENHEIT": "1 = in Fahrenheit (1920x720 always follows the NAC's own unit)",
 }
 KEYS = tuple(HELP)
-LIMITS = {"ENABLED": 1, "X": 1900, "Y": 700, "FAHRENHEIT": 1}
+LIMITS = {"ENABLED": 1, "X": 1900, "Y": 700}
 SWITCHES = tuple(key for key in KEYS if LIMITS[key] == 1)
 
 
@@ -43,7 +42,6 @@ class AatempSettings:
     ENABLED: int = 0
     X: int = 0
     Y: int = 0
-    FAHRENHEIT: int = 0
 
     def errors(self) -> dict[str, str]:
         return {key: "0 or 1" if key in SWITCHES else f"0 to {top}"
@@ -53,7 +51,7 @@ class AatempSettings:
 def render_conf(s: AatempSettings) -> bytes:
     lines = [
         "# The outside temperature over Android Auto, on 800x480 and on 1920x720 with full screen.",
-        "# Applied at every boot by start.d/67-aatemp.sh. X, Y and FAHRENHEIT are used within 10 s;",
+        "# Applied at every boot by start.d/67-aatemp.sh. X and Y are used within 10 s;",
         "# after changing ENABLED: sh /Data/mnt-wt/custom/start.d/67-aatemp.sh",
         "",
     ]

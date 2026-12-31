@@ -18,8 +18,6 @@
   "Temperature: left edge (px)": "Hőmérséklet: bal szél (px)",
   "0 is automatic.": "0: automatikus.",
   "Temperature: top edge (px)": "Hőmérséklet: felső szél (px)",
-  "Temperature in Fahrenheit": "Hőmérséklet Fahrenheitben",
-  "Wide screens always use the NAC’s own unit.": "Széles képernyőn mindig a NAC saját mértékegysége érvényes.",
   "Pause NAC Wi-Fi": "A NAC Wi-Fi szüneteltetése",
   "Disconnect from other Wi-Fi networks during a wireless session.": "Vezeték nélküli kapcsolat közben lecsatlakozik a többi Wi-Fi-hálózatról.",
   "Hotspot channel": "Hotspot csatornája",

@@ -13,10 +13,13 @@
 #     AndroidAutoApp reads the file once, when Android Auto is first opened after
 #     its start: when that was before this script, the box comes at the next start.
 #     Nothing is restarted for it.
-#   - The temperature is byte 6 (filtered; else 5) of the CAN frame 0x0F6: value / 2 - 40.
-#     Every 10 s this script asks the App service for its latest CAN frames (GET
-#     canframes.json; it is the one reader of /dev/vuc_spy) and writes what the box
-#     shows to NOW. The box looks there every 2 s, and hides without that file.
+#   - Every 10 s this script writes what the box shows to NOW. The box looks there every
+#     2 s, and hides without that file.
+#   - The temperature is the NAC's own, with its unit and ice warning, read from a memory its
+#     programs share (OWN_SIZE; only read). It must agree with the car's: byte 6 (filtered;
+#     else 5) of the CAN frame 0x0F6, value / 2 - 40, from the App service (GET canframes.json;
+#     it is the one reader of /dev/vuc_spy). When it doesn't, as on a firmware with
+#     another layout, the car's is shown, in Celsius.
 #   - Rounded as the NAC does it (TemperatureGroup::getTemperature): halves up above
 #     zero, cut off below.
 # Nothing on the root filesystem or the datastore changes. With ENABLED=0, or when
@@ -38,7 +41,12 @@ SCREEN=/sys/class/graphics/fb0/virtual_size
 COLUMN=/run/nac-aafs/qml/LWHDScreenUILogicZ5.qml     # full screen's copy of the left column
 SERVICE="127.0.0.1 18300"
 EVERY=10
-ICE=30                  # snowflake up to this, 1/10 degrees C
+ICE=30                  # snowflake up to this, 1/10 degrees C, without the NAC's own values
+# The NAC's programs share the temperature, unit and ice warning as they show them in a System V
+# shared memory (SettingsSharedMemory in libHmiCommon.so): its size, and where the 48 bytes start.
+# In them: 6 the ice warning, 36 the unit (1: Fahrenheit), 44 the temperature in 1/10 degrees.
+OWN_SIZE=1420
+OWN_AT=1344
 
 state() { echo "$1" > "$STATE"; echo "$1"; }
 
@@ -63,18 +71,39 @@ frame() {       # the bytes of 0x0F6 in the reply on stdin, when not older than 
     }
 }
 
-shown() {       # shown HEX FAHRENHEIT: "<temperature>|<unit>|<ice>", nothing when the car sends none
+celsius() {     # celsius HEX: 1/10 degrees C, nothing when the car sends none
     b=$(echo "$1" | cut -c13-14)
     [ "$b" != FF ] || b=$(echo "$1" | cut -c11-12)
     case $b in ''|FF) return ;; esac
-    t=$((0x$b * 5 - 400))       # 1/10 degrees C
-    ice=0
-    [ $t -gt $ICE ] || ice=1
-    unit=C
-    [ "$2" != 1 ] || { t=$((t * 9 / 5 + 320)); unit=F; }
+    echo $((0x$b * 5 - 400))
+}
+
+block() {       # the 48 bytes with the NAC's own values, as numbers (see OWN_SIZE)
+    id=$(awk -v size=$OWN_SIZE '$4 == size { print $2; exit }' "$PROC/sysvipc/shm" 2>/dev/null)
+    p=$(pidof AndroidAutoApp | cut -d' ' -f1)
+    [ -n "$id" ] && [ -n "$p" ] || return
+    a=$(sed -n "s/^\([0-9a-f]*\)-[^ ]* [^ ]* [^ ]* [^ ]* $id  *[^ ]*SYSV.*/\1/p" "$PROC/$p/maps" | head -n 1)
+    [ -n "$a" ] || return
+    dd if="$PROC/$p/mem" bs=4 skip=$(((0x$a + OWN_AT) / 4)) count=12 2>/dev/null | hexdump -v -e '1/1 "%u "'
+}
+
+own() {         # own CELSIUS BYTES: "<1/10 degrees> <1: Fahrenheit> <1: ice warning>", when they fit the car's
+    echo "$2" | awk -v c="$1" '
+        NF != 48 || $7 > 1 || $37 > 1 || $38 + $39 + $40 { exit }
+        {
+            v = $45 + 256 * $46 + 65536 * $47 + 16777216 * $48
+            if (v >= 2147483648) v -= 4294967296
+            d = v - ($37 ? c * 9 / 5 + 320 : c)
+            if (d >= -40 && d <= 40) printf "%d %d %d\n", v, $37, $7
+        }'
+}
+
+show() {        # show TENTHS FAHRENHEIT ICE: "<temperature>|<unit>|<ice>"
     up=0
-    [ $((t % 10)) -lt 5 ] || up=1
-    echo "$((t / 10 + up))|$unit|$ice"
+    [ $(($1 % 10)) -lt 5 ] || up=1
+    unit=C
+    [ "$2" != 1 ] || unit=F
+    echo "$(($1 / 10 + up))|$unit|$3"
 }
 
 put_now() {
@@ -86,11 +115,28 @@ put_now() {
 feed() {
     said=
     while [ -f "$SELF" ]; do
-        s=$(shown "$(ask | nc $SERVICE 2>/dev/null | frame)" "$(conf FAHRENHEIT 0 1)")
-        put_now "${s:+$s|$(conf X 0 1900)|$(conf Y 0 700)}"
+        s=
         now=none
-        [ -z "$s" ] || now=yes
-        [ "$now" = "$said" ] || { said=$now; echo "$(date) temperature: $now $s"; }
+        c=$(celsius "$(ask | nc $SERVICE 2>/dev/null | frame)")
+        if [ -n "$c" ]; then
+            bytes=$(block)
+            o=$(own "$c" "$bytes")
+            if [ -n "$o" ]; then
+                now="the NAC's own"
+                s=$(show $o)
+            else
+                now="from the car, in Celsius"
+                ice=0
+                [ "$c" -gt $ICE ] || ice=1
+                s=$(show "$c" 0 $ice)
+            fi
+        fi
+        put_now "${s:+$s|$(conf X 0 1900)|$(conf Y 0 700)}"
+        if [ "$now" != "$said" ]; then
+            said=$now
+            echo "$(date) temperature: $now $s"
+            [ -z "$c" ] || [ -n "$o" ] || echo "car: $c, the NAC's values not recognised: ${bytes:-none}"
+        fi
         sleep $EVERY
     done
     rm -f "$NOW"        # the app was removed

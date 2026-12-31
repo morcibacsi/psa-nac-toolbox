@@ -18,8 +18,6 @@
   "Temperature: left edge (px)": "Температура: левый край (px)",
   "0 is automatic.": "0 — автоматически.",
   "Temperature: top edge (px)": "Температура: верхний край (px)",
-  "Temperature in Fahrenheit": "Температура в градусах Фаренгейта",
-  "Wide screens always use the NAC’s own unit.": "На широких экранах всегда используются единицы самого NAC.",
   "Pause NAC Wi-Fi": "Приостанавливать Wi-Fi NAC",
   "Disconnect from other Wi-Fi networks during a wireless session.": "Отключаться от других сетей Wi-Fi во время беспроводного сеанса.",
   "Hotspot channel": "Канал точки доступа",

@@ -491,10 +491,16 @@ copy of `AAuto/qml/AAutoHMILib/INTERNET_0033SkinLogic.qml` with the box added at
 file's structure, not its hash. `AndroidAutoApp` loads the file once, when AA is first opened after its
 start, so switched on later, the box can need a restart of the NAC.
 
-- The temperature is byte 6 (filtered; else 5) of `0x0F6`, value / 2 - 40, asked every 10 s from the App
-  service (`canframes.json`). Rounded as the NAC does it (`TemperatureGroup::getTemperature`).
-- The NAC's °C/°F setting can't be read from there, so `FAHRENHEIT` is a setting. The snowflake up to 3 °C is
-  an assumption.
+- **The values are the NAC's own.** Its programs share them in a System V shared memory
+  (`SettingsSharedMemory` in `libHmiCommon.so`, 1420 bytes, the only one of that size in `/proc/sysvipc/shm`):
+  the ice warning is byte 0x546, the unit the word at 0x564 (0 °C, 1 °F: `TemperatureGroup::isFahrenheitUnit`),
+  the temperature the word at 0x56c, in tenths. The NAC shows that number without converting it. The script reads them
+  every 10 s through `/proc/<AndroidAutoApp>/mem` and never writes there.
+- **Checked against the car's:** byte 6 (filtered; else 5) of `0x0F6`, value / 2 - 40, from the App service
+  (`canframes.json`). When they don't agree within 4 degrees (another layout on another firmware), the box shows the
+  car's in °C with the snowflake up to 3 °C (an assumption), and `67-aatemp-feed.log` has the bytes. The
+  layout was read on 42.01.72.32 only.
+- Rounded as the NAC does it (`TemperatureGroup::getTemperature`).
 - The default place is AA's bottom bar, between the microphone (ends at about x 125) and the media card (from
   about 242). -17 with the snowflake is 100 px wide and starts at 136, without it the box starts at 150.
 

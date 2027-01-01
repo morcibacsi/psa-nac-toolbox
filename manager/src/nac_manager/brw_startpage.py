@@ -8,7 +8,7 @@ UDS security-access unlock; but NodeStateManager's SetSessionState lets any
 client set a registered session's state (the owner string is not checked for
 it), so we open that window ourselves, write the key with nac-urlpsa -w, and
 restore the session to how it was -- no telecoding device, no seed/key, no
-vuc_dia. See docs/research/SELF_TELECODING.md and URL_PSA_WRITE_TEST.md.
+vuc_dia. See docs/research/SELF_TELECODING.md.
 
 The write (nac-urlpsa -w) is a plain pclKeyWriteData and persists across a
 clean reboot (verified on the bench 2026-12-27). The session is restored even

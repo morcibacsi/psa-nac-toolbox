@@ -138,6 +138,16 @@
   "The next copy shows your routes, phones, networks and contacts. Give it only to someone you trust.": "В следующей копии будут видны ваши маршруты, телефоны, сети и контакты. Передавайте её только тем, кому доверяете.",
   "Names, addresses and positions are replaced where known. The shape of a route stays.": "Известные имена, адреса и координаты заменяются. Форма маршрута сохраняется.",
   "Taking out the private data. This can take a few minutes. Leave the drive plugged in.": "Удаление личных данных. Это может занять несколько минут. Не отключайте накопитель.",
+  "{n} crash reports are left out. To report a crash, include private data before restarting the NAC.": [
+   "{n} отчёт о сбое не войдёт в копию. Чтобы сообщить о сбое, включите личные данные до перезапуска NAC.",
+   "{n} отчёта о сбое не войдут в копию. Чтобы сообщить о сбое, включите личные данные до перезапуска NAC.",
+   "{n} отчётов о сбое не войдут в копию. Чтобы сообщить о сбое, включите личные данные до перезапуска NAC."
+  ],
+  "{n} crash reports will be included. They can contain passwords.": [
+   "{n} отчёт о сбое войдёт в копию. В нём могут быть пароли.",
+   "{n} отчёта о сбое войдут в копию. В них могут быть пароли.",
+   "{n} отчётов о сбое войдут в копию. В них могут быть пароли."
+  ],
   "Save logs before restarting the NAC. Most logs will be cleared.": "Сохраните журналы до перезапуска NAC. Большинство из них будет удалено.",
   "USB drive": "USB-накопитель",
   "Use a FAT32 drive on the NAC.": "Используйте в NAC накопитель FAT32.",

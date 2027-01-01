@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {Button, Row, Switch} from './shared/ui';
-import {readLogs, driveText, copyText, serverText} from './model';
+import {readLogs, driveText, copyText, crashText, serverText} from './model';
 import {t} from './i18n';
 import LogDownload from './LogDownload';
 
@@ -17,6 +17,7 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
     const [note, setNote] = useState(null);         // {bad, text}: why none was started
     const [busy, setBusy] = useState(false);        // a request is on its way
     const [full, setFull] = useState(false);        // the next copy is with the private data
+    const [crashes, setCrashes] = useState(0);      // the crash reports there are now
     const cancel = useRef(null);
     const timer = useRef(null);
 
@@ -25,6 +26,7 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
         cancel.current = bridge.request(method, 'logs.json', data, (problem, reply) => {
             cancel.current = null;
             const read = problem ? null : readLogs(reply);
+            if (read) { setCrashes(read.crashes); }
             done(problem ? serverText(problem.message) : read ? '' : t('The App service sent no drive list.'), read);
         });
     }
@@ -102,6 +104,7 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
                 <span className="np-toggle">{full ? t('On') : t('Off')}</span>
                 <Switch id="np-private" label={t('Include private data')} on={full} onToggle={() => setFull(on => !on)} />
             </Row>
+            {crashes ? <div className="np-crashes" data-testid="np-crashes">{crashText(crashes, full)}</div> : null}
         </div>
         {logsUrl ? <LogDownload bridge={bridge} url={full ? logsUrl + '?private=include' : logsUrl}
             started={() => setFull(false)} /> : null}

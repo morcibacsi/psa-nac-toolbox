@@ -132,6 +132,12 @@
   "The next copy shows your routes, phones, networks and contacts. Give it only to someone you trust.": "A következő másolatban benne lesznek az útvonalaid, telefonjaid, hálózataid és névjegyeid. Csak olyannak add oda, akiben megbízol.",
   "Names, addresses and positions are replaced where known. The shape of a route stays.": "A felismert nevek, címek és helyadatok helyére más kerül. Az útvonal alakja megmarad.",
   "Taking out the private data. This can take a few minutes. Leave the drive plugged in.": "A személyes adatok eltávolítása. Ez néhány percig is tarthat. Hagyd bedugva a meghajtót.",
+  "{n} crash reports are left out. To report a crash, include private data before restarting the NAC.": [
+   "{n} összeomlási jelentés kimarad. Ha összeomlást jelentesz, a NAC újraindítása előtt másolj személyes adatokkal együtt."
+  ],
+  "{n} crash reports will be included. They can contain passwords.": [
+   "{n} összeomlási jelentés is bekerül. Jelszavakat is tartalmazhat."
+  ],
   "Save logs before restarting the NAC. Most logs will be cleared.": "A NAC újraindítása előtt mentsd el a naplókat. A legtöbb törlődik.",
   "USB drive": "USB-meghajtó",
   "Use a FAT32 drive on the NAC.": "Használj FAT32 meghajtót a NAC-ban.",

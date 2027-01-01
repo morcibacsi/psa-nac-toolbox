@@ -248,8 +248,17 @@ export function readLogs(data) {
         copy: {state: data.copy.state, files: size(data.copy.files), bytes: size(data.copy.bytes),
             folder: text(data.copy.folder), error: text(data.copy.error), full: data.copy.private === true},
         download: data.download && typeof data.download.state === 'string' ? {number: size(data.download.number),
-            state: data.download.state, bytes: size(data.download.bytes)} : null
+            state: data.download.state, bytes: size(data.download.bytes)} : null,
+        crashes: size(data.crashes)
     };
+}
+
+// The NAC's crash reports are lost when it restarts: say so before a copy is made without them.
+export function crashText(n, full) {
+    return full ? tn(n, '{n} crash report will be included. It can contain passwords.',
+        '{n} crash reports will be included. They can contain passwords.') :
+        tn(n, '{n} crash report is left out. To report a crash, include private data before restarting the NAC.',
+            '{n} crash reports are left out. To report a crash, include private data before restarting the NAC.');
 }
 
 export function bytesText(n) {

@@ -362,6 +362,20 @@ static int find_logs(struct logfile *logs)
     return count;
 }
 
+/* How many crash reports there are now: the page tells that a copy leaves them out */
+static int count_crashes(void)
+{
+    char path[512];
+    int count = 0;
+    struct logfile *logs = malloc(MAX_LOGS * sizeof *logs);
+    if (!logs)
+        return 0;
+    snprintf(path, sizeof path, "%s/tmp/crash_reports", fs_root);
+    add_crashes(logs, &count, path, "crash/", 3);
+    free(logs);
+    return count;
+}
+
 /* Opens a log: only a plain file. /tmp is writable by other users of the NAC,
  * so a link there must not bring another file along. */
 static int open_log(const char *path, struct stat *st)
@@ -1254,7 +1268,7 @@ static char *error_text(const char *text)
 static char *status_reply(void)
 {
     struct drive drives[MAX_DRIVES];
-    int n = find_drives(drives);
+    int n = find_drives(drives), crashes = count_crashes();
     char *text = NULL;
     size_t len = 0;
     FILE *out = open_memstream(&text, &len);
@@ -1266,9 +1280,9 @@ static char *status_reply(void)
                 drives[i].name, drives[i].size, drives[i].free);
     pthread_mutex_lock(&lock);
     fprintf(out, "],\"copy\":{\"state\":\"%s\",\"drive\":\"%s\",\"files\":%d,\"bytes\":%llu,\"folder\":\"%s\","
-            "\"error\":\"%s\",\"private\":%s},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u}}}",
+            "\"error\":\"%s\",\"private\":%s},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u},\"crashes\":%d}}",
             state_names[copy.state], copy.drive, copy.files, copy.bytes, copy.folder, copy.error,
-            copy.private ? "true" : "false", zip_status.number, zip_status.state, (unsigned)zip_status.bytes);
+            copy.private ? "true" : "false", zip_status.number, zip_status.state, (unsigned)zip_status.bytes, crashes);
     pthread_mutex_unlock(&lock);
     if (fclose(out) != 0) {
         free(text);

@@ -219,7 +219,9 @@ followed are the events:
 - Messages of the system log that haven't been checked keep only their time,
   source and level, with `<removed>` for the text.
 - Crash reports and the phone's raw messages (`nac-aanav-raw.log`) are left
-  out. `info.txt` lists them with their sizes.
+  out. `info.txt` lists them with their sizes. The **Logs** page says so when
+  there are crash reports. They are lost when the NAC restarts, so if you report
+  a crash, make a copy with private data first (see below).
 
 This takes a few minutes with a long system log. **The filter removes what it
 knows, so look through the files before you share them.** The shape of a route
@@ -228,7 +230,7 @@ and the altitude stay: someone with a map and enough time can find a long route.
 If whoever helps you needs the real data, switch on **Include private data**
 above the copy button. It counts for one copy and is then off again. The
 folder's name ends in `-PRIVATE`, and the files are copied as they are: give
-them only to someone you trust. `info.txt` says which kind of copy it is.
+them only to someone you trust. A crash report in it can even contain passwords. `info.txt` says which kind of copy it is.
 
 In both, PINs, keys and passwords in the apps' settings are left out of
 `info.txt`.

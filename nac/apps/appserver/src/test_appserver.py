@@ -1465,6 +1465,7 @@ def test_logcopy():
                 result = get()["copy"]
                 check(result["state"] == "done" and result["private"] is False and "PRIVATE" not in result["folder"],
                       f"private data {private!r}: left out: {result}")
+            check(get()["crashes"] == 2, f"the page can tell about the crash reports: {get()}")
             folder = os.path.join(media, "1234-ABCD", result["folder"])
             found = files(folder)
             check(found == ["aawifi-events.log", "info.txt", "nac-aanav.log", "nac-aawifi.log", "startup/60-appserver.log",

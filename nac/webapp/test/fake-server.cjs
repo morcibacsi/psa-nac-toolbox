@@ -42,7 +42,8 @@ function fakeServer(w, data) {
                 server.copy = {state: 'copying', drive: request.data.drive, files: 0, bytes: 0, folder: '', error: '',
                     private: request.data.private === 'include'};
             }
-            reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy, download: server.download}};
+            reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy, download: server.download,
+                crashes: server.crashes}};
         } else {
             reply = {ok: false, error: 'bridge-offline'};
         }

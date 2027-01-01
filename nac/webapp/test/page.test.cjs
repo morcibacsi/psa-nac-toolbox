@@ -406,6 +406,24 @@ test('The private data goes along only when its switch is on, and only once', as
     t.w.close();
 });
 
+test('Crash reports are mentioned when there are some, with what the switch does to them', async () => {
+    const t = await openLogs([KINGSTON]);
+    const text = () => (t.$('[data-testid="np-crashes"]') || {textContent: ''}).textContent;
+    assert.equal(text(), '');
+    t.server.crashes = 2;
+    await go(t, 'back', '#log');
+    await until(text, 'the crash reports');
+    assert.match(text(), /^2 crash reports are left out\. .*before restarting/);
+    t.$('#np-private').click();
+    await until(() => /2 crash reports will be included\. They can contain passwords/.test(text()), 'the other text');
+    t.server.crashes = 1;
+    t.$('#np-private').click();
+    t.button().click();
+    await until(() => /^1 crash report is left out/.test(text()), 'the number now');
+    t.stop();
+    t.w.close();
+});
+
 test('With several drives a popup asks which one; Cancel copies nothing', async () => {
     const t = await openLogs([KINGSTON, SANDISK]);
     t.button().click();

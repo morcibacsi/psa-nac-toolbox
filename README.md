@@ -192,13 +192,24 @@ The **Monitor** tab, with the NAC's load, Wi-Fi signal, free space and processes
 
 ## Getting started
 
-You need Windows and Python 3.11 or newer.
+The easiest way is the ready-made Windows program; it doesn't need Python:
+
+1. Download `nac-manager-<number>.zip` from the
+   [latest release](https://github.com/morcibacsi/psa-nac-toolbox/releases/latest).
+2. Unpack the whole zip, and keep the `payload` folder next to `nac-manager.exe`: it has the files
+   for the NAC.
+3. Start `nac-manager.exe`. Windows may warn about an unknown publisher, because the program isn't
+   signed.
+
+Or run it from a checkout of this repo, with Python 3.11 or newer:
 
 ```powershell
 cd manager
 pip install -e .
 python -m nac_manager
 ```
+
+Then, in the manager:
 
 1. Connect to the NAC's serial port on the **Dashboard**.
 2. In **Tasks → Connect**, run **Set up SSH access**. Tick **Keep after reboot** if you want

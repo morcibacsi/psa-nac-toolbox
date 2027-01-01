@@ -14,13 +14,14 @@ from textual import work
 from nac_manager.tui.worker_errors import WorkerErrorMixin
 from nac_manager.app import NACManager
 from nac_manager.models import TransferProgress
-from nac_manager.tasks import default_dropbear_path
+from nac_manager.tasks import default_dropbear_path, nac_address
 
 
 class TransfersScreen(WorkerErrorMixin, VerticalScroll):
     def __init__(self, manager: NACManager) -> None:
         super().__init__()
         self.manager = manager
+        self._auto_ip = ""  # the NAC IP filled in below, replaced when the connection changes
 
     def compose(self) -> ComposeResult:
         yield Static("File Transfer: Windows → NAC", classes="section-title")
@@ -63,15 +64,11 @@ class TransfersScreen(WorkerErrorMixin, VerticalScroll):
             self.query_one("#tf-local-path", Input).value = path
 
     def _fill_ips(self) -> None:
-        """Auto-fill IPs from device info if available."""
-        info = self.manager.device_info
-        if info:
-            nac_input = self.query_one("#tf-nac-ip", Input)
-            if not nac_input.value:
-                for iface, ip in info.ip_addresses.items():
-                    if iface != "lo":
-                        nac_input.value = ip
-                        break
+        """Auto-fill the NAC's IP from the connection, unless the user typed one."""
+        nac_input = self.query_one("#tf-nac-ip", Input)
+        ip = nac_address(self.manager.device_info, self.manager.runner)[1]
+        if ip and nac_input.value in ("", self._auto_ip):
+            nac_input.value = self._auto_ip = ip
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "btn-transfer":

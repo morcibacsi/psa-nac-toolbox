@@ -114,6 +114,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._inventory_generation = 0
         self._inventory_loading = False
         self._raw: dict[str, dict[str, Any]] = {}  # task id -> form values
+        # task id -> values filled in from the connection, replaced when it changes unless edited
+        self._autofilled: dict[str, dict[str, str]] = {}
         self._group_widgets: dict[str, Collapsible] = {}
         self._busy = False
         self._cancel = threading.Event()
@@ -216,11 +218,29 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         """The NAC's state changed (e.g. permanent SSH): update the list and form."""
         self._refresh_prompts()
         self._request_inventory()
+        self._refresh_autofilled()
         task = self._current
         if task and (task.load_values or task.read_current or task.load_options) and not self._loaded.get(task.id):
             self._start_loading(task)  # e.g. just connected: try again
         self._update_context()
         self._update_plan()
+
+    def _refresh_autofilled(self) -> None:
+        """Connected to another address: update the open form's fields the user didn't edit."""
+        task = self._current
+        if not task:
+            return
+        raw, auto = self._raw[task.id], self._autofilled.get(task.id, {})
+        ctx = context_defaults(self.manager.device_info, self.manager.runner)
+        for name, old in list(auto.items()):
+            new = ctx.get(name)
+            if not new or new == old or raw.get(name) != old:
+                continue
+            for field in self.query(f"#tp-{self._form_gen}-{name}"):
+                if isinstance(field, Input):
+                    # raw first, so the Changed event that follows isn't taken as an edit
+                    raw[name] = auto[name] = new
+                    field.value = new
 
     def on_mount(self) -> None:
         self.call_after_refresh(self._initialize)
@@ -341,7 +361,7 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 task = get_task(task_id)
                 suffix = task_id.rsplit("_", 1)[1]
                 label = {"install": "Install", "settings": "Settings", "elm327": "ELM327 settings",
-                         "remove": "Remove"}[suffix]
+                         "events": "Event log", "remove": "Remove"}.get(suffix, self._copy(task).title)
                 actions.append(Button(label, id=f"open-task-{task_id}", disabled=bool(self._unavailable(task))))
             if app == "texts":
                 self.query_one("#task-desc", Static).update(
@@ -386,7 +406,8 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
         self._update_context()
 
         saved = self._raw.setdefault(task.id, {})
-        ctx = context_defaults(self.manager.device_info)
+        ctx = context_defaults(self.manager.device_info, self.manager.runner)
+        auto = self._autofilled.setdefault(task.id, {})
         blocks: list[tuple[str | None, list[Any]]] = []
         current_group: str | None = None
         texts = {p.name: p.description + (" *" if p.required and p.type != "bool" else "") for p in task.params}
@@ -415,7 +436,11 @@ class TasksScreen(WorkerErrorMixin, Horizontal):
                 field = Select([(v, v) for v in p.choices], value=value, allow_blank=False,
                                compact=True, id=wid)
             else:
-                value = saved.get(p.name) or ctx.get(p.name) or ("" if p.default is None else str(p.default))
+                value = saved.get(p.name)
+                if not value or value == auto.get(p.name):
+                    value = ctx.get(p.name) or value or ("" if p.default is None else str(p.default))
+                    if p.name in ctx:
+                        auto[p.name] = str(value)
                 field = Input(value=str(value), placeholder=p.description, id=wid)
             # escape(): descriptions like "[bridge] host" are text, not Rich markup
             label = Label(escape(texts[p.name]), classes="form-label")

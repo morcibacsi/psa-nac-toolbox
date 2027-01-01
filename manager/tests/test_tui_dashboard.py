@@ -39,6 +39,61 @@ async def test_dashboard_has_ssh_connect_and_tasks_follow_permanent_ssh(tmp_path
         assert app.query_one("#btn-task-run", Button).disabled
 
 
+async def test_every_app_page_opens(tmp_path):
+    """Wireless Android Auto's page crashed in v28 and v29: its event log had no button label."""
+    from nac_manager.tui.app import NACManagerApp
+    from nac_manager.tui.task_navigation import APP_GROUPS
+    from textual.widgets import Button
+
+    cfg = AppConfig()
+    cfg.journal.path = str(tmp_path / "j.db")
+    app = NACManagerApp(cfg)
+    async with app.run_test(size=(160, 50)) as pilot:
+        tasks = app.query_one("TasksScreen")
+        for name, group in APP_GROUPS.items():
+            await tasks._show_overview(name)
+            await pilot.pause()
+            for task_id in group:
+                assert str(app.query_one(f"#open-task-{task_id}", Button).label)
+        await tasks._show_overview("aawifi")
+        assert str(app.query_one("#open-task-aawifi_events", Button).label) == "Event log"
+
+
+async def test_ssh_form_follows_the_connection_but_keeps_edits(tmp_path):
+    from nac_manager.models import DeviceInfo
+    from nac_manager.tui.app import NACManagerApp
+    from textual.widgets import Input
+
+    cfg = AppConfig()
+    cfg.journal.path = str(tmp_path / "j.db")
+    app = NACManagerApp(cfg)
+    async with app.run_test(size=(160, 50)) as pilot:
+        tasks = app.query_one("TasksScreen")
+
+        def field():
+            return app.query_one(f"#tp-{tasks._form_gen}-nac_ip", Input)
+
+        async def connected_to(ip):
+            app.manager._device_info = DeviceInfo(ip_addresses={"lo": "127.0.0.1", "unifi0": ip})
+            app._on_state_change()
+            await pilot.pause()
+
+        await connected_to("192.168.0.1")
+        await tasks._show_task(get_task("enable_ssh"))
+        assert field().value == "192.168.0.1"
+        await connected_to("192.168.1.57")  # the form is open
+        assert field().value == tasks._raw["enable_ssh"]["nac_ip"] == "192.168.1.57"
+        await tasks._show_task(get_task("ping"))
+        await connected_to("192.168.1.58")  # the form is closed
+        await tasks._show_task(get_task("enable_ssh"))
+        assert field().value == "192.168.1.58"
+        field().value = "192.168.1.99"
+        await settle(pilot, lambda: tasks._raw["enable_ssh"]["nac_ip"] == "192.168.1.99")
+        await connected_to("192.168.1.60")
+        await tasks._show_task(get_task("enable_ssh"))
+        assert field().value == "192.168.1.99"
+
+
 async def test_task_form_labels_are_shown_in_full(tmp_path):
     """Labels are plain text ("[bridge]" isn't markup) and are neither cut off
     nor squeezed: the column fits the longest label, a very long one wraps."""

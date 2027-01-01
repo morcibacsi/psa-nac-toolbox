@@ -154,19 +154,34 @@ def coerce_values(task: Task, raw: dict[str, Any]) -> tuple[Params, dict[str, st
             try:
                 ipaddress.IPv4Address(text)
             except ValueError:
-                errors[p.name] = "not a valid IPv4 address"
+                # With the text: a click and a paste add to the old address, and the field shows only the end
+                errors[p.name] = f"not a valid IPv4 address: {ascii(text)[1:-1]}"
     if not errors:
         errors.update(task.validate(values))
     return values, errors
 
 
-def nac_address(info: DeviceInfo | None) -> tuple[str, str]:
-    """(interface, ip) of the NAC's first non-loopback address."""
-    if info:
-        for iface, ip in info.ip_addresses.items():
-            if iface != "lo":
-                return iface, ip
-    return "", ""
+def _ssh_address(runner: Any) -> str:
+    """The NAC's address that SSH is connected to, "" without SSH."""
+    if getattr(runner, "channel", "") != "ssh":
+        return ""
+    host = runner.ssh_target.rpartition("@")[2].rpartition(":")[0]
+    try:
+        return str(ipaddress.IPv4Address(host))
+    except ValueError:
+        return ""
+
+
+def nac_address(info: DeviceInfo | None, runner: Any = None) -> tuple[str, str]:
+    """(interface, ip) of the NAC: the address SSH is connected to, else the first
+    one in a /24 network this PC is in too, else the first one (never loopback)."""
+    found = [(iface, ip) for iface, ip in info.ip_addresses.items() if iface != "lo"] if info else []
+    if host := _ssh_address(runner):
+        return next(((iface, ip) for iface, ip in found if ip == host), ("", host))
+    for iface, ip in found if len(found) > 1 else []:
+        if guess_host_ip(ip).rpartition(".")[0] == ip.rpartition(".")[0]:
+            return iface, ip
+    return found[0] if found else ("", "")
 
 
 def guess_host_ip(nac_ip: str) -> str:
@@ -187,9 +202,9 @@ def default_dropbear_path() -> str:
     return str(candidate) if candidate.exists() else ""
 
 
-def context_defaults(info: DeviceInfo | None) -> Params:
+def context_defaults(info: DeviceInfo | None, runner: Any = None) -> Params:
     """Values pre-filled into task forms from the connected device."""
-    iface, nac_ip = nac_address(info)
+    iface, nac_ip = nac_address(info, runner)
     return {
         "nac_ip": nac_ip,
         "interface": iface or "unifi0",

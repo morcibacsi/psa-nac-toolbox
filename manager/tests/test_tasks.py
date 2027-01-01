@@ -141,6 +141,32 @@ def test_context_defaults_from_device_info():
     assert context_defaults(None)["nac_ip"] == ""
 
 
+def test_context_defaults_use_the_address_ssh_is_connected_to(monkeypatch):
+    from types import SimpleNamespace
+
+    from nac_manager import tasks
+
+    monkeypatch.setattr(tasks, "guess_host_ip", lambda ip: "192.168.1.10" if ip else "")
+    info = DeviceInfo(ip_addresses={"lo": "127.0.0.1", "usb0": "192.168.0.1", "unifi0": "192.168.1.57",
+                                    "unifi1": "10.0.0.1"})
+    ssh = SimpleNamespace(channel="ssh", ssh_target="root@10.0.0.1:2222")
+    ctx = context_defaults(info, ssh)
+    assert (ctx["nac_ip"], ctx["interface"]) == ("10.0.0.1", "unifi1")
+    # Without SSH: the address in this PC's network, not the first one
+    ssh.channel = "uart"
+    for runner in (ssh, None):
+        ctx = context_defaults(info, runner)
+        assert (ctx["nac_ip"], ctx["interface"]) == ("192.168.1.57", "unifi0")
+    monkeypatch.setattr(tasks, "guess_host_ip", lambda ip: "")
+    assert context_defaults(info)["nac_ip"] == "192.168.0.1"
+
+
+def test_a_wrong_ip_address_is_shown_in_full():
+    values = {"host": "192.168.0.1192.168.1.57"}
+    assert coerce_values(get_task("ping"), values)[1] == {
+        "host": "not a valid IPv4 address: 192.168.0.1192.168.1.57"}
+
+
 def test_enable_ssh_plan_sets_up_ssh_dir_once(tmp_path):
     binary = tmp_path / "dropbearmulti"
     binary.write_bytes(b"\0")

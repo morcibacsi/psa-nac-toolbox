@@ -533,7 +533,7 @@ class FileManagerScreen(WorkerErrorMixin, VerticalScroll):
             return
 
         local_path = Path(local_dir) / name
-        ctx = context_defaults(self.manager.device_info)
+        ctx = context_defaults(self.manager.device_info, self.manager.runner)
         self.app.call_from_thread(status.update, f"Copying {name} → NAC:{remote_dir}...")
         self.app.call_from_thread(log_widget.write,
             f"[bold]Copying {name} ({local_path.stat().st_size:,} bytes) → NAC:{remote_dir}[/]")
@@ -579,7 +579,7 @@ class FileManagerScreen(WorkerErrorMixin, VerticalScroll):
         local_path = Path(local_dir) / name
         say(f"[bold]Downloading {escape(remote_path)} → {escape(str(local_path))}[/]")
 
-        ctx = context_defaults(self.manager.device_info)
+        ctx = context_defaults(self.manager.device_info, self.manager.runner)
         if ctx["nac_ip"] and ctx["source_ip"]:
             def on_progress(p) -> None:
                 show(f"Downloading {name}: {p.percent:.0f}% ({p.sent_bytes:,}/{p.total_bytes:,})")

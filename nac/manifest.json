@@ -1,21 +1,21 @@
 {
- "makefile": "68484968354337ee",
+ "makefile": "fbb16a7971382b26",
  "compiler": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
  "programs": {
   "nac-appserver": {
-   "sha256": "484f609da9946d4d230501aac0b420487490b92845759983dad2520767293493",
+   "sha256": "df34d67d5bfd08c398fee71456b3123f1bd02c3aa84d750e5400c1be3d1880af",
    "size": 728764,
    "installed_as": "/Data/mnt-wt/custom/bin/nac-appserver",
-   "version": "55ac82e",
-   "built": "2026-12-30T22:59:51Z",
+   "version": "0bfbd0a",
+   "built": "2027-01-01T10:37:33Z",
    "toolchain": "3f556c0f9f122fde",
-   "commands": "2910b944dd069425",
+   "commands": "c74c8731fd65be9a",
    "sources": {
-    "apps/appserver/src/appserver.c": "7524c5eec4b80f9c",
+    "apps/appserver/src/appserver.c": "0f1c5115d5b8bfc0",
     "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
     "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
-    "apps/appserver/src/child.c": "e35f9293b40b0ff8",
-    "apps/appserver/src/child.h": "a657d91695832968",
+    "apps/appserver/src/child.c": "439b240b9ac7716c",
+    "apps/appserver/src/child.h": "df2a661d06a67939",
     "apps/appserver/src/cluster.c": "57cef19c0b2da7f8",
     "apps/appserver/src/cluster.h": "9c7fc9cf25bf1f15",
     "apps/appserver/src/dltlog.c": "8d2d62760f950f5f",
@@ -36,8 +36,10 @@
     "apps/appserver/src/frames.h": "8be5322dabba55d4",
     "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
     "apps/appserver/src/hash.h": "b9b56451942a8b10",
-    "apps/appserver/src/logcopy.c": "3f17a4b7f1bfb0c8",
-    "apps/appserver/src/logcopy.h": "e7b832a1fe3274a2",
+    "apps/appserver/src/logcopy.c": "583bdbb4b9ce5618",
+    "apps/appserver/src/logcopy.h": "459ea8a2b39c7f75",
+    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
     "apps/appserver/src/media.c": "48b313374ec05247",
     "apps/appserver/src/media.h": "fe2585bacb536e43",
     "apps/appserver/src/nav.c": "0f6e09c322009e1a",
@@ -286,14 +288,14 @@
   },
   "appserver": {
    "toolchain": "6e876a25bb7fdb71",
-   "commands": "a2f61075e2edb66c",
+   "commands": "a455801fd76e4c67",
    "sources": {
     "apps/aanav/src/aanavmon.c": "2124e37945bb7b4b",
-    "apps/appserver/src/appserver.c": "7524c5eec4b80f9c",
+    "apps/appserver/src/appserver.c": "0f1c5115d5b8bfc0",
     "apps/appserver/src/bluetooth.c": "f8e5d38b4a066a0b",
     "apps/appserver/src/bluetooth.h": "ceb48d3dfb5cc5be",
-    "apps/appserver/src/child.c": "e35f9293b40b0ff8",
-    "apps/appserver/src/child.h": "a657d91695832968",
+    "apps/appserver/src/child.c": "439b240b9ac7716c",
+    "apps/appserver/src/child.h": "df2a661d06a67939",
     "apps/appserver/src/cluster.c": "57cef19c0b2da7f8",
     "apps/appserver/src/cluster.h": "9c7fc9cf25bf1f15",
     "apps/appserver/src/dltlog.c": "8d2d62760f950f5f",
@@ -314,8 +316,10 @@
     "apps/appserver/src/frames.h": "8be5322dabba55d4",
     "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
     "apps/appserver/src/hash.h": "b9b56451942a8b10",
-    "apps/appserver/src/logcopy.c": "3f17a4b7f1bfb0c8",
-    "apps/appserver/src/logcopy.h": "e7b832a1fe3274a2",
+    "apps/appserver/src/logcopy.c": "583bdbb4b9ce5618",
+    "apps/appserver/src/logcopy.h": "459ea8a2b39c7f75",
+    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
     "apps/appserver/src/media.c": "48b313374ec05247",
     "apps/appserver/src/media.h": "fe2585bacb536e43",
     "apps/appserver/src/nav.c": "0f6e09c322009e1a",
@@ -334,7 +338,7 @@
     "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
     "apps/appserver/src/spy.c": "1f6ed3964774ba15",
     "apps/appserver/src/spy.h": "ea868681c6b2e947",
-    "apps/appserver/src/test_appserver.py": "e033c679650afce7",
+    "apps/appserver/src/test_appserver.py": "28c626c513fb9cc3",
     "apps/appserver/src/upload.c": "b0b7529dfce1134d",
     "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
     "common/wire.c": "1504d22b1a5042b5",
@@ -471,6 +475,15 @@
     "tools/securetime/datetime.c": "e4499cbf40003d04",
     "tools/securetime/datetime.h": "8c49ea21dd35917a",
     "tools/securetime/test_securetime.c": "24e0fa163696f9e6"
+   }
+  },
+  "logfilter": {
+   "toolchain": "6e876a25bb7fdb71",
+   "commands": "f4bf6c76dcb35181",
+   "sources": {
+    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
+    "apps/appserver/src/test_logfilter.c": "a92c78ab4a951e63"
    }
   }
  }

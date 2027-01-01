@@ -335,6 +335,11 @@ and `MD5SUMS`. Two options add what the emulator doesn't read: the other NAND an
 and the maps partition (~26 GB). **Stop** keeps the finished files; the next run continues an
 unfinished dump of the same NAC, unless you untick that.
 
+**Without a PC:** with the App service installed, the NAC Toolbox page on the car's screen makes the
+same dump to a USB drive: **Logs → Dump the NAC → Start dump**. With more than one drive plugged in it
+asks which one. The page and the manager see each other's dumps: either can show one that runs, or
+continue one that was interrupted.
+
 A dump holds personal data (contacts, Wi-Fi keys, phone pairings, the car's identity): don't share it.
 
 ```bash

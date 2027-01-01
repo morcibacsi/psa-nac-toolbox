@@ -66,8 +66,9 @@ function open(data, extra) {
     return {w, server, closed, stop, $, $$, row};
 }
 
-async function until(check, label) {
-    for (let step = 0; step < 100; step += 1) {
+async function until(check, label, patience = 0) {
+    const end = Date.now() + patience;
+    for (let step = 0; step < 100 || Date.now() < end; step += 1) {
         if (check()) { return; }
         await tick();
     }
@@ -237,7 +238,7 @@ test('On a phone the USB updates view sends an update and shows how the install 
     sent[1].answer(200, {ok: true, state: 'installing', result: ''});
     await tick();
     assert.equal(status(), 'Installing...');
-    await tick(2100);
+    await until(() => sent[2], 'the next look', 6000);
     sent[2].answer(200, {ok: true, state: 'done', result: 'NAC manager package update, 2026-12-18 20:00:00\n' +
         'topswipe: installed 4 (was 3)\n'});
     await until(() => t.server.requests.length > loads, 'the settings read again');
@@ -444,6 +445,82 @@ test('With several drives a popup asks which one; Cancel copies nothing', async 
     t.server.copy = {state: 'failed', drive: '5678-EF01', files: 0, bytes: 0, folder: '', error: 'Not enough space'};
     await until(() => /Not copied/.test(t.status()), 'the failure');
     assert.equal(t.status(), 'Not copied: Not enough space');
+    t.stop();
+    t.w.close();
+});
+
+async function openDump(drives, dump) {
+    const t = await openLogs(drives);
+    if (dump) { Object.assign(t.server.dump, dump); }
+    t.$$('button').filter(e => e.textContent === 'Dump the NAC')[0].click();
+    await until(() => /Keep the NAC on/.test(t.$('.st-main').textContent), 'the dump view');
+    await tick(50);
+    t.button = text => t.$$('button').filter(e => e.textContent === text)[0];
+    t.status = () => t.$('[data-testid="np-dump"]') ? t.$('[data-testid="np-dump"]').textContent : '';
+    return t;
+}
+
+test('Dumps the NAC to the only drive, shows how it goes, and stops', async () => {
+    const t = await openDump([KINGSTON]);
+    assert.match(t.$('.st-side').textContent, /Don't share it/);
+    t.button('Start dump').click();
+    await until(() => t.status() === 'Starting...', 'the start');
+    assert.deepEqual(t.posts(), [{method: 'POST', path: 'dump.json', data: {drive: '1234-ABCD'}}]);
+    Object.assign(t.server.dump, {state: 'copying', folder: 'nac-dump-1', number: 2, files: 23, bytes: 1500000000, size: 6000000000});
+    await until(() => /^Copying/.test(t.status()), 'the files', 4000);
+    assert.equal(t.status(), 'Copying file 2 of 23: 1.5 GB of about 6 GB.');
+    assert.equal(t.$('.np-progress div').style.width, '25%');
+    t.button('Stop').click();
+    await until(() => t.status() === 'Stopping...', 'the stop');
+    assert.deepEqual(t.posts()[1].data, {stop: '1'});
+    assert.ok(t.button('Stop').disabled);
+    t.server.dump.state = 'stopped';
+    await until(() => /finished files stay/.test(t.status()), 'the end', 4000);
+    assert.ok(!t.button('Start dump').disabled);
+    await go(t, 'back');
+    await until(() => t.$('[data-testid="np-private"]'), 'the Logs view again');
+    t.stop();
+    t.w.close();
+});
+
+test('With several drives the dump asks which one', async () => {
+    const t = await openDump([KINGSTON, SANDISK]);
+    t.button('Start dump').click();
+    await until(() => t.$('.np-popup'), 'the popup');
+    assert.equal(t.$$('.np-drive').length, 2);
+    await go(t, 'back');
+    assert.equal(t.$('.np-popup'), null);
+    assert.equal(t.posts().length, 0);
+    t.button('Start dump').click();
+    await until(() => t.$('.np-popup'), 'the popup again');
+    t.$('[data-drive="5678-EF01"]').click();
+    await until(() => t.status() === 'Starting...', 'the start');
+    assert.deepEqual(t.posts().map(r => r.data), [{drive: '5678-EF01'}]);
+    t.stop();
+    t.w.close();
+});
+
+test('A dump that runs already is shown, and how it ended', async () => {
+    const t = await openDump([KINGSTON], {state: 'checking', folder: 'nac-dump-1', number: 3, files: 23});
+    assert.match(t.status(), /file 3 of 23/);
+    Object.assign(t.server.dump, {state: 'done'});
+    await until(() => /finished/.test(t.status()), 'the end', 4000);
+    assert.equal(t.status(), 'Dump finished: nac-dump-1. You can remove the drive.');
+    Object.assign(t.server.dump, {state: 'failed', error: 'mtd0.part0000 could not be written whole (drive full or removed?)'});
+    await go(t, 'back');
+    await until(() => t.button('Dump the NAC'), 'the Logs view');
+    t.button('Dump the NAC').click();
+    await until(() => /failed/.test(t.status()), 'the failure');
+    assert.equal(t.status(), 'Dump failed: mtd0.part0000 could not be written. Is the drive full, or was it removed?');
+    t.stop();
+    t.w.close();
+});
+
+test('Without a drive the dump says what to plug in', async () => {
+    const t = await openDump([]);
+    t.button('Start dump').click();
+    await until(() => /FAT32/.test(t.status()), 'the hint');
+    assert.equal(t.posts().length, 0);
     t.stop();
     t.w.close();
 });

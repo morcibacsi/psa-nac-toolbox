@@ -4,7 +4,8 @@
 function fakeServer(w, data) {
     const server = {data, requests: [], fail: null, drives: [],
         copy: {state: 'idle', drive: '', files: 0, bytes: 0, folder: '', error: ''},
-        download: {number: 0, state: 'idle', bytes: 0}};
+        download: {number: 0, state: 'idle', bytes: 0},
+        dump: {state: 'idle', drive: '', folder: '', file: '', number: 0, files: 0, bytes: 0, size: 0, error: '', writable: false}};
     function Socket(url) {
         this.url = url;
         this.readyState = 0;
@@ -44,6 +45,12 @@ function fakeServer(w, data) {
             }
             reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy, download: server.download,
                 crashes: server.crashes}};
+        } else if (request.path === 'dump.json') {
+            if (request.method === 'POST') {
+                server.dump = Object.assign({}, server.dump, request.data.stop ? {state: 'stopping'} :
+                    {state: 'starting', drive: request.data.drive});
+            }
+            reply = {ok: true, data: {api: 1, drives: server.drives, dump: server.dump}};
         } else {
             reply = {ok: false, error: 'bridge-offline'};
         }

@@ -128,6 +128,8 @@ const toolbox = `
 .np .np-transfer .np-btns{width:190px;text-align:right;}
 .np .np-transfer button{width:180px;padding:0 6px;margin:0;font-weight:bold;}
 .np .np-transfers .np-copy{margin:0 0 14px;font-weight:bold;}
+.np .np-progress{height:12px;margin:2px 0 12px;border-radius:6px;background:#24384a;overflow:hidden;}
+.np .np-progress>div{height:12px;background:#4aa3f0;}
 .np .np-retention,.np .np-compact{display:none;}
 .np .np-access{padding:0 6px 10px;color:#bfd0df;font-size:14px;line-height:18px;border-bottom:1px solid #304658;}
 .np .np-access .st-txt{padding-left:0;}

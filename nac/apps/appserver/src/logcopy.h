@@ -14,7 +14,7 @@
  *   "crashes" is how many crash reports there are now.
  * POST logs.json, data {"drive":"1234-ABCD"}: starts a copy in the background
  *   and replies as GET does. Refused for a drive that isn't in the list and
- *   while another copy runs. With "private":"include" in the data the private
+ *   while another copy or a dump (dump.h) runs. With "private":"include" in the data the private
  *   data goes along; anything else, and the default, is without it.
  *
  * Without the private data (logfilter.h) every text goes through the filter,
@@ -39,12 +39,23 @@
 #ifndef APPSERVER_LOGCOPY_H
 #define APPSERVER_LOGCOPY_H
 
+#include <stddef.h>
+#include <stdio.h>
+
 #define LOGCOPY_LOCK "/tmp/nac-usbdrive.lock"
 #define LOGCOPY_PRIVATE "include"   /* "private" in the requests */
 
 /* Tests: use dir/proc/mounts, dir/sys, dir/media, dir/tmp and dir/bin/mount
  * instead of the NAC's own. */
 void logcopy_root(const char *dir);
+
+/* For dump.c, which writes to the same drives: that folder ("" on the NAC), the drives as the
+ * members of a JSON array, the mount point of the drive id (-1: not plugged in), and whether
+ * a copy of the logs runs. */
+const char *logcopy_root_dir(void);
+void logcopy_put_drives(FILE *out);
+int logcopy_drive(const char *id, char *mount, size_t size);
+int logcopy_busy(void);
 
 /* 1 when the api=1 request is for logs.json, with its reply in *reply
  * (malloc'd; NULL: no memory); 0 when it is for another path. */

@@ -212,6 +212,12 @@ export function Preview({item, values, update, remote}) {
             <div className="np-zone-text">{t('Most logs are cleared when the NAC restarts.')}</div>
         </div></div>;
     }
+    if (item.key === '#dump') {
+        return <div className="np-visual"><div><Icon name="usbupdate"/>
+            <div className="np-caption">{t('Keep it private')}</div>
+            <div className="np-zone-text">{t('A dump has your contacts, Wi-Fi keys and the car\'s identity. Don\'t share it.')}</div>
+        </div></div>;
+    }
     if (item.icon === 'topswipe') { return <SwipeSummary item={item} values={values}/>; }
     if (update) {
         return <div className="np-visual"><div><Icon name="usbupdate"/>

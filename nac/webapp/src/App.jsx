@@ -3,6 +3,7 @@ import {Frame, Nav, Row, Switch, Choice, Options, Stepper, Button, RefreshButton
 import {readSettings, appSummary, versionText, stepOf, limits, parseInt10, rangeText, appliedText, valuesOf,
     changes, put, putIn, serverText} from './model';
 import Logs from './Logs';
+import Dump from './Dump';
 import {catalog, summary, languageRows, isGroup, pathTo} from './catalog';
 import {t, tn, N, setLanguage, chosenLanguage, shownLanguage, watchLanguage, languageName} from './i18n';
 import {Settings, Home, Icon, Preview, ServiceSummary, PlatformSummary, SwipeSummary,
@@ -338,15 +339,17 @@ export default function App({bridge, onClose, phone, http, download}) {
         phone && key === '#gesture' ? t('Gestures') : current ? current.title : 'NAC Toolbox';
     const update = (key === 'usbupdate' || key === '#result') && updateInfo(loaded.log);
     const logs = key === '#log';
+    const dump = key === '#dump';
     const about = key === '#about';
     const platform = current && current.platform;
     const swipe = current && current.icon === 'topswipe';
     const advanced = platform && key !== platform.key;
     const service = key === 'appserver' && rows.length && !current.apps[0].problem;
     const speed = key === 'speedlimit' && rows.length && !current.apps[0].problem;
-    const side = current && (logs || about || (current.apps && current.apps.length)) && !leave && !open && !busy ?
+    const side = current && (logs || dump || about || (current.apps && current.apps.length)) && !leave && !open && !busy ?
         <Preview item={current} values={values} update={update} remote={!!phone} /> : null;
-    const context = logs ? (drives ? t('Choose a drive') : t('Export and history')) :
+    const context = (logs || dump) && drives ? t('Choose a drive') : logs ? t('Export and history') :
+        dump ? t('For the PSA NAC Emulator') :
         about ? t('Project page') :
         service ? (rows.some(row => row.setting.key === 'PHONE') ? t('Remote access') : t('Service details')) :
         update ? t('Updater {version}', {version: versionText(current.apps[0].version)}) :
@@ -386,8 +389,11 @@ export default function App({bridge, onClose, phone, http, download}) {
     } else if (about) {
         body = <About phone={!!phone}/>;
     } else if (key === '#log') {
-        body = <Logs bridge={bridge} log={loaded.log} logsUrl={phone && phone + 'logs.zip'} choices={drives} setChoices={setDrives}>
+        body = <Logs bridge={bridge} log={loaded.log} logsUrl={phone && phone + 'logs.zip'} choices={drives} setChoices={setDrives}
+            openDump={() => enter('#dump')}>
             {rows.length ? rows.map(renderRow) : null}</Logs>;
+    } else if (dump) {
+        body = <Dump bridge={bridge} choices={drives} setChoices={setDrives}/>;
     } else if (service) {
         body = <div>
             {phone && <ServiceSummary app={current.apps[0]} compact/>}
@@ -442,7 +448,7 @@ export default function App({bridge, onClose, phone, http, download}) {
         <Button primary disabled={!!invalid.length} onClick={apply}>{t('Apply')}</Button> :
         <span><RefreshButton onClick={load} /><Button onClick={() => current ? go([]) : enter('#settings')}>
             <Icon name={current ? 'home' : 'settings'} />{current ? t('Home') : t('Settings')}</Button></span>;
-    const responsive = logs || update || service || platform || swipe || speed || about;
+    const responsive = logs || dump || update || service || platform || swipe || speed || about;
     // The shared Frame's Back button gets its text from the styles.
     const backText = t('Back');
     const backStyle = !phone && backText !== 'Back' &&

@@ -31,7 +31,8 @@ N('The limit can\'t be sent to the car');
 N('The GPS receiver doesn\'t answer');
 N('None. Copy a nac-speedmap file to a USB drive');
 
-// Errors (shared/socketBridge.js, nac/apps/appserver/src/logcopy.c)
+// Errors (shared/socketBridge.js, nac/apps/appserver/src/logcopy.c and dump.c,
+// nac/apps/appserver/share/appserver/nacdump*.sh)
 N('The bridge did not answer in time.');
 N('Cannot connect to the bridge.');
 N('Could not send the request to the bridge.');
@@ -41,6 +42,12 @@ N('The connection closed before the bridge answered.');
 N('That drive isn\'t plugged in any more');
 N('A copy is already running');
 N('The USB updater is using the drive. Try again in a minute.');
+N('A NAC dump is being written to a USB drive');
+N('A dump is already running');
+N('The dump\'s script is missing. Install the App service again');
+N('The dump ended without a result. Start it again to continue');
+N('This NAC\'s storage isn\'t laid out as the emulator expects');
+N('Another program is using the drive');
 N('The drive was removed');
 N('The drive can\'t be written to');
 N('The drive was removed too early, or is still in use');

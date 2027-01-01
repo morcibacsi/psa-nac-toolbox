@@ -108,6 +108,7 @@ export function catalog(apps) {
     const tiles = [];
     const byId = name => apps.filter(app => app.app === name)[0];
     const logs = page('#log', t('Logs'), 'logs', [], pick(rowsOf(apps), RECORDING));
+    logs.links.push(page('#dump', t('NAC dump'), 'usbupdate', [], []));     // opened by a button in Logs.jsx
     const views = names => names.map(byId).filter(Boolean).map(app => appPage(app, logs));
     const placed = ['speedlimit', 'topswipe', 'texts', 'usbupdate', 'updateunlock', 'appserver'];
     platforms.forEach(platform => {

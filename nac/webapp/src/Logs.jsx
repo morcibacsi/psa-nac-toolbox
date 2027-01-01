@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import {Button, Row, Switch} from './shared/ui';
-import {readLogs, driveText, copyText, crashText, serverText} from './model';
+import {readLogs, copyText, crashText, serverText} from './model';
 import {t} from './i18n';
 import LogDownload from './LogDownload';
+import DriveChoice from './DriveChoice';
 
 const POLL = 1000;
 
@@ -11,8 +12,9 @@ const POLL = 1000;
 // copy starts at once; with more, a popup asks which. `children`: the
 // recording switches of the installed apps. `logsUrl`: on a phone,
 // nac-appserver's GET /logs.zip (the same files as one download); null on the NAC.
+// `openDump`: shows the view for a dump of the whole NAC (Dump.jsx).
 // The private data is left out of both unless its switch is on, and that holds for one copy.
-export default function Logs({bridge, log, choices, setChoices, logsUrl, children}) {
+export default function Logs({bridge, log, choices, setChoices, logsUrl, openDump, children}) {
     const [copy, setCopy] = useState(null);         // the running or last copy
     const [note, setNote] = useState(null);         // {bad, text}: why none was started
     const [busy, setBusy] = useState(false);        // a request is on its way
@@ -87,13 +89,7 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
     const copying = !!copy && copy.state === 'copying';
     const shown = note || (copy && copy.state !== 'idle' ? {bad: copy.state === 'failed', text: copyText(copy)} : null);
     if (choices) {
-        return <div className="np-popup" role="dialog" aria-label={t('Choose a USB drive')}>
-            <div className="np-note-title">{t('Copy to which drive?')}</div>
-            {choices.map(drive => <button type="button" key={drive.id} className="np-drive" data-drive={drive.id}
-                onClick={() => start(drive)}><span className="st-ititle">{drive.name}</span>
-                <span className="st-isum">{driveText(drive)}</span></button>)}
-            <div className="np-btns"><Button onClick={() => setChoices(null)}>{t('Cancel')}</Button></div>
-        </div>;
+        return <DriveChoice drives={choices} pick={start} close={() => setChoices(null)}/>;
     }
     return <div className="np-transfers">
         <div className="np-retention">{t('Save logs before restarting the NAC. Most logs will be cleared.')}</div>
@@ -114,6 +110,10 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
         </div>
         {shown ? <div className={'np-copy' + (shown.bad ? ' st-bad' : '')} role="status"
             data-testid="np-copy">{shown.text}</div> : null}
+        <div className="np-transfer">
+            <div><h2>{t('NAC dump')}</h2>{t('The whole system, for the PSA NAC Emulator.')}</div>
+            <div className="np-btns"><Button onClick={openDump}>{t('Dump the NAC')}</Button></div>
+        </div>
         {children ? <div className="np-recording" data-testid="np-logging">
             <h2>{t('Recording')}</h2>
             <div>{t('Switch on before driving. Recordings stay until the NAC restarts. Review the files before sharing.')}</div>

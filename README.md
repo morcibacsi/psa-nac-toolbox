@@ -93,6 +93,11 @@ session the secured coding store checks; see
 
 ![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Navigation, Swipe volume, USB updates, Logs and App service](docs/images/nac-toolbox-settings.png)
 
+**Try things on your PC first:** under **Logs → Dump the NAC** the page copies the NAC's whole system to
+a USB drive (about 6 GB, FAT32), in the format of the
+[PSA NAC Emulator](https://github.com/DrumSlayers/psa-nac-emulator). No PC is needed for that. The dump
+has personal data in it: don't share it.
+
 **It speaks your language:** the page follows the language set on the NAC, also when you change it
 while the page is open. It's in English, Hungarian, Polish and Russian so far, or choose one yourself
 under **Settings → Language of this page**. To add yours, see the

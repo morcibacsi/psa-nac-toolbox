@@ -185,6 +185,12 @@ async function check(browser, width, height) {
     seen.clear();
     await all('logs');
     assert.ok(seen.has('LOG'));
+    await page.evaluate(() => { Object.assign(server.dump, {state: 'copying', folder: 'nac-dump-20270101-120000', number: 9, files: 23,
+        bytes: 2400000000, size: 6000000000}); });
+    await page.locator('button', {hasText: 'Dump the NAC'}).click();
+    await page.waitForSelector('.np-progress', {timeout: 2000});
+    await all('dump');
+    await back();
     await back();
     await click('.st-acts button:last-child');
     seen.clear();

@@ -203,6 +203,11 @@ export function serverText(text) {
     }
     m = /^(No limit on this road|Off)(: .*)$/.exec(text);
     if (m) { return t(m[1]) + m[2]; }
+    m = /^(\S+) could not be written whole/.exec(text);
+    if (m) { return t('{file} could not be written. Is the drive full, or was it removed?', {file: m[1]}); }
+    if (/^Read back differently from the drive:/.test(text)) {
+        return t('Some files are damaged on the drive. Start the dump again to copy only these.');
+    }
     m = /^Not enough space: (\d+) MB needed, (\d+) MB free$/.exec(text);
     return m ? t('Not enough space: {need} MB needed, {free} MB free', {need: m[1], free: m[2]}) : t(text);
 }
@@ -281,6 +286,44 @@ export function copyText(copy) {
     }
     if (copy.state === 'failed') { return t('Not copied: {why}', {why: serverText(copy.error)}); }
     return t('Copied {files} to {folder}. You can remove the drive.', {files, folder: copy.folder});
+}
+
+// The dump.json data: {drives, dump}, or null when it isn't this service's reply.
+export function readDump(data) {
+    const read = data && data.dump && readLogs({drives: data.drives, copy: data.dump});
+    if (!read) { return null; }
+    const size = n => typeof n === 'number' && n >= 0 ? n : 0;
+    const d = data.dump;
+    return {drives: read.drives, dump: {state: d.state, bytes: read.copy.bytes, files: read.copy.files,
+        folder: read.copy.folder, error: read.copy.error, number: size(d.number), size: size(d.size),
+        writable: d.writable === true}};
+}
+
+export function dumpActive(dump) { return ['starting', 'copying', 'checking', 'stopping'].indexOf(dump.state) >= 0; }
+
+// From two looks at the copied bytes, {bytes, time in ms}; 0 until they are far enough apart to tell.
+export function minutesLeft(first, now, size) {
+    const seconds = (now.time - first.time) / 1000;
+    const copied = now.bytes - first.bytes;
+    return seconds < 20 || copied <= 0 ? 0 : Math.max(1, Math.round((size - now.bytes) / copied * seconds / 60));
+}
+
+export function dumpText(dump, left) {
+    if (dump.state === 'starting') { return t('Starting...'); }
+    if (dump.state === 'stopping') { return t('Stopping...'); }
+    if (dump.state === 'copying') {
+        return t('Copying file {n} of {all}: {done} of about {size}.', {n: dump.number, all: dump.files,
+            done: bytesText(dump.bytes), size: bytesText(dump.size)}) +
+            (left ? ' ' + tn(left, 'About {n} minute left, then it is checked.', 'About {n} minutes left, then it is checked.') : '');
+    }
+    if (dump.state === 'checking') {
+        return t('Reading everything back to check it: file {n} of {all}.', {n: dump.number, all: dump.files});
+    }
+    const text = dump.state === 'done' ? t('Dump finished: {folder}.', {folder: dump.folder}) :
+        dump.state === 'stopped' ? t('Stopped. The finished files stay on the drive.') :
+        t('Dump failed: {why}', {why: serverText(dump.error)});
+    return text + (dump.writable ? ' ' + t('Wait 10 seconds before you remove the drive.') :
+        dump.state === 'done' ? ' ' + t('You can remove the drive.') : '');
 }
 
 // A theme palette posted by the bridge app ({fill, bright, text, dim, chip}, as its theme.js

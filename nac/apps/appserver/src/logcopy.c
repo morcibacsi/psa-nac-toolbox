@@ -21,6 +21,7 @@
 
 #include "child.h"
 #include "dltlog.h"
+#include "dump.h"
 #include "logcopy.h"
 #include "logfilter.h"
 #include "settings.h"
@@ -1265,19 +1266,47 @@ static char *error_text(const char *text)
     return asprintf(&out, "{\"ok\":false,\"error\":\"%s\"}", text) < 0 ? NULL : out;
 }
 
-static char *status_reply(void)
+const char *logcopy_root_dir(void)
+{
+    return fs_root;
+}
+
+int logcopy_drive(const char *id, char *mount, size_t size)
+{
+    struct drive d;
+    if (!id_ok(id) || find_drive(id, &d) < 0)
+        return -1;
+    snprintf(mount, size, "%s", d.mount);
+    return 0;
+}
+
+int logcopy_busy(void)
+{
+    pthread_mutex_lock(&lock);
+    int busy = copy.state == COPYING;
+    pthread_mutex_unlock(&lock);
+    return busy;
+}
+
+void logcopy_put_drives(FILE *out)
 {
     struct drive drives[MAX_DRIVES];
-    int n = find_drives(drives), crashes = count_crashes();
+    int n = find_drives(drives);
+    for (int i = 0; i < n; i++)
+        fprintf(out, "%s{\"id\":\"%s\",\"name\":\"%s\",\"size\":%llu,\"free\":%llu}", i ? "," : "", drives[i].id,
+                drives[i].name, drives[i].size, drives[i].free);
+}
+
+static char *status_reply(void)
+{
+    int crashes = count_crashes();
     char *text = NULL;
     size_t len = 0;
     FILE *out = open_memstream(&text, &len);
     if (!out)
         return NULL;
     fprintf(out, "{\"ok\":true,\"data\":{\"api\":%d,\"drives\":[", LOGS_API);
-    for (int i = 0; i < n; i++)
-        fprintf(out, "%s{\"id\":\"%s\",\"name\":\"%s\",\"size\":%llu,\"free\":%llu}", i ? "," : "", drives[i].id,
-                drives[i].name, drives[i].size, drives[i].free);
+    logcopy_put_drives(out);
     pthread_mutex_lock(&lock);
     fprintf(out, "],\"copy\":{\"state\":\"%s\",\"drive\":\"%s\",\"files\":%d,\"bytes\":%llu,\"folder\":\"%s\","
             "\"error\":\"%s\",\"private\":%s},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u},\"crashes\":%d}}",
@@ -1296,6 +1325,8 @@ static char *start_copy(const char *id, int private)
     struct drive d;
     if (!id_ok(id) || find_drive(id, &d) < 0)
         return error_text("That drive isn't plugged in any more");
+    if (dump_running())
+        return error_text("A NAC dump is being written to a USB drive");
     char *arg = strdup(id);
     if (!arg)
         return NULL;

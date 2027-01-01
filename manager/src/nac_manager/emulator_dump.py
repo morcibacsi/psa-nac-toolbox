@@ -12,7 +12,9 @@ Two destinations:
   * this PC, over SSH: the NAC hashes each piece while it sends it, the PC compares.
     A lost connection is tried again, from the first missing piece.
   * a USB drive on the NAC: a job on the NAC writes to it, then reads everything back.
-    It goes on without the PC; running the dump again follows it.
+    It goes on without the PC; running the dump again follows it. The NAC settings page
+    (nac/apps/appserver/share/appserver/nacdump.sh) makes the same dump without a PC, and
+    each of the two can follow and continue the other's.
 
 dump-state.txt says "unfinished" or "complete", and the ID of the NAC's eMMC: only an
 unfinished dump of the same NAC is continued.
@@ -44,6 +46,7 @@ from typing import Any, Callable
 from nac_manager.backup import _INFO, CLEANUP, DEFAULT_BACKUP_DIR, BackupCancelled, BackupError, _mb, _sections
 from nac_manager.backup_usb import UsbDrive, _file_sizes, find_usb_drives, pick_drive
 from nac_manager.nac_ssh import DEFAULT_HOST, DEFAULT_PORT, NacSsh, SshError
+from nac_manager.remote_files import read
 from nac_manager.shell.quoting import shell_quote
 
 MIB = 1024 * 1024
@@ -395,69 +398,16 @@ def dump_to_pc(ssh: NacSsh, parent: Path | None = None, extras: bool = False, ma
 
 # --- To a USB drive on the NAC ------------------------------------------------------
 
-# Arguments: the drive's mount point, the dump's folder, 1 = mount read-only at the end,
-# the eMMC's ID, then the folders for system.tar. Reads $JOB/plan, writes $JOB/status.
-JOB_SCRIPT = r"""#!/bin/sh
-J=/tmp/.nacdump M=$1 OUT=$2 RO=$3 UNIT=$4
-shift 4
-say() { echo "$*" >> $J/status; }
-end() {
-    trap '' TERM
-    rm -f piece.tmp
-    cp $J/status log.txt
-    cd /
-    sync
-    [ "$RO" != 1 ] || mount -o remount,ro "$M" || say "LOG The drive is still read-write: wait 10 s before removing it"
-    say "$*"
-    exit
-}
-size() { ls -ln "$1" 2>/dev/null | awk '{print $5}'; }
-forget() { grep -v "  $1\$" MD5SUMS > MD5SUMS.new; mv MD5SUMS.new MD5SUMS; }
+# The job on the NAC is the App service's (its NAC settings page starts dumps too): how it is
+# run, and the files in JOB, are explained in it. The name it gets in JOB has "appserver", which
+# is how the USB updater and the log copy know the holder of the drive lock.
+JOB_SCRIPT = "/Data/mnt-wt/custom/share/appserver/nacdump-job.sh"
+JOB_COPY = f"{JOB}/appserver-job.sh"
 
-cd "$OUT" || { cd /; end "FAILED The folder on the drive can't be opened"; }
-trap 'end STOPPED' TERM
-opened=
-while read -r name dev at count bytes <&4; do
-    say "START $name"
-    if [ "$dev" = - ]; then
-        sum=$(nice -n 19 tar -cf - -C / "$@" 2>/dev/null | tee piece.tmp | md5sum)
-        # A finished archive ends with 1024 zero bytes
-        [ "$(size piece.tmp)" -gt 1024 ] && [ "$(tail -c 1024 piece.tmp | tr -d '\000' | wc -c)" -eq 0 ] ||
-            end "FAILED $name could not be written whole (drive full or removed?)"
-    else
-        [ -r "$dev" ] || end "FAILED $dev can't be read"    # a failed exec would end the script here
-        [ "$opened" = "$dev" ] || { exec 3< "$dev"; opened=$dev pos=0; }
-        ahead=$((at - pos))
-        if [ $ahead -gt 0 ]; then    # read and thrown away: this dd can't seek beyond 4 GiB
-            nice -n 19 dd bs=1048576 count=$ahead of=/dev/null <&3 2>$J/dd
-            grep -q "^$ahead+0 records in" $J/dd || end "FAILED $dev could not be read up to $name"
-        fi
-        sum=$(nice -n 19 dd bs=1048576 count=$count <&3 2>/dev/null | tee piece.tmp | md5sum)
-        pos=$((at + count))
-        [ "$(size piece.tmp)" = "$bytes" ] || end "FAILED $name could not be written whole (drive full or removed?)"
-    fi
-    sync
-    mv piece.tmp "$name" && forget "$name" && echo "${sum%% *}  $name" >> MD5SUMS || end "FAILED $name could not be saved"
-    say "PIECE $name $(size "$name")"
-done 4< $J/plan
-exec 3<&-
 
-# Read back from the drive, not from the memory
-sync
-echo 3 > /proc/sys/vm/drop_caches
-n=$(grep -c . MD5SUMS) i=0 bad=
-while read -r sum name <&4; do
-    i=$((i + 1))
-    say "CHECK $i $n $name"
-    [ "$(nice -n 19 md5sum < "$name" | cut -c1-32)" = "$sum" ] || bad="$bad $name"
-done 4< MD5SUMS
-if [ -n "$bad" ]; then
-    for name in $bad; do forget "$name"; done
-    end "FAILED Read back differently from the drive:$bad. Run the dump again to copy only these"
-fi
-echo "complete $UNIT" > dump-state.txt || end "FAILED The drive can't be written"
-end "DONE $n"
-"""
+def job_script() -> bytes:
+    return read(JOB_SCRIPT)
+
 
 _ALIVE = f'p=$(cat {JOB}/pid 2>/dev/null) && [ -n "$p" ] && grep -q nacdump /proc/$p/cmdline 2>/dev/null'
 
@@ -523,10 +473,10 @@ def _start_job(ssh: NacSsh, mount: str | None, extras: bool, maps: bool, resume:
                      f"{{ {_INFO}; }} > report.txt")
         lines = "".join(f"{p.name} {p.device or '-'} {p.at} {p.count} {p.size}\n" for p in todo)
         ssh.run_text(f"rm -rf {JOB}; mkdir {JOB} && cat > {JOB}/plan", lines.encode())
-        ssh.run_text(f"cat > {JOB}/job.sh", JOB_SCRIPT.encode())
+        ssh.run_text(f"cat > {JOB_COPY}", job_script())
         args = " ".join([qm, q, str(int(drive.read_only)), nac.unit, *map(shell_quote, nac.folders)])
         ssh.run_text(f"echo {q} > {JOB}/folder; : > {JOB}/status; "
-                     f"setsid sh {JOB}/job.sh {args} > {JOB}/output 2>&1 < /dev/null & echo $! > {JOB}/pid")
+                     f"setsid sh {JOB_COPY} {args} > {JOB}/output 2>&1 < /dev/null & echo $! > {JOB}/pid")
     except SshError as e:
         if drive.read_only:
             try:
@@ -608,7 +558,9 @@ def dump_to_usb(ssh: NacSsh, mount: str | None = None, extras: bool = False, map
                 cancel: threading.Event | None = None) -> DumpResult:
     """*mount*: the drive (None: the one with the most free space)."""
     started = time.monotonic()
-    running = ssh.run_text(f"{_ALIVE} && cat {JOB}/folder; true").strip()
+    running = ssh.run_text(f"{_ALIVE} && {{ cat {JOB}/folder 2>/dev/null || echo starting; }}; true").strip()
+    if running == "starting":
+        raise BackupError("A dump is just being started from the NAC's own screen: run this again to follow it")
     if not running:
         _start_job(ssh, mount, extras, maps, resume, log)
         running = ssh.run_text(f"cat {JOB}/folder").strip()

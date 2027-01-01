@@ -11,7 +11,9 @@ bridge's web app. The plan, and the contract with the bridge app, are in
 - **Requests:** only to nac-appserver, `ws://127.0.0.1:18300/?api=1`:
   `GET settings.json` and `POST settings.json` (the format is in
   `nac/apps/appserver/src/settings.h`), and `GET logs.json` and `POST logs.json`
-  for copying the logs to a USB drive (`nac/apps/appserver/src/logcopy.h`).
+  for copying the logs to a USB drive (`nac/apps/appserver/src/logcopy.h`), and
+  `GET dump.json` and `POST dump.json` for a dump of the NAC
+  (`nac/apps/appserver/src/dump.h`).
   `GET language.json` for a translation, only when the App service has the
   `LANGUAGE` setting: an older one would pass the request on to the bridge.
 - **Languages:** `src/i18n.js` chooses the language and translates; the
@@ -72,6 +74,9 @@ USB updates reads the mounted FAT drive list from `logs.json` and the most
 recent visible USB attempt from the tail of `update.log` in `settings.json`.
 The updater version and a release named by an attempted archive are distinct.
 Manager package updates are excluded from the USB summary.
+
+Logs has a button for the NAC dump view (`src/Dump.jsx`, key `#dump`): a dump
+for the PSA NAC Emulator to a USB drive. It goes on when the page is closed.
 
 Settings ends with About: the project page as text, with its QR code in the
 side panel on the NAC (on a phone the link opens it). `src/repoLink.js` holds

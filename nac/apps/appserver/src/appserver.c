@@ -25,7 +25,8 @@
  *       GET and POST settings.json: the custom apps' settings, for the NAC
  *       settings page, and GET language.json that page's translations
  *       (settings.h). GET and POST logs.json: the USB drives, and
- *       copying the apps' logs to one (logcopy.h). GET nacpage.json: {"title","api","size",
+ *       copying the apps' logs to one (logcopy.h). GET and POST dump.json:
+ *       a dump of the NAC for the PSA NAC Emulator on one (dump.h). GET nacpage.json: {"title","api","size",
  *       "id"} when that page (NAC_PAGE under -C) is there, else an error.
  *   /?nacpage=1[&offset=N&bundleId=ID]            the NAC settings page as
  *       chunks-v1 (metadata with "id":"nac-page", then text messages), resumed
@@ -138,6 +139,7 @@
 #include "media.h"
 #include "settings.h"
 #include "dltlog.h"
+#include "dump.h"
 #include "logcopy.h"
 #include "upload.h"
 #include "cluster.h"
@@ -1023,6 +1025,16 @@ static void api_call(struct conn *c, const char *path)
         if (logcopy_api(request, VERSION, &logs)) {
             ws_text(c->fd, logs ? logs : "{\"ok\":false,\"error\":\"no memory\"}");
             free(logs);
+            free(request);
+            ws_close(c, 1000, NULL);
+            return;
+        }
+    }
+    if (strstr(request, "dump.json")) {
+        char *dump = NULL;
+        if (dump_api(request, &dump)) {
+            ws_text(c->fd, dump ? dump : "{\"ok\":false,\"error\":\"no memory\"}");
+            free(dump);
             free(request);
             ws_close(c, 1000, NULL);
             return;

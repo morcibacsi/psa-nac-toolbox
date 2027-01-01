@@ -7,6 +7,8 @@ files = [
     "share/appserver/nac-page.js",
     "share/appserver/nac-page.html",
     "share/appserver/settings",
+    "share/appserver/nacdump.sh",
+    "share/appserver/nacdump-job.sh",
     "share/appserver/lang-hu.json",
     "share/appserver/lang-pl.json",
     "share/appserver/lang-ru.json",

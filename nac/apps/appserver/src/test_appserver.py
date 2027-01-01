@@ -1525,6 +1525,97 @@ def test_logcopy():
             p.wait(5)
 
 
+def test_dump():
+    """dump.json: starting, following and stopping share/appserver/nacdump.sh (here a stand-in:
+    the real one is tested by manager/tests/test_emulator_dump.py)"""
+    with tempfile.TemporaryDirectory() as www:
+        root, custom = os.path.join(www, "root"), os.path.join(www, "custom")
+        job = os.path.join(root, "tmp", ".nacdump")
+        share = os.path.join(custom, "share", "appserver")
+        for d in ("proc", "tmp", "media/1234-ABCD/nac-dump-1", "media/5678-EF01"):
+            os.makedirs(os.path.join(root, d))
+        os.makedirs(share)
+        with open(os.path.join(root, "proc", "mounts"), "w") as f:
+            for dev, name in (("sda1", "1234-ABCD"), ("sdb1", "5678-EF01")):
+                f.write(f"/dev/{dev} {root}/media/{name} vfat ro 0 0\n")
+
+        def add(name, text):
+            with open(os.path.join(job, name), "a") as f:
+                f.write(text)
+
+        def script(text):
+            with open(os.path.join(share, "nacdump.sh"), "w") as f:
+                f.write(text)
+
+        def serve():
+            return start(www, "-s", "", "-A", "", "-M", "-C", custom, "-L", root)
+
+        p, port = serve()
+        try:
+            def get():
+                return api(port, "dump.json")["data"]["dump"]
+
+            def post(**data):
+                return api(port, "dump.json", data, "POST")
+
+            got = api(port, "dump.json")["data"]
+            check([d["id"] for d in got["drives"]] == ["1234-ABCD", "5678-EF01"] and got["dump"]["state"] == "idle",
+                  f"before the first one: {got}")
+            got = post(drive="1234-ABCD")
+            check(not got["ok"] and "script is missing" in got["error"], f"no script: {got}")
+            script(f"echo \"$1\" > {job}/mount\ntrap 'echo STOPPED >> {job}/status; exit' TERM\nwhile :; do sleep 0.1; done\n")
+            for bad in ("nope", "../root", ""):
+                got = post(drive=bad)
+                check(not got["ok"] and "plugged in" in got["error"], f"drive {bad!r} refused: {got}")
+            got = post(drive="5678-EF01")
+            check(got["ok"] and got["data"]["dump"]["state"] == "starting" and got["data"]["dump"]["drive"] == "5678-EF01",
+                  f"started: {got}")
+            check(wait_for(lambda: os.path.exists(job + "/mount")), "the script runs")
+            with open(job + "/mount") as f:
+                check(f.read() == f"{root}/media/5678-EF01\n", "on the chosen drive")
+            got = post(drive="1234-ABCD")
+            check(not got["ok"] and "already running" in got["error"], f"one at a time: {got}")
+            got = api(port, "logs.json", {"drive": "1234-ABCD"}, "POST")
+            check(not got["ok"] and "NAC dump" in got["error"], f"no copy of the logs meanwhile: {got}")
+
+            add("folder", f"{root}/media/1234-ABCD/nac-dump-1\n")
+            add("plan", "system.tar - 0 0 0\nmtd0.part0000 /dev/mtd0 0 1 1000\nmmcblk1p4.part0000 /dev/x 0 1 5000000000\n")
+            add("status", "START system.tar\nPIECE system.tar 500\nSTART mtd0.part0000\nPIECE mtd0")
+            with open(f"{root}/media/1234-ABCD/nac-dump-1/piece.tmp", "w") as f:
+                f.write("x" * 70)
+            got = get()
+            check(got == {"state": "copying", "drive": "1234-ABCD", "folder": "nac-dump-1", "file": "mtd0.part0000", "number": 2,
+                          "files": 3, "bytes": 570, "size": 5000001500, "error": "", "writable": False}, f"copying: {got}")
+
+            # it goes on without the service, which finds it again
+            p.terminate()
+            p.wait(5)
+            p, port = serve()
+            check(get()["state"] == "copying", f"after a restart of the service: {get()}")
+            add("status", ".part0000 1000\nCHECK 2 9 mtd0.part0000\n")
+            got = get()
+            check((got["state"], got["number"], got["files"]) == ("checking", 2, 9), f"reading back: {got}")
+            check(post(stop="1")["ok"], "told to stop")
+            check(wait_for(lambda: get()["state"] == "stopped"), f"stopped: {get()}")
+
+            script("sleep 0.5\n")
+            check(post(drive="1234-ABCD")["ok"], "the next one")
+            check(wait_for(lambda: get()["state"] == "failed") and "without a result" in get()["error"], f"just ended: {get()}")
+            script(f"echo 'LOG The drive is still read-write: wait' >> {job}/status\necho DONE 9 >> {job}/status\n")
+            check(post(drive="1234-ABCD")["ok"], "one more")
+            check(wait_for(lambda: get()["state"] == "done"), f"done: {get()}")
+            check(get()["writable"] and get()["files"] == 9, f"with the note about the drive: {get()}")
+            script(f"echo 'FAILED \"no\" space' >> {job}/status\n")
+            post(drive="1234-ABCD")
+            check(wait_for(lambda: get()["state"] == "failed") and get()["error"] == "?no? space", f"failed: {get()}")
+        finally:
+            p.terminate()
+            p.wait(5)
+            with contextlib.suppress(OSError, ValueError, ProcessLookupError):
+                with open(job + "/pid") as f:
+                    os.killpg(int(f.read()), signal.SIGKILL)
+
+
 class DltLog:
     """What a test of the system log gets from dltlog_service"""
 
@@ -2543,6 +2634,7 @@ TESTS = [test_serving,
          test_media,
          test_settings,
          test_logcopy,
+         test_dump,
          test_dltlog,
          test_dltlog_limits,
          test_dltlog_receiver_restart,

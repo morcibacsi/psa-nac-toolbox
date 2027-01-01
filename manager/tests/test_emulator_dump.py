@@ -59,7 +59,7 @@ def test_devices_are_never_read_with_skip():
     """The NAC's dd copies other data with skip= beyond 4 GiB, without an error."""
     pieces = ed.device_pieces("mmcblk1p4", 5 * 1024 * MiB)[18:]
     command = ed.stream_command(pieces, [])
-    assert "skip=" not in command + ed.JOB_SCRIPT
+    assert "skip=" not in command + ed.job_script().decode()
     assert "count=4608 of=/dev/null <&3" in command
 
 
@@ -90,9 +90,12 @@ class FakeNac:
         for name in self.sizes:
             cmd = cmd.replace(f"/dev/{name}", f"{root}/dev/{name}")
         return (cmd.replace("-C / ", f"-C {root} ").replace("/tmp/.nac", f"{work}/nac")
+                .replace("/tmp/nac-usbdrive.lock", f"{work}/lock")
+                .replace('ln -s "pid-$$" "$L"', 'echo "pid-$$" > "$L"').replace("readlink", "cat")  # no links here
                 .replace("/proc/sys/vm/drop_caches", "/dev/null").replace("setsid ", "")
                 .replace('grep -q nacdump /proc/$p/cmdline 2>/dev/null', 'kill -0 $p 2>/dev/null')
-                .replace("mount -o remount,ro", f"touch {work}/ro; :").replace("kill -TERM -$p", "kill -TERM $p"))
+                .replace('! mount -o remount,ro "$M"', f"! touch {work}/ro")
+                .replace("mount -o remount,ro", f"touch {work}/ro; :").replace("mount -o remount,rw", ":").replace("kill -TERM -$p", "kill -TERM $p"))
 
     def run_text(self, command: str, input: bytes | None = None) -> str:
         if (self.work / "ro").exists():
@@ -333,6 +336,73 @@ async def test_task_links_to_the_emulator(tmp_path, monkeypatch):
         assert link.display
         await tasks._show_overview("texts")
         assert not link.display
+
+
+def _start_on_the_nac(nac, **changes: str):
+    """The dump as the NAC settings page starts it: nacdump.sh, which goes on as nacdump-job.sh."""
+    share = nac.work / "appserver"
+    job = nac.work / "nacdump"
+    shutil.rmtree(job, ignore_errors=True)
+    for folder in (share, job):
+        folder.mkdir(exist_ok=True)
+    sysfs = nac.root / "sys"
+    for name, size in nac.sizes.items():
+        (sysfs / name).mkdir(parents=True, exist_ok=True)
+        (sysfs / name / "size").write_text(f"{size // 512}\n")
+    (sysfs / "mmcblk1/device").mkdir(parents=True, exist_ok=True)
+    (sysfs / "mmcblk1/device/cid").write_text(UNIT + "\n")
+    (nac.root / "mtd").write_text(f'dev:    size   erasesize  name\nmtd0: {nac.sizes["mtd0"]:08x} 00040000 "x"\n')
+    (nac.root / "mounts").write_text(f"/dev/sda1 {nac.usb.as_posix()} vfat ro,relatime 0 0\n")
+    for name in ("nacdump.sh", "nacdump-job.sh"):
+        text = ed.read(f"/Data/mnt-wt/custom/share/appserver/{name}").decode()
+        for old, new in {"PIECE=256": "PIECE=2", "TAR=1200": "TAR=1", "/sys/class/block": sysfs.as_posix(),
+                         "/proc/mtd": f"{nac.root.as_posix()}/mtd", "/proc/mounts": f"{nac.root.as_posix()}/mounts",
+                         "/proc/cmdline": "/dev/null", "/proc/partitions": "/dev/null",
+                         " /dev/$1 ": f" {nac.root.as_posix()}/dev/$1 ",
+                         "for d in /bin /boot /etc": f"cd {nac.root.as_posix()}; for d in /etc", **changes}.items():
+            text = text.replace(old, new)
+        text = re.sub(r'for d in /etc .*?; do', 'for d in /etc /opt/ui; do', text)
+        text = text.replace('[ ! -e "$d" ] ||', '[ ! -e ".$d" ] ||')
+        (share / name).write_bytes(nac._map(text).encode())
+    subprocess.run([SH, f"{share.as_posix()}/nacdump.sh", nac.usb.as_posix()], stdin=subprocess.DEVNULL,
+                   stdout=open(nac.work / "out", "wb"), stderr=subprocess.STDOUT, timeout=60)
+    return (job / "status").read_text().splitlines()
+
+
+def test_dump_started_on_the_nac(nac):
+    lines = _start_on_the_nac(nac)
+    assert lines[-1] == f"DONE {len(EMULATOR_FILES)}", (nac.work / "out").read_text()
+    folder, = nac.usb.iterdir()
+    _check(folder, nac)
+    assert (nac.work / "ro").exists() and not (nac.work / "lock").exists()
+    # The plan is the manager's
+    planned = [line.split() for line in (nac.work / "nacdump/plan").read_text().splitlines()]
+    expected = ed.make_plan(ed.parse_nac(_discovery(nac.sizes)))
+    assert [(p[0], int(p[2]), int(p[3]), int(p[4])) for p in planned] == [(p.name, p.at, p.count, p.size) for p in expected]
+
+
+def test_a_dump_started_on_the_nac_continues_the_managers(nac):
+    nac.damage = "printf X >> mmcblk1p1.part0000"
+    with pytest.raises(BackupError, match="Read back differently"):
+        ed.dump_to_usb(nac)
+    folder, = nac.usb.iterdir()
+    (folder / "piece.tmp").write_bytes(b"left by a power cut")
+    other = nac.usb / "nac-dump-20990101-000000"  # of another NAC: left alone
+    other.mkdir()
+    (other / "dump-state.txt").write_text("unfinished another\n")
+    lines = _start_on_the_nac(nac)
+    assert [line for line in lines if line.startswith("PIECE")] == [f"PIECE mmcblk1p1.part0000 {MiB}"]
+    assert lines[-1] == f"DONE {len(EMULATOR_FILES)}"
+    _check(folder, nac)
+    assert [p.name for p in other.iterdir()] == ["dump-state.txt"]
+
+
+def test_a_dump_on_the_nac_that_cannot_start_says_why(nac):
+    full = _start_on_the_nac(nac, **{"TAR=1 ": "TAR=900000000 "})
+    assert re.fullmatch(r"FAILED Not enough space: \d+ MB needed, \d+ MB free", full[-1])
+    nac.sizes["mmcblk1p3"] = 0
+    assert _start_on_the_nac(nac) == ["FAILED This NAC's storage isn't laid out as the emulator expects"]
+    assert not list(nac.usb.iterdir()) and not (nac.work / "lock").exists()
 
 
 def test_action_sends_the_choice_to_the_right_place(monkeypatch, tmp_path):

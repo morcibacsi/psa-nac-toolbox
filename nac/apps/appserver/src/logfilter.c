@@ -1403,6 +1403,28 @@ int logfilter_dlt(struct logfilter *f, const void *data, size_t len, int end, lo
 
 /* ---- texts --------------------------------------------------------------- */
 
+/* A line of our apps' logs. aawifi-events.log has lines of the journal in it, behind "  | ":
+ * the name of the NAC in them can be one from another network, which today's journal doesn't have. */
+static void app_line(struct logfilter *f, const char *s, size_t n)
+{
+    size_t at = 4, end;
+    if (starts(s, n, "  | ")) {
+        for (int i = 0; i < 3; i++) {               /* Jan  1 10:00:00 */
+            at += skip_to(s + at, n - at, " ");
+            while (at < n && s[at] == ' ')
+                at++;
+        }
+        end = at + skip_to(s + at, n - at, " ");
+        if (at > 12 && end < n && s[at - 4] == ':' && ident_only(s + at, end - at, ".-")) {
+            put(f, &f->out, s, at);
+            host(f, s + at, end - at);
+            s += end;
+            n -= end;
+        }
+    }
+    filter(f, s, n, OWN);
+}
+
 /* A line of nac-aanav.log: the texts that aren't the hook's own are names */
 static void json_line(struct logfilter *f, const char *s, size_t n)
 {
@@ -1499,7 +1521,7 @@ const char *logfilter_text(struct logfilter *f, enum logfilter_kind kind, const 
     case LOGFILTER_SPEEDLIMIT: speedlimit_line(f, line, len); break;
     case LOGFILTER_JOURNAL: journal_line(f, line, len); break;
     case LOGFILTER_KERNEL: filter(f, line, len, KERNEL); break;
-    case LOGFILTER_APP: filter(f, line, len, OWN); break;
+    case LOGFILTER_APP: app_line(f, line, len); break;
     }
     if (f->failed)
         return NULL;

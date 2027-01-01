@@ -208,11 +208,14 @@ static void test_text(void)
        "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: <dump>");
     IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std connmand[12]: 30 31 of 75", "Jan  1 10:00:00 imx6x-std connmand[12]: 30 31 of 75");
     IS(LOGFILTER_APP, "  SSID=Acme Car # the hotspot (ours)", "  SSID=wifi-3 # the hotspot (ours)");
+    IS(LOGFILTER_APP, "  | Jan  1 10:00:00 Old-Router-7 dnsmasq[12]: started", "  | Jan  1 10:00:00 host-1 dnsmasq[12]: started");
+    IS(LOGFILTER_APP, "  | Jan  1 10:00:00 imx6x-std dnsmasq[12]: started", "  | Jan  1 10:00:00 imx6x-std dnsmasq[12]: started");
+    IS(LOGFILTER_APP, "  | a short line", "  | a short line");
     /* the name the router gave the NAC */
     IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 Acme-R1-srv connmand[12]: Setting hostname to Acme-R1-srv",
-       "Jan  1 10:00:00 host-1 connmand[12]: Setting hostname to host-1");
-    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 Acme-R1-srv btsvc_main[12]: x", "Jan  1 10:00:00 host-1 btsvc_main[12]: <removed>");
-    IS(LOGFILTER_KERNEL, "the host Acme-R1-srv is up", "the host host-1 is up");
+       "Jan  1 10:00:00 host-2 connmand[12]: Setting hostname to host-2");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 Acme-R1-srv btsvc_main[12]: x", "Jan  1 10:00:00 host-2 btsvc_main[12]: <removed>");
+    IS(LOGFILTER_KERNEL, "the host Acme-R1-srv is up", "the host host-2 is up");
     IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std connmand[12]: hostname to <imx6x-std>.",
        "Jan  1 10:00:00 imx6x-std connmand[12]: hostname to <imx6x-std>.");
 

@@ -1,20 +1,22 @@
 # Installing, updating and removing NAC apps from a USB stick
 
 A non-technical user installs, updates and removes the programs on a rooted NAC (nac-appserver and the
-rest) without SSH, the UART or a PC tool: download a file, copy it to a FAT32 stick, plug it into the car.
-The user's side is [USB_UPDATES.md](../guides/USB_UPDATES.md); this note is how the updater works.
+rest) without SSH, the UART or a PC tool — from a FAT32 stick plugged into the car, or from a phone on the
+bridge's Wi-Fi (see "Two ways in"). The user's side is [USB_UPDATES.md](../guides/USB_UPDATES.md); this
+note is how the updater works.
 
-## Why a stick
+## Two ways in
 
-- **Not through the bridge:** the programs are statically linked and large (all of them about 1.8 MB), and
-  the bridge's littlefs needs its free room for the web app to grow.
-- **Not an upload port on the NAC:** the phone and NAC would have to share a Wi-Fi, and the NAC would need
-  an open port that accepts root programs.
-- A stick needs no network, works with or without a bridge, and the package can be any size.
+The same files reach the updater two ways, and it handles both the same:
 
-(A phone on the bridge's Wi-Fi can now send the same files through nac-appserver, see
-[NAC_PAGE_ON_PHONE.md](../guides/NAC_PAGE_ON_PHONE.md); the updater handles them the same way, from an
-"inbox" instead of a stick.)
+- **A FAT32 stick** plugged into the car: no network, works with or without a bridge, any package size.
+- **A phone or PC on the bridge's Wi-Fi**, sending the files through nac-appserver, which drops them in an
+  "inbox" the updater watches like a stick (see [NAC_PAGE_ON_PHONE.md](../guides/NAC_PAGE_ON_PHONE.md)).
+
+Neither goes through the bridge's own flash: the programs are statically linked and large (all of them
+about 1.8 MB), and the bridge's littlefs needs its free room for the web app to grow. The NAC opens no raw
+port for root programs either — the phone's files arrive through nac-appserver and pass the same checks as
+a stick's.
 
 ## What the NAC gives us (firmware 42.01.72.32)
 

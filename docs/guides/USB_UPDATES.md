@@ -5,6 +5,11 @@ service, Swipe volume, Android Auto turn-by-turn and the USB updater itself)
 with a USB stick. You
 don't need a laptop in the car or any cables.
 
+**Other ways to update.** You can also update from the **NAC page on your phone**: it can fetch the newest
+release from GitHub itself, or send a file you already have on the phone — see
+[NAC_PAGE_ON_PHONE.md](NAC_PAGE_ON_PHONE.md). From a PC, the NAC UART Manager installs the same files over
+SSH ("Installing packages from the NAC UART Manager", below). This guide is the USB-stick way.
+
 ## Before you start
 
 - **The USB updater must already be on your NAC.** Whoever set up your NAC

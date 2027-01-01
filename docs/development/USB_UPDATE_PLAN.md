@@ -1,22 +1,52 @@
 # Installing, updating and removing NAC apps from a USB stick
 
 A non-technical user installs, updates and removes the programs on a rooted NAC (nac-appserver and the
-rest) without SSH, the UART or a PC tool — from a FAT32 stick plugged into the car, or from a phone on the
-bridge's Wi-Fi (see "Two ways in"). The user's side is [USB_UPDATES.md](../guides/USB_UPDATES.md); this
-note is how the updater works.
+rest) without SSH, the UART or a PC tool — from a stick, or from the NAC page on a phone, which can also fetch
+the newest release from GitHub itself (see "Where updates come from"). The user's side is
+[USB_UPDATES.md](../guides/USB_UPDATES.md); this note is how the updater works.
 
-## Two ways in
+## Where updates come from
 
-The same files reach the updater two ways, and it handles both the same:
+Every update is one of the same files — `nac-release-<v>.tar.gz`, `nac-update-<app>-<v>.tar.gz`,
+`nac-remove-<app>.txt`, `nac-speedmap-<region>-<date>.dat` — and the updater installs it the same way
+wherever it came from. Three ways deliver a file:
 
 - **A FAT32 stick** plugged into the car: no network, works with or without a bridge, any package size.
-- **A phone or PC on the bridge's Wi-Fi**, sending the files through nac-appserver, which drops them in an
-  "inbox" the updater watches like a stick (see [NAC_PAGE_ON_PHONE.md](../guides/NAC_PAGE_ON_PHONE.md)).
+- **The NAC page on a phone or PC**, over the bridge's Wi-Fi or the Android Auto hotspot
+  ([NAC_PAGE_ON_PHONE.md](../guides/NAC_PAGE_ON_PHONE.md)). The page sends the file to nac-appserver's
+  `POST /update/<name>`, which drops it in the updater's inbox, `CUSTOM/.update-inbox/job-phone-<n>/`;
+  `GET /update/<job>` reports progress (`nac/apps/appserver/src/upload.h`). The page gets the file two
+  ways: **upload one** the person already has on the phone/PC, or **install from GitHub** (below).
+- **The NAC UART Manager**, over SSH or its other transports, which puts packages in the same inbox
+  (`nac_manager/usbupdate.py`).
 
-Neither goes through the bridge's own flash: the programs are statically linked and large (all of them
-about 1.8 MB), and the bridge's littlefs needs its free room for the web app to grow. The NAC opens no raw
-port for root programs either — the phone's files arrive through nac-appserver and pass the same checks as
-a stick's.
+The updater itself watches only two places — a stick and the inbox; the phone, the PC and GitHub all
+arrive through the inbox. Nothing goes through the bridge's own flash: the programs are statically linked
+and large (all of them about 1.8 MB), and the bridge's littlefs needs its free room for the web app to
+grow. The NAC opens no raw port for root programs either — uploads go through nac-appserver and pass the
+same checks as a stick's files.
+
+### Install from GitHub, on the phone page
+
+GitHub doesn't let another site's page read a file attached to a release, but it does let one read a file
+from a branch (`raw.githubusercontent.com`). So `.github/workflows/downloads.yml` keeps the newest
+released `nac-release-<v>.tar.gz` and a `latest.json` (`{version, file, size, sha256}`) in a
+one-commit branch **`downloads`**, replaced on each release (pre-releases left out). The page
+(`nac/webapp/src/release.js`, `PhoneUpdate.jsx`):
+
+1. reads `latest.json` from `downloads/` for the newest version, file name and SHA-256;
+2. if the NAC doesn't already have that release, downloads the tarball;
+3. checks its SHA-256 **in JavaScript** (`release.js`) — the browser's `crypto.subtle` isn't there on a
+   page served over plain `http`;
+4. uploads it to the inbox as above.
+
+Downloading needs the phone's internet and uploading needs the NAC's Wi-Fi, which a phone usually can't
+have at once, so the downloaded file is kept until the NAC has it and the person can switch networks in
+between. The fetch and upload use the host page's `NAC_DOWNLOAD` / `NAC_HTTP` hooks
+(`nac-page.html`); a host with no `NAC_DOWNLOAD` just doesn't offer "Install from GitHub".
+
+An older release than what is installed is refused from a stick unless `nac-allow-older.txt` is present,
+but not from the inbox — the manager shows both versions and the page asks first.
 
 ## What the NAC gives us (firmware 42.01.72.32)
 

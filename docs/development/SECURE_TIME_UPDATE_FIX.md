@@ -115,7 +115,7 @@ on the stick, extracts `MediaCreationDate`, stops `SecureDateAndTime` (with
 `-y`), sets secure time with `nac-securetime -d`, and prints the before/after
 values. Then start the official update before any time re-sync.
 
-## Confirmed on a bench unit (2026-12-21)
+## Confirmed on a bench unit
 
 **Writing works with the default client name.** On a 42.x bench unit
 (firmware "WAVE_W4_NAC"), `nac-securetime` under the default browser name

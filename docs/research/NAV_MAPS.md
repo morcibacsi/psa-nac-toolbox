@@ -101,7 +101,7 @@ exists and is empty: the likely place for user OV2 files.
   `iPoiCategoryInfo.Query/Subscribe`. The HMI binaries checked don't call
   `ImportFromFile` themselves.
 
-**Test (2026-11-16):** a one-POI OV2 file `NAC test.ov2` ("NAC test POI",
+**Test:** a one-POI OV2 file `NAC test.ov2` ("NAC test POI",
 47.50720 N 19.04580 E; record: `02`, length LE32 = 26, lon×100000 LE32,
 lat×100000 LE32, name, `00`) put in `home/personal/pois/`, then
 `systemctl restart navkit.service` (NavKit and NavigationApp came back in a
@@ -226,7 +226,7 @@ is a folder of **OV2 files**: custom POIs placed there should show under
 **Travel → Peugeot**. That folder belongs in the map package on the
 read-only map partition.
 
-### Test: the dealers folder through a temporary overlay (2026-11-16)
+### Test: the dealers folder through a temporary overlay
 
 Done without writing the map partition, in memory only:
 

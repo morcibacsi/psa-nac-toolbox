@@ -139,8 +139,7 @@ The effect is the same as the real knob: AudioSystemAdapter changes the volume
 and sends `IAudioConfig.sgnSetPrimaryVolumeChange`, and the head unit shows its
 own volume pop-up with the right level (verified).
 
-**Steering-wheel volume buttons give the same frames** (verified
-2026-11-16): the steering-wheel radio controls come over CAN as `0x21F`
+**Steering-wheel volume buttons give the same frames** (verified): the steering-wheel radio controls come over CAN as `0x21F`
 (AEE2004: byte 0 buttons: bit 2 volume−, bit 3 volume+, bit 6/7 seek, bit 1
 mode, bit 0 list; byte 1 scroll position; byte 2: source, list±, command
 valid). The VUC doesn't pass `0x21F` on to `vuc_can`; it turns the buttons
@@ -174,7 +173,7 @@ above (seek up `0A`, volume+ `0C`, source `11`, mute `1B`). Names:
 `INFO_HDC_*` = steering wheel / radio controls (`HDC`), `COMODO` = stalk,
 `MOLETTE` = thumbwheel.
 
-**FMUX panel keys, injected through `vuc_sim` (verified 2026-11-16 on the
+**FMUX panel keys, injected through `vuc_sim` (verified on the
 bench, `05 01 <key> 00/10/05/09`, all with no FMUX panel present):**
 
 | Key | Enum name | What it did |

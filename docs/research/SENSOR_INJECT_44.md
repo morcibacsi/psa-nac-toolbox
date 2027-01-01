@@ -1,6 +1,6 @@
 # SensorFramework signal injection across firmware versions
 
-> **Corrected 2026-12-17.** The low signal IDs move too: on 44.07 and 44.02.13.12 the
+> **Correction.** The low signal IDs move too: on 44.07 and 44.02.13.12 the
 > turn (90-99) and the speed limit's frame (153-159) are one higher, because a new frame
 > 0x0DB got ID 21. "Verified live" below only meant that `SensorFramework` accepted the old
 > IDs, which are other valid signals there. 44.02.13.12 moves the IDs from 900 up by 14, not

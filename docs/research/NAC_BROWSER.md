@@ -10,8 +10,7 @@ and anything later. Two kinds of facts, kept apart:
   NAC (WebPortal v1). The bridge repo also has a local copy of the WebPortal
   API reference in `webpage/_webportal-nac-reference/`, one file per native
   method (`Car.GetAutonomy.md`, ...).
-- **Measured:** on the bench NAC (firmware 42.01.72.32, a 1920×720 screen),
-  2026-12-02 and 2026-12-03, by loading test pages into the browser over
+- **Measured:** on the bench NAC (firmware 42.01.72.32, a 1920×720 screen), by loading test pages into the browser over
   D-Bus (see "How these were measured").
 
 Security findings about this browser are in
@@ -36,7 +35,7 @@ Security findings about this browser are in
   Babel with `preset-env` for `ie: 9`, `loose`, and terser `ecma: 5`,
   `ascii_only`), and add no code that needs Promise, Map, Set or Symbol. An
   ES5 syntax check doesn't catch a missing runtime API.
-- **`Object.assign` is missing too** (2026-12-03). The first NAC run of the
+- **`Object.assign` is missing too**. The first NAC run of the
   settings page lost every change: its state updates called
   `Object.assign`, which threw in the click handler, while Back, which
   doesn't use it, worked. Babel's `preset-env` compiles syntax but adds no
@@ -49,7 +48,7 @@ Security findings about this browser are in
 
 ## Fonts and language
 
-Measured on 2026-12-28 in the emulator, not on a NAC: a small test program with
+Measured in the emulator, not on a NAC: a small test program with
 the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
 
 - **`sans-serif` is Bitstream Vera Sans, which has no Cyrillic** and lacks
@@ -76,13 +75,13 @@ the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
   fills in single letters. With `sans-serif,Peugeot` everything is in Peugeot.
 - **The language in the user agent can be wrong.** `libBrwSystemPlugin.so` fills
   in `%LANG%` from a table (`en-GB`, `hu-HU`, `pl-PL`, `ru-RU`, ...). On the
-  bench NAC (42.01.72.32, 2026-12-28), set to Hungarian, it said `LANG:bg-BG`;
+  bench NAC (42.01.72.32), set to Hungarian, it said `LANG:bg-BG`;
   why isn't known. So the user agent only shows that it is the NAC's browser.
   nac-appserver takes the language from the file the interface has open
   (`HMILanguages/hu-HU.qm` in `UIFwkMasterProcess`'s maps) and sends it as
   `language` in `GET settings.json`. It follows a change without a restart.
 - **`HMI.Settings` fires `languageSet`** when the driver changes the language
-  (tried on the bench NAC, 2026-12-28), also to a page that is open but not on
+  (tried on the bench NAC), also to a page that is open but not on
   the screen. It doesn't say which language: the settings page then asks
   nac-appserver, and changes its texts without loading again.
 
@@ -187,7 +186,7 @@ the QtWebKit, fonts and font settings of each of the eight unpacked firmwares.
   - The NAC's firewall accepts everything on loopback (`-i lo` and `-o lo`
     ACCEPT); other traffic is dropped unless a rule opens it.
 
-## "Error opening .../errorpage.html" at start (2026-12-12)
+## "Error opening .../errorpage.html" at start
 
 Connected Apps often came up as a white page with only `Error opening
 /mnt/userdata/browser/uidXaidY/errorlogger/errorpage.html: No such file or
@@ -240,7 +239,7 @@ with `true` in the file, the boot repaired it and the start page loaded at
 showed the app running, "Bridge not reachable". No error page in either log,
 and no restart.
 
-## Frames and messages (measured 2026-12-02)
+## Frames and messages
 
 - An iframe made by the page and filled with
   `contentDocument.open/write/close` runs its scripts.
@@ -250,7 +249,7 @@ and no restart.
 - `parent.postMessage(msg, "*")` from the iframe reaches the parent, with
   `e.origin` `"null"`. The parent can then remove the iframe.
 
-## Scripts from `file:` are cached (measured 2026-12-16)
+## Scripts from `file:` are cached
 
 A `file:` page can load a `<script>` next to it again and again to follow a
 changing file. The browser caches by the whole address, also across pages: the

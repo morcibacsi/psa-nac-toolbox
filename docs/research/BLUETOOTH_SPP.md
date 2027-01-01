@@ -289,7 +289,7 @@ the NAC endpoint to accept the individual zone write and return the ECU
 reply, reusing the frame handling proven by the `B1` and `B6` tests.
 PyPSADiag should use its normal read and write workflow with this adapter.
 
-**Built (2026-11-25) as the bridge's protocol on the NAC, no new adapter.**
+**Built as the bridge's protocol on the NAC, no new adapter.**
 PyPSADiag's existing **Websocket** mode talks to the NAC directly: the NAC
 speaks the bridge's diagnostic text protocol (arduino-psa-diag, the ESP32's
 `/ws`) over the ELM327. PyPSADiag's only change: its address field accepts
@@ -337,13 +337,12 @@ through every problem seen on the bench by itself, logging each step once:
 | link up but the ELM327 silent (a PC replaced the pairing the adapter keeps) | reconnects, then forgets and pairs again |
 
 The adapter that worked is remembered in `/Data/mnt-wt/custom/etc/elm327.conf`
-(`address=`; `pin=` sets the PIN, default `1234`). Bench checks
-(2026-11-25), each with the service running and no help: the adapter found
+(`address=`; `pin=` sets the PIN, default `1234`). Bench checks, each with the service running and no help: the adapter found
 without `--adapter` and remembered; Bluetooth switched off → noticed at the
 next check, switched on, ready 10 s later; the pairing removed → paired again
 with the PIN, endpoint rediscovered, two unanswered and two refused connects,
 ready about 105 s after the removal; the link dropped → reconnected, the next
-session in 0.13 s. A NAC reboot with the websocket setting on (2026-11-29):
+session in 0.13 s. A NAC reboot with the websocket setting on:
 the firewall rules and the listener were back at 40 s, the service switched
 Bluetooth on at once, the first connect went unanswered, the second made the
 adapter ready at 74 s, and a session from the PC attached in 0.12 s. Not
@@ -367,7 +366,7 @@ The protocol (`appserver/elm327_psa.c`):
   arrive within the adapter's timeout. Errors are the bridge's bytes
   `7F 00 00`.
 
-**Bench test (2026-11-25), PyPSADiag's sequence with its WebSocket library:**
+**Bench test, PyPSADiag's sequence with its WebSocket library:**
 connect 2–6 s (Bluetooth link and `ATZ`), `V` → `1.9`, `>765:665` → `OK`,
 `KK` → `OK`, `10C0` → `50C0`, `2180` → the 24-byte part number reply,
 `21B1` → `61B100`, `21B6` → 18 bytes, `21C0` → `61C001`; after 5 s idle
@@ -498,26 +497,26 @@ The WebSocket test with a simulated ELM327 matched the PyPSADiag CSV for
 zone `80` (24 response bytes across four CAN frames) and zone `C0` (three
 response bytes in one frame).
 
-**Read on the bench NAC (2026-11-25), through the WebSocket:** `connect`
+**Read on the bench NAC, through the WebSocket:** `connect`
 → `ELM327 v1.5`, `ATRV` → `12.1V`, `>765:665` → `OK`, `10C0` → `50C0`,
 `2180` → `61809800853380007B9800853380015200000C4044628499` (the same 24
 bytes as the CSV), `21C0` → `61C001`, `1081` → `5081`. `2180` without
 `10C0` first is answered `7F2122` (conditions not correct).
 
-**Full EMF-C profile read on the bench (2026-11-25).** The F12 workflow
+**Full EMF-C profile read on the bench.** The F12 workflow
 opened the session, received `7E` for Tester Present, processed all 11
 zones in the profile, and received `5081` on close. Eight zone payloads
 matched the PyPSADiag CSV byte for byte. The other three zones (`C4`,
 `B5`, and `B8`) returned `7F2112`, matching the CSV's unsupported
 sub-function results.
 
-**Reversible EMF-C write on the bench (2026-11-25).** The existing
+**Reversible EMF-C write on the bench.** The existing
 temperature-unit zone `B1` read as `00`. The bench command verified
 `00 → 02 → 00` through read-back. A fresh diagnostic session independently
 returned `61B100`. The ECU acknowledged session close, and the Bluetooth
 adapter disconnected cleanly.
 
-**Multi-frame EMF-C write on the bench (2026-11-25).** The NAC wrote
+**Multi-frame EMF-C write on the bench.** The NAC wrote
 `B6` back with its original 16 bytes across one first frame and two
 consecutive frames. The display returned `7BB6`. The original bytes
 matched both the immediate read-back and a read in a fresh session.

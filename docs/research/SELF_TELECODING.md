@@ -8,7 +8,7 @@ the GENIVI persistence client library (PCL) and the Node State Manager (NSM).
 This is proven for `URL_PSA` (the browser start page) and shipped as the
 manager's **Browser: set start page** task. The mechanism is general to the
 NAC's *secured* coding keys; URL_PSA is the one exercised end to end, including
-persistence across a clean reboot (bench NAC, firmware 42.01.72.32, 2026-12-27).
+persistence across a clean reboot (bench NAC, firmware 42.01.72.32).
 
 Other ECUs (BSI and the rest) stay out of scope: NAC software cannot put
 arbitrary frames on the car's buses, so their coding stays with the bridge,

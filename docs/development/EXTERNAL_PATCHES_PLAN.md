@@ -1,6 +1,6 @@
 # External patches: other people's add-ons in the manager
 
-Status: first version built (2026-12-24), for
+Status: first version built, for
 [NAC UNCHAINED](https://github.com/Omelnyk55/nac_unchained). Its installers have
 **not** been run through the manager on a real NAC yet: see [Testing](#testing).
 
@@ -99,7 +99,7 @@ opened; a feature that lacks something can't be chosen):
 - Automatic tests run `nac_unchained.sh` in a local shell with a made-up package
   of the same layout. They don't run the author's scripts.
 - The bench NAC has firmware 42.01.72.32, which NAC UNCHAINED doesn't support.
-  Checked there on 2026-12-24: v1.6 opens, the firmware isn't recognised and the
+  Checked there: v1.6 opens, the firmware isn't recognised and the
   install is refused. The made-up package installs, retries, reports, survives a
   dropped SSH connection and is removed, with everything under `/tmp`.
 - The clash checks ran there the same day on the real services, with a made-up
@@ -107,11 +107,11 @@ opened; a feature that lacks something can't be chosen):
   afterwards, 65 brought ours back once the folder was gone, and a second
   nac-appserver refused the switch.
 - The newest release was downloaded from GitHub and read by the manager.
-- v2.0 was checked on a PC on 2026-12-28: its packs, opened with the files of
+- v2.0 was checked on a PC: its packs, opened with the files of
   44.07.33.32, still have what our clash checks look for (02, 04 and 06). It wasn't
   installed anywhere. All features together are now a 22 MB package (v1.6: 15 MB), and
   each one is unpacked in `/tmp` once more while it installs: watch the memory with 09.
-- v2.1 and v2.2 were checked the same way on 2027-01-01, in the emulator VM: all packs
+- v2.1 and v2.2 were checked the same way in the emulator VM: all packs
   open with the files of each of the four supported firmwares, with the same contents.
   Still only 02, 04 and 06 load a library into the Android Auto service. New in 10: a
   library in the navigation (`navapp.service`) and one in the car menu

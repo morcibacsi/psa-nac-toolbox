@@ -54,7 +54,7 @@ outside temperature, media info.
   listing the objects from a test page.
 - `http` isn't in `enabledOnlyProtocols`; `https`, `data`, `file` and `ws`
   are.
-- **Local files (tested 2026-11-16):** a page loaded from `file://` can
+- **Local files (tested):** a page loaded from `file://` can
   read any file it knows the name of with `XMLHttpRequest`
   (`file:///etc/hostname` worked). Folders return nothing (no directory
   listings). `<input type="file">` does nothing: the PSA browser overrides
@@ -156,7 +156,7 @@ call or a URL. Most of the input handling is there already.
 
 ## 11. A faster live view
 
-**Done (2026-11-20):** `nac-liveview` (`nac/tools/liveview/`) replaced the
+**Done:** `nac-liveview` (`nac/tools/liveview/`) replaced the
 shell agent: changed tiles only, its own deflate on 4 threads, 5-bit colour
 by default. Still possible: a lighter idle check (compare raw rows instead
 of converting them), or sending tiles to the browser instead of whole rows.
@@ -298,7 +298,7 @@ The map is TomTom NDS 2.4.3 (SQLite with a `ZV` page wrapper, signed
 package, read-only partition): custom maps aren't realistic. But NavKit
 reads TomTom **OV2** POI lists, a simple open format.
 
-**Parked (2026-11-16).** OV2 files are read (from NavKit's own folders, and
+**Parked.** OV2 files are read (from NavKit's own folders, and
 as `navigation/poi` content such as the Peugeot dealers folder, tested
 through an in-memory overlay of the map), but none showed on the screen:
 the POI menu only shows the map's fixed category tree, and the Peugeot
@@ -337,8 +337,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
    active (the source side overwrites them).
 2. **A NAC-side agent the web app can use when present** (rooted NACs; idea
    6): keys/volume (`vuc_sim`), opening HMI screens, `vuc_spy`, browser
-   settings, the ELM327 passthrough; hidden on stock NACs. Design
-   (2026-11-17):
+   settings, the ELM327 passthrough; hidden on stock NACs. Design:
 
    **What root adds over the CAN side.** For car data, almost nothing: the
    bridge sees every frame, more than the NAC (the VUC forwards only a
@@ -378,7 +377,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
    serves core + extensions and answers `carstate.json` itself. The CAN →
    car state decoding was meant to be reused from the bridge repo: its C++
    handlers (`Parse()`, `CarState`, `CarStateJson`) build natively on the PC
-   (`PSAVanCanBridgeNative.vcxproj`). But (checked 2026-11-22) the AEE2010
+   (`PSAVanCanBridgeNative.vcxproj`). But the AEE2010
    handlers for the car frames the NAC receives have empty `Parse()` bodies;
    the bridge only generates them. See WEBAPP_ROADMAP.md, "Car data from the NAC's CAN".
 
@@ -388,8 +387,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
    Order: (1) look at `vuc_canspy`, (2) a minimal agent: app download +
    `carstate.json` from a few decoded IDs, (3) the extension contract in the
    web app, (4) the rest.
-   **Can a stock (rootless) NAC keep the web app itself?** (checked
-   2026-11-17, so the bridge would only need a pre-loader.) **No, not beyond
+   **Can a stock (rootless) NAC keep the web app itself?** (if so, the bridge would only need a pre-loader.) **No, not beyond
    20 KiB:**
    - The bridge's start page is a `data:` URL, an opaque origin: from it
      localStorage, sessionStorage, WebSQL (`openDatabase`) and cookies all
@@ -414,7 +412,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      SecurityFwkInstaller/ca/`), and the stock profile doesn't even import
      those. (The bench's `settings.ini` is not stock: `http` allowed,
      `sslErrorHandling=1`, the PSA CA imported.)
-     **Tested 2026-11-17** with `tools/https_probe` hosted on a Let's
+     **Tested** with `tools/https_probe` hosted on a Let's
      Encrypt site, browser switched to stock values (https-only, reject):
      "SSL handshake failed". Also with SSL errors accepted
      (`sslErrorHandling=1`), and also for https://example.com: the
@@ -424,8 +422,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      own TLS setup (it calls `QSslConfiguration::setLocalCertificateChain`
      and `setCaCertificates` on the default configuration; not traced
      further). Public https is out for stock NACs.
-   - **What works: a `file:` start page on a USB stick** (tested
-     2026-11-17 with `tools/https_probe/index.html` placed where a stick is
+   - **What works: a `file:` start page on a USB stick** (tested with `tools/https_probe/index.html` placed where a stick is
      mounted, also with the stock browser settings). The NAC mounts FAT
      sticks read-only at `/media/<volume UUID>` (`50-mount-usb.rules`;
      labels are ignored), so the start URL is e.g.
@@ -449,10 +446,9 @@ from an older car and serves a web app into Connected Apps over WebSocket.
        (`file:///usr/share/brw/local/index.html`, which keeps its own
        `PSA_*` keys there): use namespaced keys, never clear it.
 
-     **Confirmed with the real stick (2026-11-18):** same results from
+     **Confirmed with the real stick:** same results from
      `file:///media/19F1-0940/nac-probe/index.html` on the user's stick.
-   - **All `file:` pages share ONE internal, persistent storage origin**
-     (2026-11-18). A marker written to localStorage AND a WebSQL row written
+   - **All `file:` pages share ONE internal, persistent storage origin**. A marker written to localStorage AND a WebSQL row written
      by the page on the stick (`file:///media/.../writer.html`) were both
      read back by a different file: path (`file:///tmp/reader.html`). So the
      browser treats every `file://` URL as one origin; its localStorage and
@@ -464,7 +460,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
        file: page can read it back;
      - *only a tiny permanent entry HTML on internal storage* is still
        missing (the open problem below).
-   - **Which file types the browser runs as a page** (2026-11-18, by
+   - **Which file types the browser runs as a page** (by
      extension): scripts execute in `.html .htm .xhtml .xml .svg .xsl`;
      `.txt .js .css .jpg .log` and no-extension open but don't run scripts;
      `.json .ini .vcf .db .dat` don't open at all. So a permanent entry
@@ -475,13 +471,13 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      root.** The app payload is solved (file: storage). What's left is a way
      to run our code at boot without the stick. The browser runs a page only
      by **extension** (`.html .htm .xhtml .xml .svg .xsl`); it does not
-     content-sniff (2026-11-18: a no-extension file isn't opened at all,
+     content-sniff (a no-extension file isn't opened at all,
      even with SVG/XML content; SVG bytes named `.png`/`.jpg` open as a
      broken image, no script). So any route has to end in either a
      script-extension file at a fixed internal path, or a page that already
      runs and loads us.
 
-     **Routes checked 2026-11-18 (both the ones suggested, ruled out):**
+     **Routes checked (both the ones suggested, ruled out):**
      - *Browser custom error page* (`[ErrorLogger] customErrorPagePath=`):
        dead end. The stock value is a placeholder
        (`/mnt/userdata/browser/uidXaidY/errorlogger/errorpage.html`,
@@ -501,7 +497,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
        no binary builds a `.html/.svg/.xml/.xsl` path under writable
        storage, and there's no USB→/Data copy in the binaries.)
 
-     **The promising route (found 2026-11-18, not yet tried): ride the
+     **The promising route (found, not yet tried): ride the
      stock portal's own front-app cache.** `usr/share/brw/local/index.html`
      + `js/scripts.min.js` (the always-present portal on the ROM, a `file:`
      page sharing our storage) is a caching loader: it stores the
@@ -528,7 +524,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      needs the bridge reachable at boot to answer the version check, but
      still never serves the bundle.
 
-     **Traced in full 2026-11-18 — it works, but the boot gate blocks it on
+     **Traced in full — it works, but the boot gate blocks it on
      stock.** The cache render is real: `front.loadPortal` with
      `updateFrontSources` false does
      `$("#divPortalContainer").html(localStorage["FRONT_SRC_HTML"])` then
@@ -563,13 +559,12 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      `https` (needs a cert the NAC trusts — only PSA's chain; ours fails,
      proven), plain `http` (blocked by `enabledOnlyProtocols`), or `file:`
      (needs a file at a path → stick or a dropped file). The bridge can't
-     MITM `appsportal.p3cs.com` either (no PSA private key). Bench check
-     (2026-11-18): `Device.GetInternetStatus()` = **true**, country
+     MITM `appsportal.p3cs.com` either (no PSA private key). Bench check: `Device.GetInternetStatus()` = **true**, country
      `__NONE__` — so a connected car passes the first gate but hits the
      update-XHR wall; an offline car fails the first gate. Same two walls as
      the direct-https route.
 
-   **Overall conclusion (2026-11-18).** There is no stock, non-root way to
+   **Overall conclusion.** There is no stock, non-root way to
    boot our own app on the NAC without the stick:
    - the browser runs a script page only from a real file with a script
      extension (`.html/.htm/.xhtml/.xml/.svg/.xsl`), and no stock,
@@ -620,10 +615,10 @@ from an older car and serves a web app into Connected Apps over WebSocket.
      loader must itself be a file: page); browser downloads (only the media
      plugin's `CResourceDownloader`; no "save file"); the Testing JS plugin
      (only runs code sent over D-Bus from outside, no listener wired:
-     EXP-0100, re-confirmed 2026-11-17 from HTTP page — `executeCode` is
+     EXP-0100, re-confirmed from HTTP page — `executeCode` is
      a no-op in page context).
 
-   **The bridge's flash budget (measured 2026-11-18).** Chip: **4 MiB**
+   **The bridge's flash budget (measured).** Chip: **4 MiB**
    (`CONFIG_ESPTOOLPY_FLASHSIZE_4MB`, esp32-c6-devkitm-1). Partitions
    (`partitions.csv`): `app0` 1.25 MiB + `app1` 1.25 MiB (the two OTA slots)
    + `littlefs` 1.375 MiB + nvs/otadata/coredump. Firmware (with the web
@@ -667,7 +662,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
    Setup on a phone/PC, or fetched by the bridge). Gzipped + lazy-loaded
    modules keep it within the NAC's 256 KiB per-resource limit. Same app
    for the bridgeless (rooted-NAC) mode, served by the NAC agent.
-   **Design and roadmap (2026-11-22):** [WEBAPP_ROADMAP.md](WEBAPP_ROADMAP.md)
+   **Design and roadmap:** [WEBAPP_ROADMAP.md](WEBAPP_ROADMAP.md)
    (zip updates, loader v4, the NAC service, car data from the NAC's CAN).
 3. **NAC → bridge:** navigation, media, phone data from the WebPortal JS
    APIs (or the agent) to the bridge, for the old car's displays.

@@ -10,7 +10,7 @@ for one harmless key the bridge can always restore.
 Run every step and record what it prints. **Stop and report** at the first step
 that fails or is refused; do not go on to a reboot after a failed write.
 
-## Result (2026-12-27): write refused, route 1 closed for this key
+## Result: write refused, route 1 closed for this key
 
 Ran steps 0–2 on the bench NAC from the laptop (`192.168.2.25:2222`;
 `nac-pclblob` copied to `/tmp` from `nac/prebuilt/`, hash verified, removed
@@ -43,7 +43,7 @@ writing the identical bytes. The secured plugin
 write for this key to either name. So the manager cannot set the start page this
 way; URL_PSA still has to go through the bridge's telecoding, or another route
 (2 or 3) in [SELF_TELECODING.md](SELF_TELECODING.md). **Confirmed by the DLT
-capture below (2026-12-27):** the secured daemon returns `UPDATE_NOT_ALLOWED
+capture below:** the secured daemon returns `UPDATE_NOT_ALLOWED
 (-9)` for this key — it is write-protected in the secured container, not a
 group/credential problem.
 
@@ -55,9 +55,9 @@ group/credential problem.
 The steps below are the original plan, kept for reference; they are moot unless a
 writable route for this key is found.
 
-## Follow-up (2026-12-27): the refusal is a group-credential gate, not a closed key
+## Follow-up: the refusal is a group-credential gate, not a closed key
 
-> **Superseded by the DLT capture below (2026-12-27).** This section's group
+> **Superseded by the DLT capture below.** This section's group
 > theory was tested on the bench NAC and is wrong. On this unit `persrw_pb` and
 > `persistency` are both GID 0, the real writer `DiagCalibration` runs as plain
 > root with supplementary group 0 only (its `restrict.conf` SupplementaryGroups
@@ -131,7 +131,7 @@ look for the `ACCESS_DENIED` / group line from `ssw_pers_pccl_secured_svc`.
 This section is analysis from the firmware extract and one emulator read attempt;
 nothing new was written to the NAC.
 
-## DLT capture (2026-12-27): the daemon returns UPDATE_NOT_ALLOWED
+## DLT capture: the daemon returns UPDATE_NOT_ALLOWED
 
 Ran one ORIG write-back (no net change) under `-a ovip-core-ssw-diag-calibration`
 with `dlt-receive` capturing live on the bench NAC (loopback port 3490 opened and

@@ -5,7 +5,7 @@ Android Auto doesn't send the speed limit (also not in newer versions, see
 one in `0x1E9`, but from its TomTom map, which gets old. So the app looks the
 limit up in a map file made from OpenStreetMap, which anyone can renew.
 
-**State (2026-12-18):** works in the car on 42.01.72.32 (see "Tried in the car");
+**State:** works in the car on 42.01.72.32 (see "Tried in the car");
 not tried on other firmwares. For users: [SPEED_LIMITS.md](../guides/SPEED_LIMITS.md).
 
 ## Making a map
@@ -47,11 +47,11 @@ the time, typically 2-3 m from its line. So:
   runaway position (81 km/h while parked).
 - TomTom's limit is only a fallback, and only while its position agrees.
 
-**In this car the cause was the VAN/CAN bridge**, found on 2026-12-17: it read the
+**In this car the cause was the VAN/CAN bridge**: it read the
 rear wheel counters of the AEE2004 message `0x0E6` wrongly and passed them on mixed
 with the battery voltage, so the NAC's dead reckoning counted movement that wasn't
 there. With the bridge fixed, TomTom's position stayed within 21 m of the satellite
-position on the drives of 2026-12-18 (352 m the day before). The app keeps reading the
+position after the fix (352 m before it). The app keeps reading the
 satellite position: it doesn't depend on the wheel counters.
 
 ## Coverage in Hungary
@@ -69,7 +69,7 @@ Motorways 98%, trunk roads 91%. So outside Budapest the fallback matters. A
 missing limit must not be guessed from the road type: the general limit depends on
 whether the road is in a built-up area, which the map file doesn't know.
 
-## On the NAC (bench, 2026-12-16, firmware 42.01.72.32)
+## On the NAC (bench, firmware 42.01.72.32)
 
 **Position.** SensorFramework hands out a message queue with the receiver's own
 data, the way the NAC's positioning app gets it:
@@ -137,7 +137,7 @@ stopped. The service uses under 1% of the CPU for it.
 text goes to the same place, over the code behind the patch. It happened on the bench;
 the check of the surrounding words found it. Send dd's messages to `/dev/null`.
 
-## Tried in the car (2026-12-18, firmware 42.01.72.32)
+## Tried in the car (firmware 42.01.72.32)
 
 Two drives in and around Budapest, 2217 s moving, with the log on
 (`/tmp/nac-speedlimit.log`) and the wheel counters fixed:

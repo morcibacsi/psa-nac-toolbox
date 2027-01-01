@@ -21,6 +21,11 @@ backups/
 relay_logs/
 42.01.72.32_NAC-r0_extracted/
 .vs/
+# local files; only the empty nac-logs folder is versioned
+ignored/*
+!ignored/nac-logs/
+ignored/nac-logs/*
+!ignored/nac-logs/.gitkeep
 
 # per-machine settings (COM port, build VM address and user)
 manager/config.toml

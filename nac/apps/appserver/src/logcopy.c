@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/types.h>
@@ -21,6 +22,7 @@
 #include "child.h"
 #include "dltlog.h"
 #include "logcopy.h"
+#include "logfilter.h"
 #include "settings.h"
 
 #define LOGS_API 1
@@ -28,6 +30,8 @@
 #define MAX_LOGS 256
 #define MARGIN (8 * 1024 * 1024)    /* bytes left free on the drive, and for info.txt and system/ */
 #define CRASH_MAX (64LL * 1024 * 1024)   /* a larger crash file is left out */
+#define GZIP_S 60               /* for gzip to end after its last data */
+#define FILTER_NICE 10          /* the filter takes minutes: the rest of the service goes first */
 #define PROGRAM_S 30            /* for one program of system/ */
 #define LOCK_WAIT_S 20          /* for the USB updater to finish with a drive */
 #define FOLDER "nac-logs"
@@ -40,17 +44,24 @@ struct drive {
     unsigned long long size, free;
 };
 
-struct logfile { char from[384], to[128]; };
+struct logfile {
+    char from[384], to[128];
+    int fd;                     /* open_all; -1: gone, or no plain file */
+    unsigned long long size;    /* when it was opened */
+    struct timespec mtime;
+};
 
 enum copy_state { IDLE, COPYING, DONE, FAILED };
 static const char *const state_names[] = { "idle", "copying", "done", "failed" };
 
 static char fs_root[256];       /* "" on the NAC */
 static __thread int for_zip;    /* this thread makes a download (logcopy_zip): leave the USB copy's state alone */
+static __thread int collecting; /* this thread writes files that aren't the copy's yet: don't count them */
 static char app_version[64] = "unknown";
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static struct {
     enum copy_state state;
+    int private;                /* the private data goes along */
     char drive[64], folder[128], error[160];
     int files;
     unsigned long long bytes;
@@ -379,7 +390,7 @@ static int write_all(int fd, const char *buf, size_t len)
 
 static void count_file(unsigned long long bytes)
 {
-    if (for_zip)
+    if (for_zip || collecting)
         return;
     pthread_mutex_lock(&lock);
     copy.files++;
@@ -470,7 +481,52 @@ static int by_name(const struct dirent **a, const struct dirent **b)
     return strcmp((*a)->d_name, (*b)->d_name);
 }
 
-static void put_info(FILE *out, const char *when)
+enum { LEFT_OUT = -1, DLT = 100, UNITS };
+
+/* What the filter takes a file for: an enum logfilter_kind or one of the above */
+static int kind_of(const char *to)
+{
+    static const struct { const char *start; int kind; } kinds[] = {
+        { "crash/", LEFT_OUT },             /* pieces of a program's memory */
+        { "nac-aanav-raw.log", LEFT_OUT },  /* the phone's messages as they come, with the streets */
+        { "nac-aanav.log", LOGFILTER_JSON },
+        { "nac-speedlimit.log", LOGFILTER_SPEEDLIMIT },
+        { "syslog/", DLT },
+        { "system/dmesg.", LOGFILTER_KERNEL },
+        { "system/journal.", LOGFILTER_JOURNAL },
+        { "system/units.", UNITS },
+    };
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+        if (!strncmp(to, kinds[i].start, strlen(kinds[i].start)))
+            return kinds[i].kind;
+    return LOGFILTER_APP;
+}
+
+/* logs: what was found, for the list of what is left out; NULL: nothing is */
+static void put_private(FILE *out, const struct logfile *logs, int count)
+{
+    if (!logs) {
+        fprintf(out, "private data: included. These files say where the car was, and name phones, networks and people.\n"
+                "Give them only to someone you trust.\n\n");
+        return;
+    }
+    fprintf(out, "private data: removed where known. Look through the files before you share them.\n"
+            "Names and addresses are stand-ins (street-1, wifi-1), the same one everywhere in this copy. Positions\n"
+            "are moved, all by the same distance: the first one is at 30 N 40 W. The route's shape stays.\n\n");
+    int any = 0;
+    for (int i = 0; i < count; i++) {
+        struct stat st;
+        if (kind_of(logs[i].to) != LEFT_OUT || lstat(logs[i].from, &st) != 0)
+            continue;
+        if (!any++)
+            fprintf(out, "Left out, because they can hold private data:\n");
+        fprintf(out, "  %s, %llu bytes\n", logs[i].to, (unsigned long long)st.st_size);
+    }
+    if (any)
+        fprintf(out, "\n");
+}
+
+static void put_info(FILE *out, const char *when, const struct logfile *logs, int count)
 {
     char path[640], line[512];
     struct utsname uts;
@@ -478,6 +534,7 @@ static void put_info(FILE *out, const char *when)
     struct dirent **names;
 
     fprintf(out, "NAC logs, %s\n\n", when);
+    put_private(out, logs, count);
     fprintf(out, "nac-appserver: %s\n", app_version);
     if (uname(&uts) == 0)
         fprintf(out, "kernel: %s %s\n", uts.release, uts.version);
@@ -531,7 +588,7 @@ static void put_info(FILE *out, const char *when)
         free(names);
 }
 
-static int write_info(const char *folder, const char *when)
+static int write_info(const char *folder, const char *when, const struct logfile *logs, int count)
 {
     char path[640];
     char *text = NULL;
@@ -539,7 +596,7 @@ static int write_info(const char *folder, const char *when)
     FILE *mem = open_memstream(&text, &len);
     if (!mem)
         return fail("No memory");
-    put_info(mem, when);
+    put_info(mem, when, logs, count);
     if (fclose(mem) != 0 || !text) {
         free(text);
         return fail("No memory");
@@ -593,7 +650,7 @@ static int write_system(const char *folder)
 }
 
 /* Makes nac-logs/<date>_<time> on the drive; its full path in folder */
-static int make_folder(const struct drive *d, const char *stamp, char *folder, size_t size)
+static int make_folder(const struct drive *d, const char *stamp, int private, char *folder, size_t size)
 {
     char name[96];
     snprintf(folder, size, "%s/" FOLDER, d->mount);
@@ -604,7 +661,7 @@ static int make_folder(const struct drive *d, const char *stamp, char *folder, s
         snprintf(folder, size, "%s/%s", d->mount, name);
         if (mkdir(folder, 0755) == 0) {
             static const char *const subs[] = { "startup", "syslog", "system", "crash" };
-            for (size_t k = 0; k < sizeof subs / sizeof *subs; k++) {
+            for (size_t k = 0; k < sizeof subs / sizeof *subs - !private; k++) {    /* no crash/ without */
                 char sub[640];
                 snprintf(sub, sizeof sub, "%s/%s", folder, subs[k]);
                 if (mkdir(sub, 0755) != 0)
@@ -621,24 +678,251 @@ static int make_folder(const struct drive *d, const char *stamp, char *folder, s
     return fail("Can't make a folder on the drive: %s", strerror(errno));
 }
 
-static int copy_to(const struct drive *d, const struct logfile *logs, int count)
+/* ---- the private data (logfilter.h) ---------------------------------------- */
+
+struct zip;
+static void zip_file(struct zip *z, const char *from, const char *name);
+
+static int to_fd(void *ctx, const void *data, size_t len)
+{
+    return write_all(*(int *)ctx, data, len) < 0;
+}
+
+/* gzip between a file and a new pipe: packing what is written to the pipe into the
+ * file, or unpacking the file for who reads the pipe. Our end of it; -1: not started */
+static int gzip_pipe(int unpack, int file, pid_t *pid)
+{
+    char program[320];
+    int p[2];
+    char *const argv[] = { "gzip", unpack ? "-dc" : "-c", NULL };
+    snprintf(program, sizeof program, "%s/bin/gzip", fs_root);
+    if (pipe2(p, O_CLOEXEC) != 0)
+        return -1;
+    *pid = unpack ? child_start_io(program, argv, file, p[1], 0) : child_start_io(program, argv, p[0], file, 0);
+    close(p[unpack ? 1 : 0]);
+    if (*pid < 0) {
+        close(p[unpack ? 0 : 1]);
+        return -1;
+    }
+    return p[unpack ? 0 : 1];
+}
+
+/* A file of the system log, packed or not; packed into out (-1: only learn) */
+static int filter_dlt(struct logfilter *f, const struct logfile *log, int out)
+{
+    char buf[16384];
+    int packed = ends_with(log->from, ".gz"), in = log->fd, sink = -1, result = 0;
+    pid_t unpack = -1, pack = -1;
+    unsigned long long left = log->size;
+    if (packed && (in = gzip_pipe(1, log->fd, &unpack)) < 0)
+        return fail("Can't unpack %s", log->to);
+    if (out >= 0 && (sink = gzip_pipe(0, out, &pack)) < 0)
+        result = fail("Can't pack %s", log->to);
+    while (result == 0 && left) {
+        ssize_t n = read(in, buf, !packed && left < sizeof buf ? (size_t)left : sizeof buf);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        if (logfilter_dlt(f, buf, (size_t)n, 0, out >= 0 ? to_fd : NULL, &sink) != 0)
+            result = fail("Can't write %s", log->to);
+        if (!packed)
+            left -= (unsigned long long)n;
+    }
+    /* also after a failure: nothing of this file may go on with the next one */
+    if (logfilter_dlt(f, "", 0, 1, out >= 0 ? to_fd : NULL, &sink) != 0 && result == 0)
+        result = fail("Can't write %s", log->to);
+    if (packed) {
+        close(in);
+        if (child_wait(unpack, GZIP_S) != 0 && result == 0 && out >= 0)
+            fprintf(stderr, "logs: %s is damaged: copied up to there\n", log->to);
+    }
+    if (sink >= 0) {
+        close(sink);
+        if (child_wait(pack, GZIP_S) != 0 && result == 0)
+            result = fail("Can't write %s", log->to);
+    }
+    return result;
+}
+
+/* A log of lines. An unfinished last line is left out: half a name isn't known. */
+static int filter_text(struct logfilter *f, const struct logfile *log, int kind, int out)
+{
+    int in_fd = fcntl(log->fd, F_DUPFD_CLOEXEC, 3), out_fd = out >= 0 ? fcntl(out, F_DUPFD_CLOEXEC, 3) : -1;
+    FILE *in = in_fd >= 0 ? fdopen(in_fd, "r") : NULL, *to = out_fd >= 0 ? fdopen(out_fd, "w") : NULL;
+    char *line = NULL;
+    size_t size = 0, len;
+    unsigned long long left = log->size;
+    int result = !in || (out >= 0 && !to) ? fail("No memory") : 0;
+    for (ssize_t n; result == 0 && (n = getline(&line, &size, in)) > 0 && (unsigned long long)n <= left;) {
+        left -= (unsigned long long)n;
+        if (line[n - 1] != '\n')
+            break;
+        if (kind == UNITS && memmem(line, (size_t)n, ".device", 7))
+            continue;           /* the disks with their serial numbers */
+        const char *s = logfilter_text(f, kind == UNITS ? LOGFILTER_APP : (enum logfilter_kind)kind, line, (size_t)n - 1, &len);
+        if (!s)
+            result = fail("No memory");
+        else if (to && (fwrite(s, 1, len, to) != len || fputc('\n', to) == EOF))
+            result = fail("Can't write %s: %s", log->to, strerror(errno));
+    }
+    free(line);
+    if (in)
+        fclose(in);
+    else if (in_fd >= 0)
+        close(in_fd);
+    if (to && fclose(to) != 0 && result == 0)
+        result = fail("Can't write %s: %s", log->to, strerror(errno));
+    else if (!to && out_fd >= 0)
+        close(out_fd);
+    return result;
+}
+
+/* One log through the filter; path: the file to make, NULL to only learn from it */
+static int filter_log(struct logfilter *f, const struct logfile *log, const char *path)
+{
+    int kind = kind_of(log->to), out = -1;
+    struct stat st;
+    if (log->fd < 0 || kind == LEFT_OUT || lseek(log->fd, 0, SEEK_SET) != 0)
+        return 0;
+    if (path && (out = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644)) < 0)
+        return fail("Can't write %s: %s", log->to, strerror(errno));
+    int result = kind == DLT ? filter_dlt(f, log, out) : filter_text(f, log, kind, out);
+    if (!path)
+        return result;
+    struct timespec times[2] = { log->mtime, log->mtime };
+    unsigned long long bytes = fstat(out, &st) == 0 ? (unsigned long long)st.st_size : 0;
+    futimens(out, times);
+    if (close_written(out, log->to) < 0)
+        result = -1;
+    if (result == 0)
+        count_file(bytes);
+    return result;
+}
+
+/* Both times the filter reads the same: a log that is rotated meanwhile stays open */
+static void open_all(struct logfile *logs, int count)
+{
+    for (int i = 0; i < count; i++) {
+        struct stat st;
+        logs[i].fd = open_log(logs[i].from, &st);
+        if (logs[i].fd >= 0) {
+            logs[i].size = (unsigned long long)st.st_size;
+            logs[i].mtime = st.st_mtim;
+        }
+    }
+}
+
+/* Removes a work folder: it has files and the folder system/ */
+static void remove_work(const char *dir)
+{
+    for (int i = 0; i < 2; i++) {
+        char path[400], name[700];
+        snprintf(path, sizeof path, "%s%s", dir, i ? "" : "/system");
+        DIR *d = opendir(path);
+        if (!d)
+            continue;
+        for (struct dirent *e; (e = readdir(d));) {
+            snprintf(name, sizeof name, "%s/%s", path, e->d_name);
+            if (e->d_type != DT_DIR)
+                unlink(name);
+        }
+        closedir(d);
+        rmdir(path);
+    }
+}
+
+static int make_work(char *dir, size_t size)
+{
+    static unsigned number;
+    char sub[400];
+    snprintf(dir, size, "%s/tmp/nac-logzip.%d.%u", fs_root, (int)getpid(), __sync_add_and_fetch(&number, 1));
+    snprintf(sub, sizeof sub, "%s/system", dir);
+    if (mkdir(dir, 0700) != 0 || mkdir(sub, 0700) != 0) {
+        rmdir(dir);
+        return fail("Can't make a folder in /tmp: %s", strerror(errno));
+    }
+    return 0;
+}
+
+/* The logs without the private data, into the folder to (a USB drive) or, as
+ * prefix<name>, into z. What is not filtered yet stays in a folder in /tmp: never on the drive,
+ * where a deleted file can be read again. logs has room for MAX_LOGS. */
+static int copy_filtered(struct logfile *logs, int count, const char *when, const char *to, struct zip *z, const char *prefix)
+{
+    char work[320], path[1100], name[256];
+    struct logfilter *f = logfilter_new();
+    if (!f)
+        return fail("No memory");
+    if (make_work(work, sizeof work) < 0) {
+        logfilter_free(f);
+        return -1;
+    }
+    int nice = getpriority(PRIO_PROCESS, 0);    /* of this thread (Linux) */
+    setpriority(PRIO_PROCESS, 0, FILTER_NICE);
+    collecting = 1;
+    int result = write_info(work, when, logs, count) < 0 || write_system(work) < 0 ? -1 : 0;
+    collecting = 0;
+
+    int kept = 0;
+    for (int i = 0; i < count; i++)
+        if (kind_of(logs[i].to) != LEFT_OUT)
+            logs[kept++] = logs[i];
+    snprintf(path, sizeof path, "%s/info.txt", work);
+    add_log(logs, &kept, path, "info.txt");
+    snprintf(path, sizeof path, "%s/system", work);
+    add_files(logs, &kept, path, "", ".txt", ".txt", "system/");
+    open_all(logs, kept);
+    for (int i = 0; i < kept && result == 0; i++)
+        result = filter_log(f, &logs[i], NULL);
+    logfilter_write(f);
+    for (int i = 0; i < kept && result == 0; i++) {
+        /* the system log is always packed */
+        const char *gz = kind_of(logs[i].to) == DLT && !ends_with(logs[i].to, ".gz") ? ".gz" : "";
+        if (logs[i].fd < 0)
+            continue;
+        if (z)
+            snprintf(path, sizeof path, "%s/filtered", work);
+        else
+            snprintf(path, sizeof path, "%s/%s%s", to, logs[i].to, gz);
+        result = filter_log(f, &logs[i], path);
+        if (z && result == 0) {
+            snprintf(name, sizeof name, "%s%s%s", prefix, logs[i].to, gz);
+            zip_file(z, path, name);
+            unlink(path);
+        }
+    }
+    for (int i = 0; i < kept; i++)
+        if (logs[i].fd >= 0)
+            close(logs[i].fd);
+    remove_work(work);
+    setpriority(PRIO_PROCESS, 0, nice);
+    logfilter_free(f);
+    return result;
+}
+
+static int copy_to(const struct drive *d, struct logfile *logs, int count, int private)
 {
     unsigned long long need = MARGIN;
     for (int i = 0; i < count; i++) {
         struct stat st;
-        if (lstat(logs[i].from, &st) == 0 && S_ISREG(st.st_mode))
+        if ((private || kind_of(logs[i].to) != LEFT_OUT) && lstat(logs[i].from, &st) == 0 && S_ISREG(st.st_mode))
             need += (unsigned long long)st.st_size;
     }
     if (need > d->free)
         return fail("Not enough space: %llu MB needed, %llu MB free", need / 1000000 + 1, d->free / 1000000);
 
-    char stamp[32], when[32], folder[512];
+    char stamp[48], when[32], folder[512];
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
-    strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &tm);
+    strftime(stamp, sizeof stamp, private ? "%Y-%m-%d_%H-%M-%S-PRIVATE" : "%Y-%m-%d_%H-%M-%S", &tm);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
-    if (make_folder(d, stamp, folder, sizeof folder) < 0 || write_info(folder, when) < 0 || write_system(folder) < 0)
+    if (make_folder(d, stamp, private, folder, sizeof folder) < 0)
+        return -1;
+    if (!private)
+        return copy_filtered(logs, count, when, folder, NULL, "");
+    if (write_info(folder, when, NULL, 0) < 0 || write_system(folder) < 0)
         return -1;
     for (int i = 0; i < count; i++)
         if (copy_log(&logs[i], folder) < 0)
@@ -837,7 +1121,7 @@ static void zip_folder(struct zip *z, const char *dir, const char *prefix)
     rmdir(dir);
 }
 
-int logcopy_zip(int fd, const char *version, const char *head)
+int logcopy_zip(int fd, const char *version, const char *head, int private)
 {
     if (pthread_mutex_trylock(&zip_lock) != 0)
         return -2;
@@ -847,43 +1131,49 @@ int logcopy_zip(int fd, const char *version, const char *head)
     zip_state("preparing", 0);
     struct zip *z = calloc(1, sizeof *z);
     struct logfile *logs = malloc(MAX_LOGS * sizeof *logs);
-    char dir[320] = "", when[32], prefix[48];
+    char dir[320] = "", when[32], prefix[64];
     time_t now = time(NULL);
     struct tm tm;
     localtime_r(&now, &tm);
     strftime(when, sizeof when, "%Y-%m-%d %H:%M:%S", &tm);
-    strftime(prefix, sizeof prefix, "nac-logs_%Y-%m-%d_%H-%M-%S/", &tm);
-    snprintf(dir, sizeof dir, "%s/tmp/nac-logzip.%d.%lld", fs_root, (int)getpid(), (long long)now);
-    if (!z || !logs || mkdir(dir, 0700) != 0) {
+    strftime(prefix, sizeof prefix, private ? "nac-logs_%Y-%m-%d_%H-%M-%S-PRIVATE/" : "nac-logs_%Y-%m-%d_%H-%M-%S/", &tm);
+    for_zip = 1;
+    if (!z || !logs || (private && make_work(dir, sizeof dir) < 0)) {
         free(z);
         free(logs);
+        for_zip = 0;
         zip_state("failed", 0);
         pthread_mutex_unlock(&zip_lock);
         return -1;
     }
-    for_zip = 1;
     snprintf(app_version, sizeof app_version, "%s", version);
-    char sub[400];
-    snprintf(sub, sizeof sub, "%s/system", dir);
-    mkdir(sub, 0700);
-    write_info(dir, when);
-    write_system(dir);
-
     z->fd = fd;
-    zip_write(z, head, strlen(head));
-    z->pos = 0;                     /* offsets count from the archive's start, after the HTTP head */
-    zip_folder(z, dir, prefix);
-    dltlog_hold();
-    int count = find_logs(logs);
-    for (int i = 0; i < count && !z->failed; i++) {
-        char name[256];
-        snprintf(name, sizeof name, "%s%s", prefix, logs[i].to);
-        zip_file(z, logs[i].from, name);
+    if (private) {
+        write_info(dir, when, NULL, 0);
+        write_system(dir);
+        zip_write(z, head, strlen(head));
+        z->pos = 0;                 /* offsets count from the archive's start, after the HTTP head */
+        zip_folder(z, dir, prefix);
+        dltlog_hold();
+        int count = find_logs(logs);
+        for (int i = 0; i < count && !z->failed; i++) {
+            char name[256];
+            snprintf(name, sizeof name, "%s%s", prefix, logs[i].to);
+            zip_file(z, logs[i].from, name);
+        }
+        dltlog_release();
+    } else {
+        /* the head first: the filter takes long, and the browser would give up */
+        z->failed = write_all(fd, head, strlen(head)) < 0;
+        dltlog_hold();
+        if (!z->failed && copy_filtered(logs, find_logs(logs), when, NULL, z, prefix) < 0)
+            z->failed = 1;          /* no directory at the end: nobody takes it for a whole one */
+        dltlog_release();
     }
-    dltlog_release();
     zip_finish(z);
     int result = z->failed ? -1 : 0;
-    fprintf(stderr, "logs: download %s (%d files, %u bytes)\n", result ? "cut off" : "sent", z->count, z->pos);
+    fprintf(stderr, "logs: download %s (%d files, %u bytes, private data %s)\n", result ? "cut off" : "sent", z->count, z->pos,
+            private ? "included" : "removed");
     for_zip = 0;
     zip_state(result ? "failed" : "done", z->pos);
     free(logs);
@@ -904,7 +1194,7 @@ static int find_drive(const char *id, struct drive *out)
     return -1;
 }
 
-static void run_copy(const char *id)
+static void run_copy(const char *id, int private)
 {
     struct drive d;
     struct logfile *logs = malloc(MAX_LOGS * sizeof *logs);
@@ -926,7 +1216,7 @@ static void run_copy(const char *id)
         fail("The drive can't be written to");
     } else {
         dltlog_hold();
-        copy_to(&d, logs, find_logs(logs));
+        copy_to(&d, logs, find_logs(logs), private);
         dltlog_release();
         sync();
         /* read-only again: only then is it safe to pull it out */
@@ -940,12 +1230,15 @@ static void run_copy(const char *id)
 static void *copy_thread(void *arg)
 {
     char *id = arg;
-    run_copy(id);
+    pthread_mutex_lock(&lock);
+    int private = copy.private;
+    pthread_mutex_unlock(&lock);
+    run_copy(id, private);
     free(id);
     pthread_mutex_lock(&lock);
     copy.state = copy.error[0] ? FAILED : DONE;
-    fprintf(stderr, "logs: %s %s (%d files, %llu bytes)%s%s\n", copy.state == DONE ? "copied to" : "not copied to",
-            copy.drive, copy.files, copy.bytes, copy.error[0] ? ": " : "", copy.error);
+    fprintf(stderr, "logs: %s %s (%d files, %llu bytes, private data %s)%s%s\n", copy.state == DONE ? "copied to" : "not copied to",
+            copy.drive, copy.files, copy.bytes, private ? "included" : "removed", copy.error[0] ? ": " : "", copy.error);
     pthread_mutex_unlock(&lock);
     return NULL;
 }
@@ -973,9 +1266,9 @@ static char *status_reply(void)
                 drives[i].name, drives[i].size, drives[i].free);
     pthread_mutex_lock(&lock);
     fprintf(out, "],\"copy\":{\"state\":\"%s\",\"drive\":\"%s\",\"files\":%d,\"bytes\":%llu,\"folder\":\"%s\","
-            "\"error\":\"%s\"},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u}}}",
+            "\"error\":\"%s\",\"private\":%s},\"download\":{\"number\":%u,\"state\":\"%s\",\"bytes\":%u}}}",
             state_names[copy.state], copy.drive, copy.files, copy.bytes, copy.folder, copy.error,
-            zip_status.number, zip_status.state, (unsigned)zip_status.bytes);
+            copy.private ? "true" : "false", zip_status.number, zip_status.state, (unsigned)zip_status.bytes);
     pthread_mutex_unlock(&lock);
     if (fclose(out) != 0) {
         free(text);
@@ -984,7 +1277,7 @@ static char *status_reply(void)
     return text;
 }
 
-static char *start_copy(const char *id)
+static char *start_copy(const char *id, int private)
 {
     struct drive d;
     if (!id_ok(id) || find_drive(id, &d) < 0)
@@ -1000,6 +1293,7 @@ static char *start_copy(const char *id)
     }
     memset(&copy, 0, sizeof copy);
     strcpy(copy.drive, id);
+    copy.private = private;
     copy.state = COPYING;
     pthread_t t;
     pthread_attr_t attr;
@@ -1019,7 +1313,7 @@ static char *start_copy(const char *id)
 
 int logcopy_api(const char *request, const char *version, char **reply)
 {
-    char method[16], drive[128];
+    char method[16], drive[128], private[16];
     int known = settings_request(request, "logs.json", "drive", method, sizeof method, drive, sizeof drive);
     if (!known)
         return 0;
@@ -1029,7 +1323,8 @@ int logcopy_api(const char *request, const char *version, char **reply)
     else if (!strcmp(method, "GET"))
         *reply = status_reply();
     else if (!strcmp(method, "POST"))
-        *reply = start_copy(drive);
+        *reply = start_copy(drive, settings_request(request, "logs.json", "private", method, sizeof method, private,
+                                                    sizeof private) > 0 && !strcmp(private, LOGCOPY_PRIVATE));
     else
         *reply = error_text("logs.json: GET or POST");
     return 1;

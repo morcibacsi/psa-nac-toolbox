@@ -204,12 +204,34 @@ disconnecting, switch on **Android Auto directions** or **NAC system log** in
 **Logs**, drive, then copy the logs. It works at once; Android Auto isn't
 interrupted. About the last two and a half hours are kept.
 
-Think before you share these files, and switch logging off again afterwards.
-They contain the streets of your routes, and the system log can contain much
-more, such as the names and addresses of phones and Wi-Fi networks. Each copy
-also has the NAC's kernel and service messages and its crash reports, even with
-logging off. In `info.txt`, PINs, keys and passwords in the apps' settings are
-left out; the other files are copied as they are.
+Switch logging off again afterwards.
+
+### Private data in the logs
+
+Private data is left out of a copy unless you ask for it. What can still be
+followed are the events:
+
+- Streets, Wi-Fi networks, phones, addresses and the VIN are replaced by
+  stand-ins such as `street-3` or `wifi-1`. The same thing has the same
+  stand-in everywhere in one copy.
+- Positions are moved, all by the same distance: the first one is in the
+  Atlantic, at 30 N 40 W. Distances, turns and jumps stay as they were.
+- Messages of the system log that haven't been checked keep only their time,
+  source and level, with `<removed>` for the text.
+- Crash reports and the phone's raw messages (`nac-aanav-raw.log`) are left
+  out. `info.txt` lists them with their sizes.
+
+This takes a few minutes with a long system log. **The filter removes what it
+knows, so look through the files before you share them.** The shape of a route
+and the altitude stay: someone with a map and enough time can find a long route.
+
+If whoever helps you needs the real data, switch on **Include private data**
+above the copy button. It counts for one copy and is then off again. The
+folder's name ends in `-PRIVATE`, and the files are copied as they are: give
+them only to someone you trust. `info.txt` says which kind of copy it is.
+
+In both, PINs, keys and passwords in the apps' settings are left out of
+`info.txt`.
 
 This needs an App service that has the **Logs** page.
 

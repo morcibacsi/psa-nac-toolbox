@@ -43,8 +43,12 @@ copy to a USB drive (see "Copying the logs to a USB drive" in the
 [USB guide](USB_UPDATES.md)). It isn't compressed, so it can take a while over
 Wi-Fi. Most logs are lost when the NAC restarts, so download them before that.
 
-The NAC collects the files first, so the browser shows the download only after a
-while. The page shows how far it is, and the button works again when the download
+Private data is taken out unless you switch on **Include private data** first;
+that download is named `nac-logs_<date>_<time>-PRIVATE.zip`. What is removed
+and what stays is in the same part of the USB guide.
+
+The NAC collects and filters the files first, which can take a few minutes, so
+the download grows only after a while. The page shows how far it is, and the button works again when the download
 has ended.
 
 ## Installing an update from the phone

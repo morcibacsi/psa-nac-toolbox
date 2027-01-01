@@ -8,6 +8,9 @@
  * nice. It is stopped when the thread that started it ends. -1: not started. */
 pid_t child_start(const char *program, char *const argv[], int out, int nice);
 
+/* The same with in as its input (-1: none) */
+pid_t child_start_io(const char *program, char *const argv[], int in, int out, int nice);
+
 /* Waits up to seconds (then kills it): its exit code, -1 when it was killed */
 int child_wait(pid_t pid, int seconds);
 

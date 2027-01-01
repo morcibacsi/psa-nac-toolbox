@@ -76,7 +76,7 @@
  * from the same address (?nacpage=1) and the page talks to ?api=1 there. Nothing
  * else is served on that port, and WebSockets only with the Origin
  * http://<the Host header>, and GET /logs.zip, the logs a copy to USB would have
- * (logcopy.h), and POST /update/<file>, an update for the USB updater to install
+ * (logcopy.h; without the private data unless ?private=include), and POST /update/<file>, an update for the USB updater to install
  * (upload.h). All of it only while PHONE=1 in etc/appserver.conf
  * (App service's switch on the page, read for every connection); otherwise / is
  * a short page that says how to switch it on. The bridge's http://<bridge>/nac
@@ -1404,7 +1404,7 @@ static void http_reply(int fd, const char *status, const char *type, const char 
 
 /* GET /logs.zip: the logs as a USB copy has them, streamed (no length: the end of the
  * connection ends it). A slow phone gets SO_SNDTIMEO per write, not for the whole. */
-static void serve_logs_zip(struct conn *c)
+static void serve_logs_zip(struct conn *c, int private)
 {
     char head[320], stamp[32];
     time_t now = time(NULL);
@@ -1413,10 +1413,10 @@ static void serve_logs_zip(struct conn *c)
     strftime(stamp, sizeof stamp, "%Y-%m-%d_%H-%M-%S", &tm);
     snprintf(head, sizeof head,
              "HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\n"
-             "Content-Disposition: attachment; filename=\"nac-logs_%s.zip\"\r\n"
-             "Cache-Control: no-store\r\nConnection: close\r\n\r\n", stamp);
+             "Content-Disposition: attachment; filename=\"nac-logs_%s%s.zip\"\r\n"
+             "Cache-Control: no-store\r\nConnection: close\r\n\r\n", stamp, private ? "-PRIVATE" : "");
     set_timeout(c->fd, SO_SNDTIMEO, 30000);
-    if (logcopy_zip(c->fd, VERSION, head) == -2)
+    if (logcopy_zip(c->fd, VERSION, head, private) == -2)
         http_error(c->fd, "503 Service Unavailable", "nac-appserver: another log download is running\n");
 }
 
@@ -1466,7 +1466,7 @@ static void serve_update(struct conn *c, const char *method, const char *what)
     free(body);
 }
 
-static void serve_phone_http(struct conn *c, const char *method, const char *target)
+static void serve_phone_http(struct conn *c, const char *method, const char *target, const char *query)
 {
     static const char off[] =
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
@@ -1489,7 +1489,8 @@ static void serve_phone_http(struct conn *c, const char *method, const char *tar
         return;
     }
     if (strcmp(target, "/logs.zip") == 0) {
-        serve_logs_zip(c);
+        char private[16];
+        serve_logs_zip(c, param(query, "private", private, sizeof private) && strcmp(private, LOGCOPY_PRIVATE) == 0);
         return;
     }
     if (update) {
@@ -1523,8 +1524,10 @@ static void handle(struct conn *c)
     }
     char upgrade[32] = "", key[64], origin[256] = "", version[8] = "";
     if (c->phone && (!header(c->buf, "Upgrade", upgrade, sizeof upgrade) || strcasecmp(upgrade, "websocket") != 0)) {
-        target[strcspn(target, "?")] = '\0';
-        serve_phone_http(c, method, target);
+        char *query = strchr(target, '?');
+        if (query)
+            *query++ = '\0';
+        serve_phone_http(c, method, target, query);
         return;
     }
     if (!header(c->buf, "Upgrade", upgrade, sizeof upgrade) || strcasecmp(upgrade, "websocket") != 0 ||

@@ -4,7 +4,7 @@
  *   {"ok":true,"data":{"api":1,
  *     "drives":[{"id":"1234-ABCD","name":"Kingston DataTraveler","size":15518924800,"free":15000000000}],
  *     "copy":{"state":"idle"|"copying"|"done"|"failed","drive":"1234-ABCD","files":7,"bytes":1300000,
- *             "folder":"nac-logs/2026-12-15_18-30-05","error":""},
+ *             "folder":"nac-logs/2026-12-15_18-30-05","error":"","private":false},
  *     "download":{"number":1,"state":"idle"|"preparing"|"sending"|"done"|"failed","bytes":1300000}}}
  *   The drives are the FAT partitions of USB disks the NAC has mounted under
  *   /media; "id" is the folder there (the volume's UUID). "copy" is the
@@ -12,16 +12,22 @@
  *   (logcopy_zip below); its number goes up with each one.
  * POST logs.json, data {"drive":"1234-ABCD"}: starts a copy in the background
  *   and replies as GET does. Refused for a drive that isn't in the list and
- *   while another copy runs.
+ *   while another copy runs. With "private":"include" in the data the private
+ *   data goes along; anything else, and the default, is without it.
+ *
+ * Without the private data (logfilter.h) every text goes through the filter,
+ * twice, which takes up to some minutes: "files" stays 0 through the first
+ * half. The system log is packed again, and the crash reports and
+ * nac-aanav-raw.log are left out. A copy with it is in <date>_<time>-PRIVATE.
  *
  * Each copy has its own folder on the drive, nac-logs/<date>_<time>/:
- *   info.txt         versions, uptime, the clock the logs use, the apps'
+ *   info.txt         whether the private data is in it, versions, uptime, the clock the logs use, the apps'
  *                    settings (the values of PINs, keys and passwords left out)
  *   nac-*.log        from /tmp, the older half of a rotated one as *.log.1
  *   startup/         the logs in /tmp/nac-custom, the start.d scripts' output
  *   syslog/          the NAC's system log, if logging was on (dltlog.h)
  *   system/          what dmesg, journalctl, ps, ... print now
- *   crash/           the NAC's own crash reports
+ *   crash/           the NAC's own crash reports (only with the private data)
  *   update.log, aawifi-events.log   from the custom folder
  *
  * The NAC mounts drives read-only: the copy remounts the drive read-write and
@@ -32,6 +38,7 @@
 #define APPSERVER_LOGCOPY_H
 
 #define LOGCOPY_LOCK "/tmp/nac-usbdrive.lock"
+#define LOGCOPY_PRIVATE "include"   /* "private" in the requests */
 
 /* Tests: use dir/proc/mounts, dir/sys, dir/media, dir/tmp and dir/bin/mount
  * instead of the NAC's own. */
@@ -44,9 +51,10 @@ int logcopy_api(const char *request, const char *version, char **reply);
 /* The download for the phone page (GET /logs.zip on nac-appserver's -W port):
  * head (the HTTP response head), then the files a copy to USB has, as one ZIP
  * archive written to fd as it is read: nac-logs_<date>_<time>/info.txt,
- * system/, the logs. Stored, not compressed. 0 when it was all written, -1
+ * system/, the logs. private: with the private data, as above (and -PRIVATE
+ * in the folder's name). Stored, not compressed. 0 when it was all written, -1
  * when not (the client went away, no memory), -2 when another download runs
  * (nothing written). */
-int logcopy_zip(int fd, const char *version, const char *head);
+int logcopy_zip(int fd, const char *version, const char *head, int private);
 
 #endif

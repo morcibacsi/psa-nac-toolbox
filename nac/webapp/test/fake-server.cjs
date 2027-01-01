@@ -39,7 +39,8 @@ function fakeServer(w, data) {
             reply = file ? {ok: true, data: file} : {ok: false, error: 'no translation ' + request.data.lang};
         } else if (request.path === 'logs.json') {
             if (request.method === 'POST') {
-                server.copy = {state: 'copying', drive: request.data.drive, files: 0, bytes: 0, folder: '', error: ''};
+                server.copy = {state: 'copying', drive: request.data.drive, files: 0, bytes: 0, folder: '', error: '',
+                    private: request.data.private === 'include'};
             }
             reply = {ok: true, data: {api: 1, drives: server.drives, copy: server.copy, download: server.download}};
         } else {

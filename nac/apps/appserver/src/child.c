@@ -10,7 +10,7 @@
 
 #include "child.h"
 
-pid_t child_start(const char *program, char *const argv[], int out, int nice)
+pid_t child_start_io(const char *program, char *const argv[], int in, int out, int nice)
 {
     pid_t pid = fork();
     if (pid != 0)
@@ -22,16 +22,23 @@ pid_t child_start(const char *program, char *const argv[], int out, int nice)
         dup2(out, 1);
     else if (null >= 0)
         dup2(null, 1);
-    if (null >= 0) {
+    if (in >= 0)
+        dup2(in, 0);
+    else if (null >= 0)
         dup2(null, 0);
+    if (null >= 0)
         dup2(null, 2);
-    }
     for (int fd = 3; fd < 1024; fd++)
         close(fd);
     if (nice)
         setpriority(PRIO_PROCESS, 0, nice);
     execv(program, argv);
     _exit(127);
+}
+
+pid_t child_start(const char *program, char *const argv[], int out, int nice)
+{
+    return child_start_io(program, argv, -1, out, nice);
 }
 
 int child_wait(pid_t pid, int seconds)

@@ -131,6 +131,7 @@ const toolbox = `
 .np .np-retention,.np .np-compact{display:none;}
 .np .np-access{padding:0 6px 10px;color:#bfd0df;font-size:14px;line-height:18px;border-bottom:1px solid #304658;}
 .np .np-access .st-txt{padding-left:0;}
+.np .np-private{padding:0 0 6px;margin-bottom:10px;}
 .np .np-access .st-ctl,.np .np-elm .st-ctl{padding-right:0;}
 .np .np-access .st-lbl,.np .np-elm h2{color:#eef3f7;font-size:18px;font-weight:bold;}
 .np .np-elm{padding:0 6px;}

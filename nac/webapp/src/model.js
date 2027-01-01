@@ -246,7 +246,7 @@ export function readLogs(data) {
         drives: data.drives.filter(d => d && typeof d.id === 'string').map(d => ({id: d.id,
             name: text(d.name) || t('USB drive'), size: size(d.size), free: size(d.free)})),
         copy: {state: data.copy.state, files: size(data.copy.files), bytes: size(data.copy.bytes),
-            folder: text(data.copy.folder), error: text(data.copy.error)},
+            folder: text(data.copy.folder), error: text(data.copy.error), full: data.copy.private === true},
         download: data.download && typeof data.download.state === 'string' ? {number: size(data.download.number),
             state: data.download.state, bytes: size(data.download.bytes)} : null
     };
@@ -265,6 +265,9 @@ export function driveText(drive) {
 export function copyText(copy) {
     const files = tn(copy.files, '{n} file', '{n} files') + ', ' + bytesText(copy.bytes);
     if (copy.state === 'copying') {
+        if (!copy.full && !copy.files) {    // the filter's first half: nothing is on the drive yet
+            return t('Taking out the private data. This can take a few minutes. Leave the drive plugged in.');
+        }
         return t('Copying... {files} Leave the drive plugged in.', {files: copy.files ? files : ''});
     }
     if (copy.state === 'failed') { return t('Not copied: {why}', {why: serverText(copy.error)}); }

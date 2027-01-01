@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Button} from './shared/ui';
+import {Button, Row, Switch} from './shared/ui';
 import {readLogs, driveText, copyText, serverText} from './model';
 import {t} from './i18n';
 import LogDownload from './LogDownload';
@@ -11,10 +11,12 @@ const POLL = 1000;
 // copy starts at once; with more, a popup asks which. `children`: the
 // recording switches of the installed apps. `logsUrl`: on a phone,
 // nac-appserver's GET /logs.zip (the same files as one download); null on the NAC.
+// The private data is left out of both unless its switch is on, and that holds for one copy.
 export default function Logs({bridge, log, choices, setChoices, logsUrl, children}) {
     const [copy, setCopy] = useState(null);         // the running or last copy
     const [note, setNote] = useState(null);         // {bad, text}: why none was started
     const [busy, setBusy] = useState(false);        // a request is on its way
+    const [full, setFull] = useState(false);        // the next copy is with the private data
     const cancel = useRef(null);
     const timer = useRef(null);
 
@@ -41,9 +43,14 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
         setChoices(null);
         setNote(null);
         setBusy(true);
-        ask('POST', {drive: drive.id}, (problem, read) => {
+        ask('POST', full ? {drive: drive.id, private: 'include'} : {drive: drive.id}, (problem, read) => {
             setBusy(false);
-            if (problem) { setNote({bad: true, text: t('Not copied: {why}', {why: problem})}); } else { follow(read.copy); }
+            if (problem) {
+                setNote({bad: true, text: t('Not copied: {why}', {why: problem})});
+            } else {
+                setFull(false);
+                follow(read.copy);
+            }
         });
     }
     function tap() {
@@ -88,7 +95,16 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, childre
     }
     return <div className="np-transfers">
         <div className="np-retention">{t('Save logs before restarting the NAC. Most logs will be cleared.')}</div>
-        {logsUrl ? <LogDownload bridge={bridge} url={logsUrl} /> : null}
+        <div className="np-access np-private" data-testid="np-private">
+            <Row label={t('Include private data')} onTap={() => setFull(on => !on)} bad={full} tip={full ?
+                t('The next copy shows your routes, phones, networks and contacts. Give it only to someone you trust.') :
+                t('Names, addresses and positions are replaced where known. The shape of a route stays.')}>
+                <span className="np-toggle">{full ? t('On') : t('Off')}</span>
+                <Switch id="np-private" label={t('Include private data')} on={full} onToggle={() => setFull(on => !on)} />
+            </Row>
+        </div>
+        {logsUrl ? <LogDownload bridge={bridge} url={full ? logsUrl + '?private=include' : logsUrl}
+            started={() => setFull(false)} /> : null}
         <div className="np-transfer">
             <div><h2>{t('USB drive')}</h2>{t('Use a FAT32 drive on the NAC.')}</div>
             <div className="np-btns"><Button primary={!logsUrl} disabled={busy || copying} onClick={tap}>{t('Copy logs to USB')}</Button></div>

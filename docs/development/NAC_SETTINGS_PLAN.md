@@ -300,6 +300,8 @@ On the existing `?api=1` socket, like `media.json`, as `{method, path, data}`:
   The formats, what is copied and the lock shared with the USB updater are in
   `nac/apps/appserver/src/logcopy.h`. The page sends only a drive's ID from the
   list, never a path. Not tried on a NAC yet.
+  The private data is filtered out unless the data has `"private": "include"`
+  (2027-01-01; `GET /logs.zip?private=include` on a phone).
 - The request needs a small strict JSON reader for these three strings. The
   existing handlers only look for substrings (`strstr`), which is enough for
   a GET, not for values that get written.

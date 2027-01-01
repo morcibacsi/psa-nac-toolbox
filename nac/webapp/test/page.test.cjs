@@ -374,14 +374,34 @@ test('The download address follows the phone launcher\'s endpoint', () => {
 test('Copies the logs to the only drive at once, and shows how it goes', async () => {
     const t = await openLogs([KINGSTON]);
     t.button().click();
-    await until(() => /Copying/.test(t.status()), 'the copy');
+    await until(() => /Taking out the private data/.test(t.status()), 'the copy');
     assert.equal(t.$('.np-popup'), null);
     assert.ok(t.button().disabled);
     assert.deepEqual(t.posts(), [{method: 'POST', path: 'logs.json', data: {drive: '1234-ABCD'}}]);
+    t.server.copy = {state: 'copying', drive: '1234-ABCD', files: 2, bytes: 1000, folder: 'nac-logs/x', error: ''};
+    await until(() => /Copying... 2 files/.test(t.status()), 'the files');
     t.server.copy = {state: 'done', drive: '1234-ABCD', files: 7, bytes: 1300000, folder: 'nac-logs/x', error: ''};
     await until(() => /Copied/.test(t.status()), 'the end');
     assert.equal(t.status(), 'Copied 7 files, 1.3 MB to nac-logs/x. You can remove the drive.');
     assert.ok(!t.button().disabled);
+    t.stop();
+    t.w.close();
+});
+
+test('The private data goes along only when its switch is on, and only once', async () => {
+    const t = await openLogs([KINGSTON, SANDISK]);
+    const on = () => t.$('#np-private').getAttribute('aria-checked');
+    assert.equal(on(), 'false');
+    assert.match(t.$('[data-testid="np-private"]').textContent, /are replaced where known/);
+    t.$('#np-private').click();
+    await until(() => on() === 'true', 'the switch');
+    assert.match(t.$('[data-testid="np-private"] .st-bad').textContent, /only to someone you trust/);
+    t.button().click();
+    await until(() => t.$('.np-popup'), 'the popup');
+    t.$('[data-drive="5678-EF01"]').click();
+    await until(() => /Copying/.test(t.status()), 'the copy');
+    assert.deepEqual(t.posts().map(r => r.data), [{drive: '5678-EF01', private: 'include'}]);
+    assert.equal(on(), 'false');
     t.stop();
     t.w.close();
 });
@@ -400,7 +420,7 @@ test('With several drives a popup asks which one; Cancel copies nothing', async 
     t.button().click();
     await until(() => t.$('.np-popup'), 'the popup again');
     t.$('[data-drive="5678-EF01"]').click();
-    await until(() => /Copying/.test(t.status()), 'the copy');
+    await until(() => /Taking out/.test(t.status()), 'the copy');
     assert.equal(t.$('.np-popup'), null);
     assert.deepEqual(t.posts().map(r => r.data), [{drive: '5678-EF01'}]);
     t.server.copy = {state: 'failed', drive: '5678-EF01', files: 0, bytes: 0, folder: '', error: 'Not enough space'};

@@ -11,6 +11,7 @@ their time is waiting); one that fails is run again alone.
 
 import base64
 import contextlib
+import gzip
 import hashlib
 import io
 import json
@@ -1329,6 +1330,14 @@ echo "{name}-end" >> {ran}
 """
 
 
+def dlt_message(app, ctx, text):
+    """One verbose DLT message with a text, as dlt-receive stores it"""
+    data = text.encode() + b"\0"
+    body = struct.pack("<IH", 0x200, len(data)) + data
+    head = struct.pack("BB4s4s", 0x41, 1, app.encode(), ctx.encode())
+    return b"DLT\1" + bytes(8) + b"ECU1" + struct.pack(">BBH", 0x21, 0, 4 + len(head) + len(body)) + head + body
+
+
 def test_logcopy():
     """logs.json: the USB drives, and copying the logs to one, in a stand-in for the NAC's /"""
     with tempfile.TemporaryDirectory() as www:
@@ -1359,6 +1368,7 @@ def test_logcopy():
         put(root, "sys/block/sda/device/model", 'Data "T"   100 \n')
         put(root, "tmp/nac-aanav-raw.log", "raw\n" * 20000)
         put(root, "tmp/nac-aanav-raw.log.1", "older\n")
+        put(root, "bin/gzip", '#!/bin/sh\nexec gzip "$@"\n', 0o755)
         put(root, "tmp/nac-aawifi.state", "not a log")
         put(root, "tmp/other.log", "not ours")
         put(root, "secret", "secret")
@@ -1373,6 +1383,7 @@ def test_logcopy():
         put(custom, "etc/aawifi.key", "hotspotkey\n")
         put(root, "tmp/nac-syslog/syslog-0001.dlt.gz", "packed")
         put(root, "tmp/nac-syslog/syslog-0002.dlt", "plain")
+        put(root, "usr/bin/systemctl", "#!/bin/sh\necho disk-SERIAL99.device loaded\necho connman.service loaded\n", 0o755)
         put(root, "tmp/nac-syslog/syslog-0001.dlt.gz.new", "unfinished")
         put(root, "tmp/crash_reports/report.txt", "crashed\n")
         put(root, "tmp/crash_reports/dlt-transfer/full/report.txt", "crashed too\n")
@@ -1385,8 +1396,8 @@ def test_logcopy():
             def get():
                 return api(port, "logs.json")["data"]
 
-            def copy(drive):
-                return api(port, "logs.json", {"drive": drive}, "POST")
+            def copy(drive, private="include"):
+                return api(port, "logs.json", {"drive": drive, "private": private}, "POST")
 
             def finished():
                 return wait_for(lambda: get()["copy"]["state"] != "copying", 10)
@@ -1413,23 +1424,76 @@ def test_logcopy():
             finished()
             result = get()["copy"]
             check(result["state"] == "done" and result["error"] == "" and result["drive"] == "1234-ABCD" and
-                  result["files"] == 12, f"copied: {result}")
+                  result["files"] == 13 and result["private"] is True and result["folder"].endswith("-PRIVATE"),
+                  f"copied: {result}")
+
+            def files(folder):
+                return sorted(os.path.relpath(os.path.join(d, n), folder) for d, _, ns in os.walk(folder) for n in ns)
+
             folder = os.path.join(media, "1234-ABCD", result["folder"])
-            found = sorted(os.path.relpath(os.path.join(d, n), folder) for d, _, ns in os.walk(folder) for n in ns)
+            found = files(folder)
             check(found == ["aawifi-events.log", "crash/dlt-transfer_full_report.txt", "crash/report.txt", "info.txt",
                             "nac-aanav-raw.log", "nac-aanav-raw.log.1", "startup/60-appserver.log",
                             "syslog/syslog-0001.dlt.gz", "syslog/syslog-0002.dlt", "system/dmesg.txt",
-                            "system/journal.txt", "update.log"], f"the files: {found}")
+                            "system/journal.txt", "system/units.txt", "update.log"], f"the files: {found}")
             check("USB disconnect" in read(folder, "system", "dmesg.txt") and
                   read(folder, "system", "journal.txt") == "journal -b --no-pager\n", "what the programs print")
             check(read(folder, "nac-aanav-raw.log") == "raw\n" * 20000, "the log is whole")
             check(result["bytes"] == sum(os.path.getsize(os.path.join(folder, n)) for n in found), f"bytes: {result}")
             info = read(folder, "info.txt")
+            check("private data: included" in info, f"info.txt says what is in the copy: {info}")
             check("aanav: 7" in info and "LANES=1" in info and "websocket=8765" in info, f"info.txt: {info}")
             check("4321" not in info and "hotspotkey" not in info and "pin=<left out>" in info, f"no secrets: {info}")
             check(read(root, "mount.log") == f"-o remount,rw {media}/1234-ABCD\n-o remount,ro {media}/1234-ABCD\n",
                   "writable only for the copy")
             check(not os.path.lexists(lock), "the lock is gone")
+
+            # without the private data: what a page that doesn't say anything gets
+            turn = '{"t":5,"type":"turn","road":"Elm Street","distance":120}\n'
+            put(root, "tmp/nac-aanav.log", turn * 3 + '{"t":6,"type":"turn","road":"Oak Av')
+            put(root, "tmp/nac-aawifi.log", "phone AA:BB:CC:11:22:33 joined\n")
+            put(root, "tmp/nac-custom/70-other.log", "phone aa:bb:cc:11:22:33 again\n")
+            put(custom, "etc/aawifi.conf", "PHONE=AA:BB:CC:11:22:33\n")
+            with gzip.open(os.path.join(root, "tmp", "nac-syslog", "syslog-0001.dlt.gz"), "wb") as f:
+                f.write(dlt_message("XYZ", "ABC", "calling Jane Doe") + dlt_message("SYS", "KMSG", "usb 1-1: new device"))
+            with open(os.path.join(root, "tmp", "nac-syslog", "syslog-0002.dlt"), "wb") as f:
+                f.write(dlt_message("SYS", "KMSG", "wlan0: authenticate with aa:bb:cc:11:22:33") + b"DLT\1cut")
+            for private in (None, "", "yes", True):
+                got = copy("1234-ABCD", private)
+                check(got["ok"] is True, f"started: {got}")
+                finished()
+                result = get()["copy"]
+                check(result["state"] == "done" and result["private"] is False and "PRIVATE" not in result["folder"],
+                      f"private data {private!r}: left out: {result}")
+            folder = os.path.join(media, "1234-ABCD", result["folder"])
+            found = files(folder)
+            check(found == ["aawifi-events.log", "info.txt", "nac-aanav.log", "nac-aawifi.log", "startup/60-appserver.log",
+                            "startup/70-other.log", "syslog/syslog-0001.dlt.gz", "syslog/syslog-0002.dlt.gz",
+                            "system/dmesg.txt", "system/journal.txt", "system/units.txt", "update.log"],
+                  f"the filtered files: {found}")
+            check(result["files"] == len(found) and
+                  result["bytes"] == sum(os.path.getsize(os.path.join(folder, n)) for n in found), f"counted: {result}")
+            check(read(folder, "nac-aanav.log") == turn.replace("Elm Street", "street-1") * 3, "a street, and no cut-off line")
+            check(read(folder, "nac-aawifi.log") == "phone mac-1 joined\n" and
+                  read(folder, "startup", "70-other.log") == "phone mac-1 again\n", "the same stand-in in every file")
+            check(read(folder, "system", "units.txt") == "connman.service loaded\n", "no disks' serial numbers")
+            info = read(folder, "info.txt")
+            check("private data: removed" in info and "first one is at 30 N 40 W" in info and
+                  "crash/report.txt, 8 bytes" in info and "nac-aanav-raw.log, 80000 bytes" in info and
+                  "PHONE=mac-1" in info and "pin=<left out>" in info, f"info.txt of the filtered copy: {info}")
+            with gzip.open(os.path.join(folder, "syslog", "syslog-0001.dlt.gz")) as f:
+                check(f.read() == dlt_message("XYZ", "ABC", "<removed>") + dlt_message("SYS", "KMSG", "usb 1-1: new device"),
+                      "the packed system log")
+            with gzip.open(os.path.join(folder, "syslog", "syslog-0002.dlt.gz")) as f:
+                check(f.read() == dlt_message("SYS", "KMSG", "wlan0: authenticate with mac-1"), "the system log being written")
+            check(not [n for n in os.listdir(os.path.join(root, "tmp")) if n.startswith("nac-logzip")],
+                  "no work folder is left")
+            os.chmod(os.path.join(root, "bin", "gzip"), 0o644)
+            copy("1234-ABCD", "")
+            finished()
+            got = get()["copy"]
+            check(got["state"] == "failed" and "syslog-000" in got["error"], f"no gzip: {got}")
+            os.chmod(os.path.join(root, "bin", "gzip"), 0o755)
 
             copy("1234-ABCD")
             finished()
@@ -1733,7 +1797,8 @@ def test_phone_page():
             before = api(port, "logs.json")["data"]["download"]
             check(before == {"number": 0, "state": "idle", "bytes": 0}, f"no download yet: {before}")
             # the logs as one download: a ZIP with the files a copy to USB has
-            status, headers, body = http_get(phone, "/logs.zip")
+            status, headers, body = http_get(phone, "/logs.zip?private=include")
+            check("-PRIVATE.zip" in headers.get("content-disposition", ""), f"its name says it: {headers}")
             check(status == "HTTP/1.1 200 OK" and headers.get("content-type") == "application/zip" and
                   "attachment" in headers.get("content-disposition", ""), f"the logs download: {status} {headers}")
             try:
@@ -1758,7 +1823,16 @@ def test_phone_page():
             check(got["data"]["download"] == {"number": 1, "state": "done", "bytes": len(body)},
                   f"the page can see that the download ended: {got}")
             time.sleep(1.1)
-            _, again, _ = http_get(phone, "/logs.zip")
+            with open(os.path.join(root, "tmp", "nac-aawifi.log"), "w") as f:
+                f.write("phone AA:BB:CC:11:22:33 joined\n")
+            _, again, body = http_get(phone, "/logs.zip?private=1")
+            z = zipfile.ZipFile(io.BytesIO(body))
+            folder = z.namelist()[0].split("/")[0]
+            check(z.testzip() is None and "PRIVATE" not in folder + again.get("content-disposition", ""),
+                  f"a download without the private data: {again} {z.namelist()}")
+            check(z.read(folder + "/nac-aawifi.log") == b"phone mac-1 joined\n" and
+                  b"private data: removed" in z.read(folder + "/info.txt") and
+                  z.read(folder + "/startup/60-appserver.log") == b"started\n", "filtered")
             names = [h.get("content-disposition", "") for h in (headers, again)]
             check(names[0] != names[1] and all(".zip" in n for n in names), f"each download has its own name: {names}")
             check(got["data"]["copy"]["state"] == "idle" and got["data"]["copy"]["files"] == 0,

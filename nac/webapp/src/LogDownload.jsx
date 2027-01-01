@@ -12,7 +12,8 @@ function active(download) { return download.state === 'preparing' || download.st
 // until the NAC has collected the files, and the page can't see what the browser does. So it
 // follows "download" in GET logs.json (nac/apps/appserver/src/logcopy.h), and the button waits
 // until that ends: the NAC makes one download at a time.
-export default function LogDownload({bridge, url}) {
+// `started`: called once the browser was sent to url.
+export default function LogDownload({bridge, url, started}) {
     const [state, setState] = useState(null);       // {busy, bad, button, text}
     const cancel = useRef(null);
     const timer = useRef(null);
@@ -51,7 +52,7 @@ export default function LogDownload({bridge, url}) {
         }
     }
     const preparing = {busy: true, button: t('Preparing...'),
-        text: t('Collecting the logs on the NAC. The download starts by itself.')};
+        text: t('Collecting the logs on the NAC. This can take a few minutes.')};
 
     function tap() {
         clearTimeout(timer.current);
@@ -64,6 +65,7 @@ export default function LogDownload({bridge, url}) {
                 show(download);
             } else {
                 window.location.href = url;                 // an attachment: the page stays
+                started();
                 if (download) {
                     later(download.number, Date.now());
                 } else {                                    // an App service from before "download"

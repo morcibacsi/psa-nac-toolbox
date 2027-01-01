@@ -266,7 +266,7 @@ async function checkRelease(browser, width, height, code) {
 async function checkRemote(browser, width, height) {
     const page = await browser.newPage({viewport: {width, height}});
     page.setDefaultTimeout(3000);
-    await page.route('http://toolbox.test/**', route => route.request().url().endsWith('/logs.zip') ?
+    await page.route('http://toolbox.test/**', route => /\/logs\.zip(\?private=include)?$/.test(route.request().url()) ?
         route.fulfill({contentType: 'application/zip', headers: {'Content-Disposition': 'attachment; filename=logs.zip'},
             body: Buffer.alloc(22)}) : route.fulfill({contentType: 'text/html', body: '<!DOCTYPE html><body></body>'}));
     await page.goto('http://toolbox.test/');
@@ -395,6 +395,17 @@ async function checkRemote(browser, width, height) {
     const download = page.waitForEvent('download');
     await page.click('[data-testid="np-download"] button');
     assert.equal((await download).url(), 'http://toolbox.test/logs.zip');
+    await page.click('.st-acts button:last-child');
+    await page.click('[data-key="#log"]');
+    await page.click('#np-private');
+    await checkWidth();
+    if (process.env.NAC_SHOTS) {
+        await page.screenshot({path: path.join(process.env.NAC_SHOTS, width + '-remote-private.png')});
+    }
+    const full = page.waitForEvent('download');
+    await page.click('[data-testid="np-download"] button');
+    assert.equal((await full).url(), 'http://toolbox.test/logs.zip?private=include');
+    await page.waitForSelector('#np-private[aria-checked="false"]');
     await page.click('.np-transfers > .np-transfer button');
     await page.click('[data-drive="b"]');
     await page.waitForSelector('[data-testid="np-copy"]');

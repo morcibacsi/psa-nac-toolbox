@@ -217,8 +217,15 @@ $(OUT)/test_securetime: tools/securetime/test_securetime.c tools/securetime/date
 
 # One check-NAME per test, so that they can run side by side (make -j) and tools/build_nac.py
 # can run only those whose sources changed. RUN=: builds a test without running it.
+$(OUT)/test_logfilter: apps/appserver/src/test_logfilter.c apps/appserver/src/logfilter.c apps/appserver/src/logfilter.h | $(OUT)
+	$(HOSTCC) $(CFLAGS) -o $@ apps/appserver/src/test_logfilter.c apps/appserver/src/logfilter.c -lm
+
+# logfilter-host: the App service's log filter for logs that were copied already, on the build machine
+$(OUT)/logfilter-host: tools/logfilter/logfilter_main.c apps/appserver/src/logfilter.c apps/appserver/src/logfilter.h | $(OUT)
+	$(HOSTCC) $(CFLAGS) -Iapps/appserver/src -o $@ tools/logfilter/logfilter_main.c apps/appserver/src/logfilter.c -lm
+
 RUN ?=
-TESTS := topswipe liveview appserver urlpsa elm327 cluster navmute speedlimit media navpb nmelib duck securetime
+TESTS := topswipe liveview appserver urlpsa elm327 cluster navmute speedlimit media navpb nmelib duck securetime logfilter
 .PHONY: list $(addprefix check-,$(TESTS))
 test: $(addprefix check-,$(TESTS))
 
@@ -260,6 +267,9 @@ check-duck: $(OUT)/test_duck
 
 check-securetime: $(OUT)/test_securetime
 	$(RUN) $(OUT)/test_securetime
+
+check-logfilter: $(OUT)/test_logfilter
+	$(RUN) $(OUT)/test_logfilter
 
 # what there is to build and test, for tools/build_nac.py
 list:

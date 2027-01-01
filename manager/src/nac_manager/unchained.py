@@ -27,7 +27,9 @@ URL = f"https://github.com/{REPO}"
 LICENSE = "PolyForm Noncommercial 1.0.0 (noncommercial use only)"
 # The releases this module was checked with: others may work, but nobody looked.
 KNOWN = {"df0ece61885b1922ed601d2cccdfe0b84ba8c7e10af9a10cda641c95480160c3": "Nac_Unchained_v1.6",
-         "1e07ce80b0bfa5309586822469b3c332721ccfe1be2281fc10adfe65b10831ca": "Nac_Unchained_v2.0"}
+         "1e07ce80b0bfa5309586822469b3c332721ccfe1be2281fc10adfe65b10831ca": "Nac_Unchained_v2.0",
+         "0dbab89d05477b4f193b07cac422ad7b5361a1aa27ecf7ea57c6e06ff85dfa3d": "Nac_Unchained_v2.1",
+         "4529d9a379d20d9b103420f7f28a543728776177a803bdb6ef850331106b755b": "Nac_Unchained_v2.2"}
 
 WORK = "/tmp/nac-external/nac-unchained"
 SCRIPT = f"{WORK}/nac_unchained.sh"

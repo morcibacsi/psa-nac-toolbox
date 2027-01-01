@@ -109,15 +109,15 @@ remove its features for you, without copying files or typing commands:
 | | Feature | What it does |
 |:-:|---|---|
 | 01 | **Android Auto AutoStart** | Android Auto starts by itself when you plug the phone in |
-| 02 | **Wireless Android Auto and CarPlay** | Both without a cable, over the NAC's own Wi-Fi hotspot |
+| 02 | **Wireless Android Auto and CarPlay** | Both without a cable, over the NAC's own Wi-Fi hotspot. CarPlay also shows the song, and with 06 the turns on the cluster |
 | 03 | **True Fullscreen** | Android Auto and CarPlay across the whole screen |
 | 04 | **Cluster Nav From Phone** | The Android Auto map on the instrument cluster, cut from the main screen |
 | 05 | **Speed And Touch** | Smoother picture and faster touch, Android Auto at 60 fps, a CarPlay map you can drag |
 | 06 | **AA Proxy Cluster Map** | The phone's own navigation picture on the instrument cluster |
 | 07 | **Debloating** | Less processor load: some diagnostics services don't start |
-| 08 | **Rear Camera Tweaks** | The rear camera on the whole screen, sharper and smoother. Only for cars with one camera, not for front and rear |
+| 08 | **Rear Camera Tweaks** | The rear camera on the whole screen, sharper and smoother. With two cameras, front and rear, the picture is only stretched, and the author says nobody has tried that in a car yet |
 | 09 | **Themes Menus** | Changed and new themes |
-| 10 | **Misc Stuff** | The CarPlay track and cover on the cluster, Android Auto's track on older clusters, and covers that no longer fill up the NAC's memory |
+| 10 | **Misc Stuff** | The "Navi" key opens Android Auto or CarPlay while one runs, the "Car" key held turns the camera on in cars with two cameras, the CarPlay track and cover on the cluster, Android Auto's track on older clusters, and covers that no longer fill up the NAC's memory |
 
 *04 and 06 are alternatives: only one of them can be installed. The
 [author's page](https://github.com/Omelnyk55/nac_unchained) has the current list and what's new.*

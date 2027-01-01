@@ -111,9 +111,18 @@ opened; a feature that lacks something can't be chosen):
   44.07.33.32, still have what our clash checks look for (02, 04 and 06). It wasn't
   installed anywhere. All features together are now a 22 MB package (v1.6: 15 MB), and
   each one is unpacked in `/tmp` once more while it installs: watch the memory with 09.
+- v2.1 and v2.2 were checked the same way on 2027-01-01, in the emulator VM: all packs
+  open with the files of each of the four supported firmwares, with the same contents.
+  Still only 02, 04 and 06 load a library into the Android Auto service. New in 10: a
+  library in the navigation (`navapp.service`) and one in the car menu
+  (`ovip-sys-veh-drive-app.service`), and a byte in `libAndroidAutoAppLogic.so`. None of
+  it is where our apps patch: the App service changes `libAfwNavExport.so` in the
+  navigation, and our Full screen doesn't run on 44.x. They weren't installed anywhere.
+  To open a pack, run `_framework/nacu-open` with `qemu-arm-static` in a chroot of the
+  firmware: with QEMU's `-L` alone it refuses the files.
 - **Before a release** a volunteer with a supported 44.x NAC has to: install 07
   (small, no Android Auto), reboot, remove it, reboot and check it; then the same
-  with 02 or 06; then update from v1.6 to v2.0; and cut the Wi-Fi during an
+  with 02 or 06; then update from v2.0 to v2.2; and cut the Wi-Fi during an
   install.
 
 ## Later

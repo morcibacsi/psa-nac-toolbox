@@ -239,11 +239,7 @@ This needs an App service that has the **Logs** page.
 
 ## For whoever makes the files
 
-Build the combined release with `python tools/make_usb_update.py --release 5`.
-Use a release number higher than previously distributed app versions. The
-builder stamps every included app with that number. Individual packages and
-remove files are made with
-`python tools/make_usb_update.py <app> <version>` and
-`python tools/make_usb_update.py --remove <app>` (or `all`), and land in
-`dist/`. How the updater works is in [USB_UPDATE_PLAN.md](../development/USB_UPDATE_PLAN.md).
-The NAC keeps a log of every update in `/Data/mnt-wt/custom/update.log`.
+The packages, the combined release and the remove files are built with
+`tools/make_usb_update.py`; how the updater works, and how it is built and tested, is in
+[USB_UPDATE_PLAN.md](../development/USB_UPDATE_PLAN.md). The NAC keeps a log of every update in
+`/Data/mnt-wt/custom/update.log`.

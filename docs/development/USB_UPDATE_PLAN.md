@@ -62,7 +62,8 @@ remove.sh     optional: undoes install.sh, kept for removal
   agree) of which files belong to which app: owner root, 755 for programs and scripts, 644 for the rest, LF
   line endings checked, same input → same bytes. It refuses a program that doesn't match
   `nac/manifest.json`, a CRLF or shebang-less script, a non-whole version, an unknown app, and a remove
-  file for `usbupdate`. `--remove APP` (or `all`) writes the one-line `nac-remove-APP.txt`.
+  file for `usbupdate`. `--remove APP` (or `all`) writes the one-line `nac-remove-APP.txt`, and
+  `--release N` builds the combined `nac-release-N.tar.gz` of every app stamped with version `N`.
 
 ### What the NAC remembers
 

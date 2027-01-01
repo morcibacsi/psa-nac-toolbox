@@ -40,7 +40,7 @@ A Windows-hosted Python terminal application to manage a Peugeot/Citroën NAC he
 In **Tasks**, every task is listed, grouped by purpose (scroll for Files & transfers, Browser,
 Network & services and System); **Search tasks** narrows the list.
 Every action the manager has is reachable from a task here (`tests/test_tasks.py` checks it).
-Choose an app under **Apps & updates** to see its installed version and controls.
+Choose an app under **Apps & updates** or **Android Auto** to see its installed version and controls.
 **Technical details** shows the commands for the selected task.
 
 ## Commands over SSH, UART as fallback

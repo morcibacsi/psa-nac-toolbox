@@ -91,7 +91,15 @@ and shows the current value, with no telecoding tester (it briefly opens the dia
 session the secured coding store checks; see
 [SELF_TELECODING.md](docs/research/SELF_TELECODING.md)).
 
-![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Navigation, Swipe volume, USB updates, Logs and App service](docs/images/nac-toolbox-settings.png)
+![The NAC Toolbox page on the NAC's screen, with tiles for Android Auto, Speed limits, Personalise, Updates, Logs and App service](docs/images/nac-toolbox-settings.png)
+
+**From your phone:** the same page opens in a phone's browser on the bridge's Wi-Fi, once **Phone and PC
+access** is on. There it can also install the newest release straight from GitHub, without a USB stick, and
+download the logs ([guide](docs/guides/NAC_PAGE_ON_PHONE.md)).
+
+**Logs you can share more safely:** names, addresses, networks and positions are replaced in a copy of the
+logs unless you ask for them. The filter only removes what it knows, so look through the files before you
+send them to anyone ([what is removed and what stays](docs/guides/USB_UPDATES.md#private-data-in-the-logs)).
 
 **Try things on your PC first:** under **Logs → Dump the NAC** the page copies the NAC's whole system to
 a USB drive (about 6 GB, FAT32), in the format of the
@@ -153,6 +161,8 @@ Its licence (PolyForm Noncommercial 1.0.0) allows noncommercial use only.
 - **Live view:** the NAC's screen in your browser, with remote touch
 - **Screenshots** of the NAC's displays
 - **Firmware backup** to the PC or a USB drive, with SHA-256 checks
+- **Dump for the [PSA NAC Emulator](https://github.com/DrumSlayers/psa-nac-emulator)**, to the PC or a USB
+  drive ([how](manager/README.md#dump-for-the-nac-emulator))
 - **Monitor:** CPU, memory, network, Wi-Fi and processes
 - **CAN and ELM327:** watch the CAN messages the NAC receives, and use a Bluetooth ELM327
   adapter paired with the NAC
@@ -194,8 +204,8 @@ python -m nac_manager
 2. In **Tasks → Connect**, run **Set up SSH access**. Tick **Keep after reboot** if you want
    to install apps: they need it to start at boot.
 3. Run **Back up firmware**.
-4. Install the apps you want from **Tasks → Apps & updates**. Each one's switch is in its
-   settings there.
+4. Install the apps you want from **Tasks → Apps & updates** and **Tasks → Android Auto**. Each
+   one's switch is in its settings there.
 
 ![The Tasks tab, with the apps and their versions under Apps & updates](docs/images/tasks.png)
 

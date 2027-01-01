@@ -294,12 +294,12 @@ On the existing `?api=1` socket, like `media.json`, as `{method, path, data}`:
 - **`GET language.json`, `data: {"lang": "hu"}`** (2026-12-28): that translation
   of the page, `share/appserver/lang-hu.json`, as it is. `LANGUAGE` in the App
   service's settings chooses it (`auto`: the NAC's, `language` in `GET settings.json`).
-  Not tried on a NAC yet.
+  Tried on a NAC.
 - **`GET logs.json`, `POST logs.json`, `data: {"drive": ...}`** (2026-12-15):
   the USB drives, and copying the apps' logs to one of them in the background.
   The formats, what is copied and the lock shared with the USB updater are in
   `nac/apps/appserver/src/logcopy.h`. The page sends only a drive's ID from the
-  list, never a path. Not tried on a NAC yet.
+  list, never a path. Tried on a NAC.
   The private data is filtered out unless the data has `"private": "include"`
   (2027-01-01; `GET /logs.zip?private=include` on a phone).
 - The request needs a small strict JSON reader for these three strings. The

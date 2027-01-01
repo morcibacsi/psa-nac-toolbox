@@ -380,7 +380,7 @@ from an older car and serves a web app into Connected Apps over WebSocket.
    handlers (`Parse()`, `CarState`, `CarStateJson`) build natively on the PC
    (`PSAVanCanBridgeNative.vcxproj`). But (checked 2026-11-22) the AEE2010
    handlers for the car frames the NAC receives have empty `Parse()` bodies;
-   the bridge only generates them. See WEBAPP_ROADMAP.md, Phase 6.
+   the bridge only generates them. See WEBAPP_ROADMAP.md, "Car data from the NAC's CAN".
 
    **Bridge + agent:** the core page talks to both: car data from the
    bridge, NAC actions from the agent (items 3 and 4).

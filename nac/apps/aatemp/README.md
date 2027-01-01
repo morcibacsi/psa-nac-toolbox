@@ -10,5 +10,5 @@ A small dark box with the outside temperature over Android Auto. One switch (`EN
   hides: its script loads [`column.qml`](share/aatemp/column.qml). The NAC's own values and unit.
 - **1920x720 without full screen:** nothing, the side column shows the temperature.
 
-See the [notes](../../../docs/research/AA_FULLSCREEN.md#the-outside-temperature-over-android-auto-2026-12-31)
+See the [notes](../../../docs/research/AA_FULLSCREEN.md#the-outside-temperature-over-android-auto)
 and [package contents](app.toml).

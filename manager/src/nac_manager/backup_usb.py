@@ -10,8 +10,10 @@ SSH connection doesn't stop it; the PC polls it):
   2. sync, drop the page cache, read every .part back from the drive and
      hash it again
   3. the PC compares both hashes, then renames .part -> final name
-FAT drives cap files at 4 GiB, so larger eMMC partitions are written as
-2 GiB parts (<name>.000, .001, ...: `cat` / `copy /b` them back together).
+The NAC's busybox has no large file support and may not write a file past
+2 GiB - 1 byte ("File too large", seen on 44.07.05.22), whatever the drive's file
+system. So larger eMMC partitions are written as 1 GiB parts
+(<name>.000, .001, ...: `cat` / `copy /b` them back together).
 The parts are read one after the other from a device opened once, never with
 "dd skip=": beyond 4 GiB the NAC's busybox silently reads other data with it.
 
@@ -46,8 +48,8 @@ from nac_manager.backup import (
 from nac_manager.nac_ssh import NacSsh
 from nac_manager.shell.quoting import shell_quote
 
-FAT_FILE_MAX = 4 * 1024**3 - 1
-PART_MIB = 2048  # size of the parts a too-large image is split into
+FILE_MAX = 2 * 1024**3 - 1
+PART_MIB = 1024  # size of the parts a too-large image is split into
 _JOB = "/tmp/.nacbk-job.sh"
 _STATUS = "/tmp/.nacbk-status"
 _LOG = "/tmp/.nacbk-job.log"
@@ -62,10 +64,6 @@ class UsbDrive:
     fstype: str
     read_only: bool
     free: int = 0  # bytes
-
-    @property
-    def is_fat(self) -> bool:
-        return self.fstype in ("vfat", "msdos", "fat", "exfat")
 
 
 def _unescape_mount(path: str) -> str:
@@ -111,13 +109,13 @@ def pick_drive(drives: list[UsbDrive], mount: str | None = None) -> UsbDrive:
 
 # --- What to write ---------------------------------------------------------------
 
-def image_parts(image: BackupImage, drive: UsbDrive) -> list[tuple[str, str]]:
+def image_parts(image: BackupImage) -> list[tuple[str, str]]:
     """(file name, NAC read command) for each file the image is stored in. The commands
     of a split image read on from descriptor 3, opened by job_script."""
-    if not drive.is_fat or image.size <= FAT_FILE_MAX:
+    if image.size <= FILE_MAX:
         return [(image.filename, image.read_cmd)]
     if not image.block_device:
-        raise BackupError(f"{image.name} is larger than 4 GiB and can't be split on a FAT drive")
+        raise BackupError(f"{image.name} is larger than 2 GiB and can't be split")
     part = PART_MIB * 1024 * 1024
     count = -(-image.size // part)
     return [(f"{image.filename}.{i:03d}",
@@ -243,7 +241,7 @@ def run_usb_backup(ssh: NacSsh, groups: list[str] | tuple[str, ...], mount: str 
         raise BackupError("Give the backup folder as a plain name on the USB drive")
     folder = str(PurePosixPath(drive.mount) / folder_name.strip("/"))
     qf = shell_quote(folder)
-    plans = [(img, image_parts(img, drive)) for img in images]
+    plans = [(img, image_parts(img)) for img in images]
 
     remounted = False
     if drive.read_only:

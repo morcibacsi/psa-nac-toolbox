@@ -39,21 +39,27 @@ def test_parse_usb_mounts_and_df():
     assert parse_df_free(df) == 100962784 * 1024
 
 
-def test_large_images_are_split_on_fat_only():
+def test_images_of_2_gib_and_more_are_split():
     from nac_manager.backup import BackupImage
     big = BackupImage("emmc-p4", "/dev/mmcblk1p4", "p4", 5 * 1024**3, "dd if=/dev/mmcblk1p4 bs=1M", "p4.img",
                       block_device=True)
-    fat = UsbDrive("/dev/sda1", "/m", "vfat", True)
-    parts = image_parts(big, fat)
-    assert [p[0] for p in parts] == ["p4.img.000", "p4.img.001", "p4.img.002"]
+    parts = image_parts(big)
+    assert [p[0] for p in parts] == [f"p4.img.00{i}" for i in range(5)]
     # In sequence from one descriptor: the NAC's dd reads other data with skip= beyond 4 GiB
     script = backup_usb.job_script("/m/bk", parts, big.device)
     assert "skip=" not in script and script.count("exec 3< /dev/mmcblk1p4\n") == 1
-    assert script.count("dd bs=1048576 count=2048 <&3") == 3
-    assert image_parts(big, UsbDrive("/dev/sda1", "/m", "ext4", True)) == [("p4.img", big.read_cmd)]
+    assert script.count("dd bs=1048576 count=1024 <&3") == 5
+    # The NAC on 44.07.05.22 stopped at 2147483647 bytes: p2 (3778 MiB) has to be split too
+    big.size = 3_961_520_128
+    assert len(image_parts(big)) == 4
+    big.size = 2**31
+    assert len(image_parts(big)) == 2
+    big.size = 2**31 - 1
+    assert image_parts(big) == [("p4.img", big.read_cmd)]
+    big.size = 2**31
     big.block_device = False
-    with pytest.raises(BackupError, match="4 GiB"):
-        image_parts(big, fat)
+    with pytest.raises(BackupError, match="2 GiB"):
+        image_parts(big)
 
 
 def test_parse_status():
@@ -122,8 +128,8 @@ def nac(tmp_path, monkeypatch):
     if not SH or not TOOLS:
         pytest.skip("no POSIX tools")
     monkeypatch.setattr(backup_usb, "POLL_SECONDS", 0.2)
-    # Split anything over 2 MiB into 1 MiB parts (instead of 4 GiB / 2 GiB)
-    monkeypatch.setattr(backup_usb, "FAT_FILE_MAX", 2 * MiB)
+    # Split anything over 2 MiB into 1 MiB parts (instead of 2 GiB / 1 GiB)
+    monkeypatch.setattr(backup_usb, "FILE_MAX", 2 * MiB)
     monkeypatch.setattr(backup_usb, "PART_MIB", 1)
     return FakeNac(tmp_path)
 

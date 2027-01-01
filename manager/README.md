@@ -305,9 +305,9 @@ With a USB drive plugged into the NAC, the images can be written straight onto i
 (`--usb`, or "Save to the USB drive on the NAC" in the task) — the data then never crosses the
 network. The NAC mounts USB drives read-only; the drive is remounted read-write for the backup
 and read-only again afterwards. Each image is hashed while it is read, then read back from the
-drive (after dropping the page cache) and hashed again; only matching copies are kept. On FAT
-drives, images over 4 GiB are split into 2 GiB parts (`name.img.000`, `.001`, ...; join them with
-`cat` or `copy /b`). Such parts made before 2027 are wrong beyond 4 GiB although their checksums
+drive (after dropping the page cache) and hashed again; only matching copies are kept. Images
+over 2 GiB are split into 1 GiB parts (`name.img.000`, `.001`, ...; join them with
+`cat` or `copy /b`), because the NAC may not write larger files. Parts made before 2027 are wrong beyond 4 GiB although their checksums
 match: run the backup again with the same folder to copy them again. The backup goes into `nac-backup-<time>/` on the drive.
 
 ```bash

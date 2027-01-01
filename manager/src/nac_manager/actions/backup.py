@@ -85,7 +85,7 @@ class BackupFirmware(Action):
         warnings = []
         if to_usb:
             warnings.append("The USB drive is remounted read-write for the backup and read-only "
-                            "afterwards. Images over 4 GiB are split into 2 GiB parts on FAT drives.")
+                            "afterwards. Images over 2 GiB are split into 1 GiB parts.")
         if any(g in groups for g in ("ubi", "emmc-p3")):
             warnings.append("Some UBI volumes / p3 are mounted read-write: their copies may be "
                             "inconsistent if the NAC writes during the backup.")

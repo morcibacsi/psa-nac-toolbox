@@ -80,3 +80,18 @@ in the docs named here; this file is the short list to read first.
   source first and build from a clean tree. The programs carry
   `git describe --dirty` as their version. Only what changed is built and
   tested; `--all` does everything (before a release).
+
+## Writing docs
+
+- **User docs** (`README.md`, `manager/README.md`, `docs/guides/`): what it does, how to use it,
+  what can go wrong. How it works in a few sentences at most, then a link to the notes. No internals.
+- **Developer and agent notes** (`docs/research/`, `docs/development/`, the `README.md` files under
+  `nac/`): how it works now, by topic, with the reason behind each non-obvious choice.
+- **No diaries.** No dates, no test-run counts, no "first... then... now...". When something changes,
+  rewrite the text; don't add an update under it. Git keeps the history.
+- **Say where it was tried** (firmware version, bench or car, phone's Android Auto version), not when.
+- **Keep what was tried and failed,** under a "Tried, doesn't work" heading: what, the result, and why,
+  so nobody repeats it. That's the one thing git history doesn't make obvious.
+- **One list of open points** at the end of a note, emptied as they are settled.
+- **Delete a plan once it's built,** after moving what stays true into the notes. A file other files name
+  in their text or `#include` (a `settings` contract, say) keeps its name even when rewritten.

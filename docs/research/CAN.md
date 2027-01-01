@@ -46,8 +46,8 @@ byte 8..   the link frame:
              seq              from the VUC 0x03, 0x04, …; the NAC's acks echo it | 0x20
              len              payload length (0 for an ack)
              payload          channel byte + the channel's message
-                              (channel 02 = the vuc_can message, same layout as in
-                               CAN_TAP_TASK.md: 02 03 <VUC ms, 4 BE> <ID, 2 BE> <len> <data>)
+                              (channel 02 = the vuc_can message:
+                               02 03 <VUC ms, 4 BE> <ID, 2 BE> <len> <data>)
              checksum         1 byte
            cut at 150 bytes
 ```
@@ -121,12 +121,13 @@ only a subset**; Linux never sees the rest.
   coded catalogue. The catalogue command and the VUC's `0x0e` answer happen
   when SensorFramework starts; a spy started before that would show both.
 
-So **the "extra layer" doesn't need the LD_PRELOAD tap**: a reader on
-`vuc_spy` that unwraps channel 02 is enough, with no root fs change and no
-SensorFramework restart. `CAN_TAP_TASK.md` stays as the fallback (e.g. if
-some frames turn out to bypass the link copy). Open: whether `vuc_spy`
-copies are ever dropped under load (the driver drops the oldest copy when
-its queue is full), and the checksum algorithm (not needed for reading).
+So **the "extra layer" doesn't need an `LD_PRELOAD` tap inside
+SensorFramework**: a reader on `vuc_spy` that unwraps channel 02 is enough,
+with no root fs change and no SensorFramework restart. A tap would only be
+needed if some frames turned out to bypass the link copy. Open: whether
+`vuc_spy` copies are ever dropped under load (the driver drops the oldest
+copy when its queue is full), and the checksum algorithm (not needed for
+reading).
 
 ## Path from the VUC to the applications
 

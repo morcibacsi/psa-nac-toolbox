@@ -199,7 +199,7 @@ export default function PhoneUpdate({base, http, download, apps, onDone, state, 
             </div>
             {release && !installed ? <div className="np-btns">{info ?
                 <Button primary disabled={busy} onClick={chooseRelease}>{t('Install')}</Button> :
-                <Button disabled={busy} onClick={look}>{t('Try again')}</Button>}</div> : null}
+                <Button primary disabled={busy} onClick={look}>{t('Try again')}</Button>}</div> : null}
         </div> : null}
         {download ? status : null}
         {ask ? null :

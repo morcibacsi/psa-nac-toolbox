@@ -92,7 +92,7 @@ export default function Dump({bridge, choices, setChoices}) {
         <div className="np-transfer">
             <div><h2>{t('USB drive')}</h2>{t('About 6 GB, to a FAT32 drive on the NAC. Takes about 15 minutes, longer with a slow drive.')}</div>
             <div className="np-btns">{active ?
-                <Button disabled={busy || dump.state === 'stopping'} onClick={() => send({stop: '1'})}>{t('Stop')}</Button> :
+                <Button primary disabled={busy || dump.state === 'stopping'} onClick={() => send({stop: '1'})}>{t('Stop')}</Button> :
                 <Button primary disabled={busy} onClick={tap}>{t('Start dump')}</Button>}</div>
         </div>
         {part ? <div className="np-progress" aria-hidden="true"><div style={{width: Math.min(100, Math.round(part * 100)) + '%'}}/></div> : null}

@@ -152,6 +152,9 @@ test('On a phone the Logs view also offers the download; on the NAC it does not'
     await until(() => phone.$('[data-testid="np-download"]'), 'the download on a phone');
     assert.deepEqual(phone.$$('button').map(e => e.textContent).filter(text => /logs/.test(text)),
         ['Download logs', 'Copy logs to USB']);
+    // each is alone in its row, so none is ranked below another (README.md, Button colours)
+    assert.deepEqual(phone.$$('.np-transfer .np-btns button').map(e => [e.textContent, e.className]),
+        ['Download logs', 'Copy logs to USB', 'Dump the NAC'].map(text => [text, 'st-primary']));
     phone.w.close();
 });
 

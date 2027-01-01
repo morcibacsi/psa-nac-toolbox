@@ -106,13 +106,13 @@ export default function Logs({bridge, log, choices, setChoices, logsUrl, openDum
             started={() => setFull(false)} /> : null}
         <div className="np-transfer">
             <div><h2>{t('USB drive')}</h2>{t('Use a FAT32 drive on the NAC.')}</div>
-            <div className="np-btns"><Button primary={!logsUrl} disabled={busy || copying} onClick={tap}>{t('Copy logs to USB')}</Button></div>
+            <div className="np-btns"><Button primary disabled={busy || copying} onClick={tap}>{t('Copy logs to USB')}</Button></div>
         </div>
         {shown ? <div className={'np-copy' + (shown.bad ? ' st-bad' : '')} role="status"
             data-testid="np-copy">{shown.text}</div> : null}
         <div className="np-transfer">
             <div><h2>{t('NAC dump')}</h2>{t('The whole system, for the PSA NAC Emulator.')}</div>
-            <div className="np-btns"><Button onClick={openDump}>{t('Dump the NAC')}</Button></div>
+            <div className="np-btns"><Button primary onClick={openDump}>{t('Dump the NAC')}</Button></div>
         </div>
         {children ? <div className="np-recording" data-testid="np-logging">
             <h2>{t('Recording')}</h2>

@@ -83,6 +83,14 @@ side panel on the NAC (on a phone the link opens it). `src/repoLink.js` holds
 the link and the code, made by `tools/make_repo_qr.py` (needs `segno`); run it
 with `--check` to see whether the file and the manager's `REPO_URL` still match.
 
+### Button colours
+
+- A button alone in its row or on its page is `primary` (the accent colour).
+- Buttons side by side in one choice are ranked: the one that goes ahead is
+  `primary`, the others are grey. The entries of a list to choose from are grey.
+- Only a button that can't be used now is dimmed (`disabled`). Don't use a darker
+  shade of the accent for a button: it looks switched off.
+
 ## Build and test (on the PC)
 
 ```powershell

@@ -3,11 +3,11 @@
  "compiler": "arm-linux-gnueabihf-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0",
  "programs": {
   "nac-appserver": {
-   "sha256": "df34d67d5bfd08c398fee71456b3123f1bd02c3aa84d750e5400c1be3d1880af",
+   "sha256": "b727b75745f49b58bb46cf9158e674cf5e69a587b66863ec9dd33c14183c5647",
    "size": 728764,
    "installed_as": "/Data/mnt-wt/custom/bin/nac-appserver",
-   "version": "0bfbd0a",
-   "built": "2027-01-01T10:37:33Z",
+   "version": "96616db",
+   "built": "2027-01-01T10:49:40Z",
    "toolchain": "3f556c0f9f122fde",
    "commands": "c74c8731fd65be9a",
    "sources": {
@@ -36,9 +36,9 @@
     "apps/appserver/src/frames.h": "8be5322dabba55d4",
     "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
     "apps/appserver/src/hash.h": "b9b56451942a8b10",
-    "apps/appserver/src/logcopy.c": "583bdbb4b9ce5618",
+    "apps/appserver/src/logcopy.c": "e5396ad0477fec2e",
     "apps/appserver/src/logcopy.h": "459ea8a2b39c7f75",
-    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.c": "5b832453c2064f1b",
     "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
     "apps/appserver/src/media.c": "48b313374ec05247",
     "apps/appserver/src/media.h": "fe2585bacb536e43",
@@ -316,9 +316,9 @@
     "apps/appserver/src/frames.h": "8be5322dabba55d4",
     "apps/appserver/src/hash.c": "7f6df77e467c0cdf",
     "apps/appserver/src/hash.h": "b9b56451942a8b10",
-    "apps/appserver/src/logcopy.c": "583bdbb4b9ce5618",
+    "apps/appserver/src/logcopy.c": "e5396ad0477fec2e",
     "apps/appserver/src/logcopy.h": "459ea8a2b39c7f75",
-    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.c": "5b832453c2064f1b",
     "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
     "apps/appserver/src/media.c": "48b313374ec05247",
     "apps/appserver/src/media.h": "fe2585bacb536e43",
@@ -338,7 +338,7 @@
     "apps/appserver/src/speedmap.h": "e9f4e3e5e7e999db",
     "apps/appserver/src/spy.c": "1f6ed3964774ba15",
     "apps/appserver/src/spy.h": "ea868681c6b2e947",
-    "apps/appserver/src/test_appserver.py": "28c626c513fb9cc3",
+    "apps/appserver/src/test_appserver.py": "d95e398a2f1178d1",
     "apps/appserver/src/upload.c": "b0b7529dfce1134d",
     "apps/appserver/src/upload.h": "d6f06bbd44b411f4",
     "common/wire.c": "1504d22b1a5042b5",
@@ -481,9 +481,9 @@
    "toolchain": "6e876a25bb7fdb71",
    "commands": "f4bf6c76dcb35181",
    "sources": {
-    "apps/appserver/src/logfilter.c": "8b921b48a07b6f5e",
+    "apps/appserver/src/logfilter.c": "5b832453c2064f1b",
     "apps/appserver/src/logfilter.h": "15fc35741a1f7eb6",
-    "apps/appserver/src/test_logfilter.c": "a92c78ab4a951e63"
+    "apps/appserver/src/test_logfilter.c": "6e1d1f6e35ad53f3"
    }
   }
  }

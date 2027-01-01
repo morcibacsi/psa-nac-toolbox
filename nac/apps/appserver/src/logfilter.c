@@ -19,9 +19,9 @@
 #define BUCKETS 4096
 
 enum type { T_TEXT, T_STREET, T_CITY, T_REGION, T_POSTCODE, T_HOUSE, T_WIFI, T_NAME, T_PHONE, T_MAC, T_VIN, T_EMAIL,
-            T_IP, T_URL, T_SERIAL, T_NODE, TYPES };
+            T_IP, T_URL, T_SERIAL, T_NODE, T_HOST, TYPES };
 static const char *const type_names[TYPES] = { "text", "street", "city", "region", "postcode", "house", "wifi", "name",
-    "phone", "mac", "vin", "email", "ip", "url", "serial", "node" };
+    "phone", "mac", "vin", "email", "ip", "url", "serial", "node", "host" };
 
 struct value { char *text; size_t len; enum type type; unsigned number; struct value *next, *next_word; };
 struct buf { char *p; size_t len, size; };
@@ -137,6 +137,7 @@ static int learnable(enum type type, const char *s, size_t n)
         return 0;
     switch (type) {
     case T_NAME: return (digits || others) && !strchr(s, ':') && !strchr(s, '/');
+    case T_HOST: return digits || others;
     case T_PHONE: return digits >= 7;
     case T_SERIAL: return digits >= 2;
     case T_STREET: case T_CITY: case T_WIFI: case T_MAC: case T_VIN: case T_EMAIL: return 1;
@@ -805,6 +806,33 @@ static size_t key_gap(const char *s, size_t n, int *sign)
     return i;
 }
 
+/* Where a network's name in '' ends: it can have a ' of its own */
+static size_t network_end(const char *s, size_t n)
+{
+    static const char *const behind[] = { ")", ",", " freq", " wpa_", " due " };
+    size_t line = skip_to(s, n, "\r\n"), last = line;
+    for (size_t i = 0; i < line; i++) {
+        if (s[i] != '\'')
+            continue;
+        last = i;
+        if (i + 1 == line)
+            return i;
+        for (size_t k = 0; k < sizeof behind / sizeof *behind; k++)
+            if (starts(s + i + 1, line - i - 1, behind[k]))
+                return i;
+    }
+    return last;
+}
+
+/* The NAC's name in its network: the router can give it one, often with its own in it */
+static void host(struct logfilter *f, const char *s, size_t n)
+{
+    if (same(s, n, "imx6x-std") || same(s, n, "localhost"))
+        put(f, &f->out, s, n);
+    else
+        stand_in(f, T_HOST, s, n);
+}
+
 /* A word (letters, digits, _) at s, k long. Writes it with the value that belongs
  * to it, and returns how long both were; 0: nothing special. *address: a street
  * was just before, so "number" is the house's. */
@@ -815,6 +843,20 @@ static size_t word(struct logfilter *f, const char *s, size_t k, size_t n, int f
     int sign, loose;
     size_t gap = key_gap(s + k, n - k, &sign), at = k + gap, i;
     int is_lon;
+
+    if (same(s, k, "ssid") && starts(s + k, n - k, " '")) {         /* wpa_supplicant: BSSID ... SSID 'x' freq */
+        i = k + 2 + network_end(s + k + 2, n - k - 2);
+        put(f, &f->out, s, k + 2);
+        stand_in(f, T_WIFI, s + k + 2, i - k - 2);
+        return i;
+    }
+    if ((same(s, k, "hostname") || same(s, k, "domainname")) && starts(s + k, n - k, " to ")) {
+        at = k + 4 + (k + 4 < n && s[k + 4] == '<');
+        i = at + skip_to(s + at, n - at, " >,;\"'\r\n");
+        put(f, &f->out, s, at);
+        host(f, s + at, i - at);
+        return i;
+    }
 
     if (!sign && gap < 2 && s[k < n ? k : 0] != ',')    /* most words: no value behind them */
         return 0;
@@ -843,7 +885,7 @@ static size_t word(struct logfilter *f, const char *s, size_t k, size_t n, int f
         if (!value_key(s, k, &type))
             type = type_before(s, k);
         if (type != T_TEXT) {
-            i = at + 1 + skip_to(s + at + 1, n - at - 1, "'");
+            i = at + 1 + (type == T_WIFI ? network_end(s + at + 1, n - at - 1) : skip_to(s + at + 1, n - at - 1, "'"));
             put(f, &f->out, s, at + 1);
             stand_in(f, type, s + at + 1, i - at - 1);
             return i;
@@ -859,6 +901,9 @@ static size_t word(struct logfilter *f, const char *s, size_t k, size_t n, int f
     if (sign && at < n && s[at] != '"' && value_key(s, k, &type)) {
         *address |= same(s, k, "street");
         i = at + skip_to(s + at, n - at, ",;)]}|\n");
+        for (size_t j = at; j + 1 < i; j++)         /* a settings file: the comment behind it */
+            if (s[j] == ' ' && s[j + 1] == '#')
+                i = j;
         put(f, &f->out, s, at);
         if (same(s + at, i - at, "NULL") || s[at] == '(' || (type == T_SERIAL && digits_in(s + at, i - at) < 2))
             put(f, &f->out, s + at, i - at);
@@ -970,11 +1015,17 @@ static size_t special(struct logfilter *f, const char *s, size_t i, size_t n, in
     if (hex(c) >= 0) {
         if ((k = connman_wifi(f, p, left)) != 0)
             return k;
-        if (left > 11 && p[2] == ' ' && hex_pairs(p, left, &letters) >= 4) {
-            size_t spaces = 0;
+        size_t pairs = left > 5 && p[2] == ' ' ? hex_pairs(p, left, &letters) : 0;
+        if (pairs) {
+            size_t spaces = 0, gap = 3 * pairs - 1;
             while (spaces < i && s[spaces] == ' ')
                 spaces++;
-            if (letters || (spaces == i && !(flags & KERNEL))) {
+            /* the text's start, also behind "program[12]: " */
+            int first = spaces == i || (i > 1 && p[-1] == ' ' && p[-2] == ':' && (i == 2 || p[-3] == ']'));
+            while (gap < left && p[gap] == ' ')
+                gap++;
+            /* the last line of a dump can be short: 50 69       Pi */
+            if (pairs >= 4 ? letters || (first && !(flags & KERNEL)) : first && (flags & JOURNAL) && gap >= 3 * pairs + 3) {
                 puts_out(f, "<dump>");
                 return skip_to(p, left, "\n");
             }
@@ -1416,16 +1467,20 @@ static void speedlimit_line(struct logfilter *f, const char *s, size_t n)
 /* Dec 29 15:07:35 nac connmand[1234]: text */
 static void journal_line(struct logfilter *f, const char *s, size_t n)
 {
-    size_t i = 0;
+    size_t i = 0, name_at = 0;
     for (int spaces = 0; i < n && spaces < 4; i++)
-        if (s[i] == ' ' && (i + 1 == n || s[i + 1] != ' '))
-            spaces++;
+        if (s[i] == ' ' && (i + 1 == n || s[i + 1] != ' ')) {
+            if (++spaces == 3)
+                name_at = i + 1;
+        }
     size_t name = skip_to(s + i, n - i, "[:");
     size_t text = i + skip_to(s + i, n - i, ":");
     if (starts(s, n, "-- ")) {
         put(f, &f->out, s, n);
     } else if (text < n && name && ident_only(s + i, name, ".-@")) {
-        put(f, &f->out, s, text);
+        put(f, &f->out, s, name_at);
+        host(f, s + name_at, i - 1 - name_at);
+        put(f, &f->out, s + i - 1, text - i + 1);
         if (journal_program(s + i, name))
             filter(f, s + text, n - text, same(s + i, name, "kernel") || same(s + i, name, "systemd") ? KERNEL : JOURNAL);
         else

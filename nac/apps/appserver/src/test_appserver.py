@@ -1476,6 +1476,7 @@ def test_logcopy():
             check(read(folder, "nac-aanav.log") == turn.replace("Elm Street", "street-1") * 3, "a street, and no cut-off line")
             check(read(folder, "nac-aawifi.log") == "phone mac-1 joined\n" and
                   read(folder, "startup", "70-other.log") == "phone mac-1 again\n", "the same stand-in in every file")
+            check("(street-N, wifi-N)" in read(folder, "info.txt"), "the explanation isn't filtered itself")
             check(read(folder, "system", "units.txt") == "connman.service loaded\n", "no disks' serial numbers")
             info = read(folder, "info.txt")
             check("private data: removed" in info and "first one is at 30 N 40 W" in info and

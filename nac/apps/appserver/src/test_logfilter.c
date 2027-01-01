@@ -194,9 +194,27 @@ static void test_text(void)
     IS(LOGFILTER_KERNEL, "Node 0 12 34 56 78 90", "Node 0 12 34 56 78 90");
 
     /* journalctl */
-    IS(LOGFILTER_JOURNAL, "Dec 29 15:07:35 nac connmand[12]: up 02:aa:bb:cc:dd:0e", "Dec 29 15:07:35 nac connmand[12]: up mac-1");
-    IS(LOGFILTER_JOURNAL, "Dec 29 15:07:35 nac btsvc_main[12]: contact Anna", "Dec 29 15:07:35 nac btsvc_main[12]: <removed>");
+    IS(LOGFILTER_JOURNAL, "Dec 29 15:07:35 imx6x-std connmand[12]: up 02:aa:bb:cc:dd:0e", "Dec 29 15:07:35 imx6x-std connmand[12]: up mac-1");
+    IS(LOGFILTER_JOURNAL, "Dec 29 15:07:35 imx6x-std btsvc_main[12]: contact Anna", "Dec 29 15:07:35 imx6x-std btsvc_main[12]: <removed>");
     IS(LOGFILTER_JOURNAL, "Anna", "<removed>");
+    /* networks in '', the second only seen here and with a ' of its own; the short last line of a dump */
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: 1.2: BSS: Add new id 0 SSID 'Acme-3021' freq 2412",
+       "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: 1.2: BSS: Add new id 0 SSID 'wifi-1' freq 2412");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: selected ssid='Bob's 'old' phone' wpa_ie_len=22",
+       "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: selected ssid='wifi-2' wpa_ie_len=22");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: SSID 'Bob's 'old' phone'",
+       "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: SSID 'wifi-2'");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: 30 31             01",
+       "Jan  1 10:00:00 imx6x-std wpa_supplicant[12]: <dump>");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std connmand[12]: 30 31 of 75", "Jan  1 10:00:00 imx6x-std connmand[12]: 30 31 of 75");
+    IS(LOGFILTER_APP, "  SSID=Acme Car # the hotspot (ours)", "  SSID=wifi-3 # the hotspot (ours)");
+    /* the name the router gave the NAC */
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 Acme-R1-srv connmand[12]: Setting hostname to Acme-R1-srv",
+       "Jan  1 10:00:00 host-1 connmand[12]: Setting hostname to host-1");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 Acme-R1-srv btsvc_main[12]: x", "Jan  1 10:00:00 host-1 btsvc_main[12]: <removed>");
+    IS(LOGFILTER_KERNEL, "the host Acme-R1-srv is up", "the host host-1 is up");
+    IS(LOGFILTER_JOURNAL, "Jan  1 10:00:00 imx6x-std connmand[12]: hostname to <imx6x-std>.",
+       "Jan  1 10:00:00 imx6x-std connmand[12]: hostname to <imx6x-std>.");
 
     /* the speed limits' log; a road with a comma */
     IS(LOGFILTER_SPEEDLIMIT, "5,10.500100,20.250000,1,13.0,90,1,50,3.0,Long Lane,50,20,map,50,ours",

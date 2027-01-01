@@ -511,7 +511,7 @@ static void put_private(FILE *out, const struct logfile *logs, int count)
         return;
     }
     fprintf(out, "private data: removed where known. Look through the files before you share them.\n"
-            "Names and addresses are stand-ins (street-1, wifi-1), the same one everywhere in this copy. Positions\n"
+            "Names and addresses are stand-ins (street-N, wifi-N), the same one everywhere in this copy. Positions\n"
             "are moved, all by the same distance: the first one is at 30 N 40 W. The route's shape stays.\n\n");
     int any = 0;
     for (int i = 0; i < count; i++) {
@@ -760,7 +760,7 @@ static int filter_text(struct logfilter *f, const struct logfile *log, int kind,
             break;
         if (kind == UNITS && memmem(line, (size_t)n, ".device", 7))
             continue;           /* the disks with their serial numbers */
-        const char *s = logfilter_text(f, kind == UNITS ? LOGFILTER_APP : (enum logfilter_kind)kind, line, (size_t)n - 1, &len);
+        const char *s = logfilter_text(f, kind == UNITS ? LOGFILTER_KERNEL : (enum logfilter_kind)kind, line, (size_t)n - 1, &len);
         if (!s)
             result = fail("No memory");
         else if (to && (fwrite(s, 1, len, to) != len || fputc('\n', to) == EOF))
